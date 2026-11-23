@@ -21,6 +21,7 @@ const wchar_t kKeys[] =
     L"  Bookmark a folder: right-click its tab, or Alt+drag it onto Bookmarks\n"
     L"  Address bar: Ctrl+L\n"
     L"  Open a terminal here: Ctrl+`\n"
+    L"  Show or hide the folder tree: Ctrl+B\n"
     L"  Back: Alt+Left\n"
     L"  Forward: Alt+Right\n"
     L"  Refresh: F5\n"

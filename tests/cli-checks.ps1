@@ -13,7 +13,7 @@ public class QoqdirHelp {
   delegate bool EnumProc(IntPtr h, IntPtr p);
   [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr p);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
@@ -199,6 +199,15 @@ Set-Content -Path $ini -Value "[Window]`r`nX=120`r`nY=90`r`nWidth=$sw`r`nHeight=
 $place = PlaceAfterStart
 Check ($place -eq "120,90,$(120 + $sw),$(90 + $sh)") `
   "started with no place, it opens at the place saved in qoqdir.ini (at $place)"
+
+# The folder tree (control 107), hidden with Ctrl+B, is remembered (5.5).
+$savedShown = Select-String -Path $ini -Pattern '^TreeShown=1$' -Quiet
+Set-Content -Path $ini -Value "[Window]`r`nTreeShown=0"
+$p = StartOnPublic
+$hidden = -not [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($p.MainWindowHandle, 107))
+CloseIt $p
+Check ($savedShown -and $hidden -and (Select-String -Path $ini -Pattern '^TreeShown=0$' -Quiet)) `
+  "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.

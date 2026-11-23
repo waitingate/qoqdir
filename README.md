@@ -207,6 +207,7 @@ save them first.
 | Ctrl+F, F3 | filter box (or just start typing in the list) |
 | F5, Ctrl+R | refresh the list and the tree (or the Refresh button) |
 | Ctrl+H | show or hide hidden files |
+| Ctrl+B | show or hide the folder tree |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Tab, Shift+Tab | move between the address bar, filter, tree and list |

@@ -254,7 +254,8 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
    icon font at its right end, quieter than a word; typing hides it.
 2. The tabs, with a "+" button at the right for a new tab (a double-click on the
    empty part of the bar does the same).
-3. The folder tree on the left, a splitter, the file list on the right.
+3. The folder tree on the left, a splitter, the file list on the right. Ctrl+B
+   hides the tree and the splitter (5.5).
 4. Status bar: item counts and selection size on the left, messages on the right.
 
 The window title is the folder's name alone (`This PC` for This PC), as in
@@ -414,6 +415,12 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - Backspace in the tree goes up.
 - The splitter sets the tree's width, which is remembered; a drag past the
   window's edge keeps the width shown, not one past it.
+- Ctrl+B hides the tree and the splitter, and the list takes their place: for
+  a picture of the folder alone, or for good, as it is remembered (5.11).
+  Ctrl+B again shows the tree as wide as it was. The status bar says "Folder
+  tree hidden; Ctrl+B shows it" or "Showing the folder tree". A hidden tree
+  still follows the folder shown; the focus goes from it to the list, and Tab
+  passes over it.
 
 ### 5.6 Bookmarks
 - Bookmarks are ordinary files: `.lnk` shortcuts and `.url` links, and plain
@@ -550,6 +557,7 @@ Anywhere in the window:
 | Ctrl+F, F3 | filter box |
 | F5, Ctrl+R | refresh the list and the tree (5.5); the status bar says "Refreshed" |
 | Ctrl+H | show or hide hidden files |
+| Ctrl+B | show or hide the folder tree (5.5) |
 | Ctrl+` | a terminal in the folder shown (5.3) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Mouse back and forward buttons | back / forward |
@@ -643,7 +651,7 @@ Saved when the window closes and loaded at start:
 - window position and size (the normal, restored size, on the screen: a taskbar
   at the top or left doesn't move it at each start) and whether it was
   maximized (also when it was minimized from maximized);
-- tree width;
+- tree width, and whether the tree is shown;
 - column widths (stored independent of DPI);
 - sort column and direction;
 - show hidden files.
@@ -906,6 +914,9 @@ result:
 59. Dragging the splitter 1000 pixels past the window's right edge sets the
     tree's width to the widest the layout allows, never one past the edge (that
     width is what gets saved); dragging it back restores the old width.
+    Ctrl+B with the focus in the tree hides it: the list is as wide as the
+    window and has the focus, and Shift+Tab and Tab go between it and the
+    filter box. Ctrl+B again shows the tree as wide as it was.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -992,6 +1003,8 @@ Run on a copy of the exe in a temp folder:
 - Started with a place and size (`STARTF_USEPOSITION` and `STARTF_USESIZE`, as
   Open in new window starts a window), it opens there and not at the place
   saved in `qoqdir.ini`.
+- A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
+  in `qoqdir.ini` it starts with the tree hidden and saves that again.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

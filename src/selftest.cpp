@@ -618,6 +618,40 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                               L", back to " + std::to_wstring(treeWidth_);
             return drag->second <= limit + 1 && std::abs(treeWidth_ - drag->first) <= 1 && !dragging_;
         });
+    auto rectOf = [](HWND h) {
+        RECT r{};
+        GetWindowRect(h, &r);
+        return r;
+    };
+    auto treeW = std::make_shared<LONG>(0);   // the tree's width in pixels before it was hidden
+    add(L"Ctrl+B hides the folder tree: the list takes the window's width, and the focus goes from the tree to the list",
+        [=, this] {
+            *treeW = rectOf(tree_.hwnd()).right - rectOf(tree_.hwnd()).left;
+            SetFocus(tree_.hwnd());
+            selfTestKey('B', true);
+        },
+        [=, this] {
+            RECT rc{}, list = rectOf(list_.hwnd());
+            GetClientRect(wnd_, &rc);
+            selfTest_->note = L"list " + std::to_wstring(list.right - list.left) + L" of " + std::to_wstring(rc.right);
+            return !IsWindowVisible(tree_.hwnd()) && list.right - list.left == rc.right && GetFocus() == list_.hwnd() &&
+                   message() == L"Folder tree hidden; Ctrl+B shows it";
+        });
+    auto between = std::make_shared<HWND>();   // where Shift+Tab from the list went
+    add(L"(Tab and Shift+Tab pass over the hidden tree: between the filter box and the list)",
+        [=, this] {
+            selfTestKey(VK_TAB, false, true);
+            *between = GetFocus();
+            selfTestKey(VK_TAB);
+        },
+        [=, this] { return *between == filter_ && GetFocus() == list_.hwnd(); });
+    add(L"Ctrl+B shows the tree again, as wide as it was", [=, this] { selfTestKey('B', true); },
+        [=, this] {
+            RECT tree = rectOf(tree_.hwnd());
+            selfTest_->note = L"tree " + std::to_wstring(tree.right - tree.left) + L", was " + std::to_wstring(*treeW);
+            return IsWindowVisible(tree_.hwnd()) && tree.right - tree.left == *treeW &&
+                   rectOf(list_.hwnd()).left > tree.right && message() == L"Showing the folder tree";
+        });
     // Paste only the test's own file: after a failed Ctrl+C, pasting would move files the user cut.
     auto holdsTestFile = [=] {
         auto files = clipboardFiles();

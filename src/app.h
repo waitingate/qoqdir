@@ -72,6 +72,7 @@ private:
     void applyFont();
     void applyColors(bool highContrast);
     void layout();
+    void showTree(bool show);
 
     // Messages
     LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp);
@@ -208,7 +209,10 @@ private:
     int treeWidth_ = 220;           // in 96-DPI units
     int splitterX_ = 0;
     static constexpr int kSplitterWidth = 5;   // in 96-DPI units
-    bool overSplitter(int x) const { return x >= splitterX_ && x < splitterX_ + scale(kSplitterWidth, dpi_); }
+    bool treeShown_ = true;         // Ctrl+B hides the tree and the splitter (5.5)
+    bool overSplitter(int x) const {
+        return treeShown_ && x >= splitterX_ && x < splitterX_ + scale(kSplitterWidth, dpi_);
+    }
     bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)
     bool dragging_ = false;         // moving the tree/list splitter
     bool asking_ = false;          // the "Save these tabs?" box is up: a second WM_CLOSE is ignored (5.7)

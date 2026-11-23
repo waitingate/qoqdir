@@ -432,13 +432,23 @@ void App::layout() {
     int treeW = std::clamp(scale(treeWidth_, dpi_), scale(80, dpi_), std::max(scale(80, dpi_), w - scale(200, dpi_)));
     if (dragging_) treeWidth_ = unscale(treeW, dpi_);   // a drag past the edge keeps the width shown, not one past it
     int bodyH = h - statusH - y;
+    int listX = treeShown_ ? treeW + splitW : 0;   // the list takes a hidden tree's place
     place(tree_.hwnd(), 0, y, treeW, bodyH);
-    place(list_.hwnd(), treeW + splitW, y, w - treeW - splitW, bodyH);
+    place(list_.hwnd(), listX, y, w - listX, bodyH);
     splitterX_ = treeW;
     RECT bar{};
     GetClientRect(tabBar_, &bar);
     if (d) EndDeferWindowPos(d);
     if (bar.right != std::max(w - btn - pad, 0)) showTabs();   // the tabs share a bar of a new width
+}
+
+// Ctrl+B (5.5). A hidden tree still follows the folder shown, so it is right when it comes back.
+void App::showTree(bool show) {
+    treeShown_ = show;
+    if (dragging_) ReleaseCapture();
+    if (!show && GetFocus() == tree_.hwnd()) focusList();
+    ShowWindow(tree_.hwnd(), show ? SW_SHOWNA : SW_HIDE);
+    layout();
 }
 
 // ---------------------------------------------------------------- messages
@@ -950,6 +960,11 @@ bool App::onKey(const Key& key) {
         setMessage(list_.showHidden() ? L"Showing hidden files" : L"Hiding hidden files");
         return true;
     }
+    if (ctrl && k == 'B') {
+        showTree(!treeShown_);
+        setMessage(treeShown_ ? L"Showing the folder tree" : L"Folder tree hidden; Ctrl+B shows it");
+        return true;
+    }
     if (alt && k == VK_LEFT) { goBack(); return true; }
     if (alt && k == VK_RIGHT) { goForward(); return true; }
     if (alt && k == VK_UP) { goUp(); return true; }
@@ -966,6 +981,7 @@ bool App::onKey(const Key& key) {
         HWND order[] = {address_, filter_, tree_.hwnd(), list};
         int i = int(std::find(std::begin(order), std::end(order), focus) - std::begin(order));
         HWND next = order[(i + (shift ? 3 : 1)) % 4];
+        if (next == tree_.hwnd() && !treeShown_) next = shift ? filter_ : list;
         if (next == list) focusList();
         else if (next == tree_.hwnd()) SetFocus(next);
         else focusEdit(next);
@@ -1739,6 +1755,7 @@ int App::iniNumber(const std::wstring& key, int fallback) const {
 
 void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) {
     treeWidth_ = iniNumber(L"TreeWidth", 220);
+    showTree(iniNumber(L"TreeShown", 1) != 0);
     list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
     int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11), as in Rust
     list_.setSort(SortKey(sortCol >= 0 && sortCol <= 3 ? sortCol : 0), iniNumber(L"SortAscending", 1) != 0);
@@ -1780,6 +1797,7 @@ void App::saveSettings() {
     bool maximized = p.window.showCmd == SW_SHOWMAXIMIZED || (p.window.flags & WPF_RESTORETOMAXIMIZED);
     number(L"Maximized", maximized ? 1 : 0);
     number(L"TreeWidth", treeWidth_);
+    number(L"TreeShown", treeShown_ ? 1 : 0);
     number(L"ShowHidden", list_.showHidden() ? 1 : 0);
     number(L"SortColumn", int(list_.sortKey()));
     number(L"SortAscending", list_.sortAscending() ? 1 : 0);
