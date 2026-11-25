@@ -487,10 +487,13 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - Closing a Qoqdir window with four or more tabs open asks "Save these tabs in
   Bookmarks\Tabs before closing?": Yes saves them (here and now, after any save
   Ctrl+S still has going, so this set is all that is left) and closes, No
-  closes, Cancel keeps the window. With fewer tabs it closes at once; a shutdown
-  never asks (5.11). A window closed while others stay open asks too: the set in
-  it would be lost all the same. The self-test never shows a box that waits
-  (7.2), so this is checked by hand.
+  closes, Cancel keeps the window. If Yes can't save them all (a Bookmarks
+  folder that can't be written), the window stays and the status bar says
+  "Can't save every tab in Bookmarks\Tabs". With fewer tabs it closes at once;
+  a shutdown never asks (5.11). A window closed while others stay open asks
+  too: the set in it would be lost all the same. The self-test never shows a
+  box that waits (7.2), so the box is checked by hand, and what follows from
+  each answer by the self-test.
 
 ### 5.8 File operations (all done by Windows)
 - Copy, cut and paste: Ctrl+C, Ctrl+X, Ctrl+V. The clipboard works with Explorer
@@ -859,7 +862,9 @@ result:
     text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC
     after the test folder (which is open already) and shows `sub`. A tab on a
     folder named `R&D` shows that name with its `&`, starting where a plain
-    name starts (the bar drawn into a bitmap). A second save
+    name starts (the bar drawn into a bitmap). With a file where `Bookmarks\Tabs`
+    would be, Yes to saving the tabs keeps the window and says they can't be
+    saved; No lets it go and Cancel keeps it. A second save
     that starts while one is still writing waits for it, and leaves only its own
     shortcuts. While a program sends shell notices, as these 300 shortcut saves
     do, Windows reports no other change to any program, and those changes are

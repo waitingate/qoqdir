@@ -694,8 +694,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             int answer = MessageBoxW(wnd_, L"Save these tabs in Bookmarks\\Tabs before closing?", kAppName,
                                      MB_YESNOCANCEL | MB_ICONQUESTION);
             asking_ = false;
-            if (answer == IDCANCEL) return 0;
-            if (answer == IDYES) saveFolderShortcuts(joinPath(tree_.bookmarks(), L"Tabs"), tabFolders());
+            if (!closeWith(answer)) return 0;
         }
         saveSettings();
         DestroyWindow(wnd_);
@@ -711,6 +710,17 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     return DefWindowProcW(wnd_, msg, wp, lp);
+}
+
+// Whether the window may go, after the answer to "Save these tabs...?" (5.7). Yes saves them first; when that fails
+// the window stays and says so, as the set would be lost with it.
+bool App::closeWith(int answer) {
+    if (answer == IDCANCEL) return false;
+    if (answer == IDYES && !saveFolderShortcuts(joinPath(tree_.bookmarks(), L"Tabs"), tabFolders())) {
+        warn(L"Can't save every tab in Bookmarks\\Tabs");
+        return false;
+    }
+    return true;
 }
 
 // At most one refresh per interval. The newest request says what it is about, but one for whichever folder stays that.

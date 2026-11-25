@@ -2544,6 +2544,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             RemoveDirectoryW(path(L"sub\\R&D").c_str());
         },
         oneTabHome);
+    auto stays = std::make_shared<bool>(false);
+    add(L"answering Yes to saving the tabs keeps the window when they can't be saved, and says so (5.7)",
+        [=, this] {
+            writeFile(path(L"Bookmarks\\Tabs"));   // a file where the folder would be: no shortcut can be written there
+            *stays = !closeWith(IDYES) && closeWith(IDNO) && !closeWith(IDCANCEL);
+            DeleteFileW(path(L"Bookmarks\\Tabs").c_str());
+        },
+        [=, this] { return *stays && message() == L"Can't save every tab in Bookmarks\\Tabs"; });
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).
     auto saves = std::make_shared<std::atomic<int>>(0);   // saves finished

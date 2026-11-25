@@ -76,6 +76,7 @@ private:
 
     // Messages
     LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp);
+    bool closeWith(int answer);   // what the answer to "Save these tabs...?" means for the window (5.7)
     // One coalesced refresh, once no rename or load is in progress (onTimer). It is about the folder `dir`, and with
     // `above` the folder that one is in too: if neither is shown by then, it is of no use. None: whichever is shown
     // then. `view`: what to select, if the list is still on this visit to its folder.
