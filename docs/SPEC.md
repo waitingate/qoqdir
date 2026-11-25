@@ -450,7 +450,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 
 ### 5.7 Tabs
 - Any number of tabs. Each has its own folder, Back/Forward history and
-  remembered view (selection, focus, scroll).
+  remembered view (selection, focus, scroll). A tab shows its folder's name,
+  cut with "…" where the tab is too narrow, at the left of the tab; an `&` in
+  the name shows as any other character.
 - New tab (Ctrl+T, "+", or a double-click on the empty part of the tab bar)
   opens the current folder and switches to it. A double-click on a tab only
   presses it.
@@ -855,7 +857,9 @@ result:
 41. With three tabs (the test folder, `sub`, This PC), Ctrl+S leaves one shortcut
     per tab in `Bookmarks\Tabs`, in tab order: an old shortcut there is gone and a
     text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC
-    after the test folder (which is open already) and shows `sub`. A second save
+    after the test folder (which is open already) and shows `sub`. A tab on a
+    folder named `R&D` shows that name with its `&`, starting where a plain
+    name starts (the bar drawn into a bitmap). A second save
     that starts while one is still writing waits for it, and leaves only its own
     shortcuts. While a program sends shell notices, as these 300 shortcut saves
     do, Windows reports no other change to any program, and those changes are

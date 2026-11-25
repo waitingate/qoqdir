@@ -2504,6 +2504,46 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             deleteTree(path(L"Bookmarks\\Tabs"));
         },
         oneTabHome);
+    // Where a tab's caption starts, from the tab's left edge: the bar drawn into a bitmap, as the filter box is.
+    auto captionStart = [this, tabRect](int index) {
+        RECT rc{}, tab = tabRect(index);
+        GetClientRect(tabBar_, &rc);
+        HDC screen = GetDC(tabBar_);
+        HDC dc = CreateCompatibleDC(screen);
+        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+        HGDIOBJ old = SelectObject(dc, bitmap);
+        SendMessageW(tabBar_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+        // Text is what differs much from the tab's own colour, taken near its right end, where no short name reaches.
+        COLORREF paper = GetPixel(dc, tab.right - 4, (tab.top + tab.bottom) / 2);
+        int start = -1;
+        for (int x = tab.left + 2; x < tab.right - 4 && start < 0; ++x)
+            for (int y = tab.top + 2; y < tab.bottom - 2 && start < 0; ++y)
+                if (std::abs(GetGValue(GetPixel(dc, x, y)) - GetGValue(paper)) > 96) start = x - tab.left;
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        ReleaseDC(tabBar_, screen);
+        return start;
+    };
+    add(L"a folder's name with an & in it shows whole on its tab, and at the left as the other names do (5.7)",
+        [=, this] {
+            CreateDirectoryW(path(L"sub\\R&D").c_str(), nullptr);
+            newTab(path(L"sub"), false);
+            newTab(path(L"sub\\R&D"), false);
+        },
+        [=, this] {
+            if (tabs_.size() != 3 || !idle()) return false;
+            int plain = captionStart(1), amp = captionStart(2);
+            selfTest_->note = L"starts at " + std::to_wstring(amp) + L", a plain name at " + std::to_wstring(plain);
+            return caption(2).starts_with(L"R&&D") && plain > 0 && std::abs(amp - plain) <= scale(6, dpi_);   // centered, it is far off
+        });
+    add(L"(close those tabs)",
+        [=, this] {
+            closeTab(2);
+            closeTab(1);
+            RemoveDirectoryW(path(L"sub\\R&D").c_str());
+        },
+        oneTabHome);
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).
     auto saves = std::make_shared<std::atomic<int>>(0);   // saves finished
