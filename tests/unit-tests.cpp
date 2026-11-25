@@ -133,13 +133,11 @@ int main(int argc, char** argv) {
     CHECK_EQ(normalizePath(L"C:\\a\\..\\b"), L"C:\\b");
     CHECK_EQ(normalizePath(L"This PC"), L"");
     CHECK_EQ(normalizePath(L"   "), L"");
-    {
-        wchar_t cwd[MAX_PATH];
-        GetCurrentDirectoryW(MAX_PATH, cwd);
-        CHECK_EQ(resolveArgument(L"."), normalizePath(cwd));   // "qoqdir ." from a terminal
-        CHECK_EQ(resolveArgument(L"C:\\Windows\\"), L"C:\\Windows");
-        CHECK_EQ(resolveArgument(L"C:"), L"C:\\");   // a drive alone is its root, as in Explorer
-    }
+    wchar_t cwd[MAX_PATH];
+    GetCurrentDirectoryW(MAX_PATH, cwd);
+    CHECK_EQ(resolveArgument(L"."), normalizePath(cwd));   // "qoqdir ." from a terminal
+    CHECK_EQ(resolveArgument(L"C:\\Windows\\"), L"C:\\Windows");
+    CHECK_EQ(resolveArgument(L"C:"), L"C:\\");   // a drive alone is its root, as in Explorer
     CHECK_EQ(normalizePath(L"\\\\server\\share\\"), L"\\\\server\\share");
     // "\\?\" and "\\.\" are other ways to write a path, and the rest of the program takes the plain way apart.
     CHECK_EQ(normalizePath(L"\\\\?\\c:\\Windows\\"), L"C:\\Windows");
@@ -160,11 +158,8 @@ int main(int argc, char** argv) {
     // A folder may really be named "%TEMP%": only typed text has its variables expanded (P14).
     CHECK_EQ(normalizePath(L"C:\\a\\%TEMP%\\.\\sub"), L"C:\\a\\%TEMP%\\sub");
     CHECK_EQ(resolveArgument(L"C:\\a\\%TEMP%"), L"C:\\a\\%TEMP%");   // "qoqdir ." in such a folder
-    {   // and a relative name ("qoqdir x\%TEMP%"), which goes through the current folder
-        wchar_t cwd[MAX_PATH];
-        GetCurrentDirectoryW(MAX_PATH, cwd);
-        CHECK_EQ(resolveArgument(L"x\\%TEMP%"), joinPath(cwd, L"x\\%TEMP%"));
-    }
+    // and a relative name ("qoqdir x\%TEMP%"), which goes through the current folder
+    CHECK_EQ(resolveArgument(L"x\\%TEMP%"), joinPath(cwd, L"x\\%TEMP%"));
 
     // childToward: selects the folder you came from after going up
     CHECK_EQ(childToward(L"C:\\Users", L"C:\\Users\\me\\Documents"), L"me");
@@ -207,8 +202,6 @@ int main(int argc, char** argv) {
 
     // parseCommandLine: switches, plus plain folders
     {
-        wchar_t cwd[MAX_PATH];
-        GetCurrentDirectoryW(MAX_PATH, cwd);
         CommandLine c = parseCommandLine({L".", L"--tab=C:\\A", L"--tab=c:\\a", L"-t=C:\\My Files\\"});
         CHECK(c.error.empty() && !c.help && !c.selfTest);   // c:\a is C:\A again: kept once
         CHECK(c.folders.size() == 3);

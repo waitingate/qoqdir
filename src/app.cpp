@@ -940,7 +940,7 @@ bool App::onKey(const Key& key) {
         // Typing in the file list filters it.
         if (focus == list && key.code >= 32 && key.code != 127 && !ctrl && !alt) {
             SetFocus(filter_);
-            hint(hintedFilter_, L"Typing filters the list; Esc shows all again");
+            if (!std::exchange(hintedFilter_, true)) setMessage(L"Typing filters the list; Esc shows all again");
             int len = GetWindowTextLengthW(filter_);
             SendMessageW(filter_, EM_SETSEL, WPARAM(len), LPARAM(len));
             SendMessageW(filter_, WM_CHAR, key.code, 0);
@@ -1022,7 +1022,7 @@ bool App::onKey(const Key& key) {
         return false;
     }
     if (k == VK_BACK && (focus == list || focus == tree_.hwnd())) {
-        if (goUp()) hint(hintedUp_, L"Up (Alt+Left goes back)", true);
+        if (goUp() && !std::exchange(hintedUp_, true)) lateHint_ = L"Up (Alt+Left goes back)";
         return true;
     }
     if (focus == list) {
@@ -1716,13 +1716,6 @@ std::wstring App::message() const {
     std::wstring s(size_t(LOWORD(SendMessageW(status_, SB_GETTEXTLENGTHW, 1, 0))) + 1, L'\0');
     SendMessageW(status_, SB_GETTEXTW, 1, reinterpret_cast<LPARAM>(s.data()));
     return std::wstring(s.c_str());
-}
-
-void App::hint(bool& said, const wchar_t* text, bool afterLoad) {
-    if (said) return;
-    said = true;
-    if (afterLoad) lateHint_ = text;   // onLoaded says it: the navigation clears messages first
-    else setMessage(text);
 }
 
 // Open in new window (5.8): the folder in another Qoqdir, a title bar down and right of this window and the same size,

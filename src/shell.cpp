@@ -139,21 +139,6 @@ Com<I> shellObject(HWND owner, const Where&... where) {
     return obj;
 }
 
-// Runs one IFileOperation: Windows shows progress, conflict and error dialogs, and records undo.
-template <class AddWork>
-HRESULT fileOperation(HWND owner, DWORD flags, AddWork addWork) {
-    Com<IFileOperation> op;
-    HRESULT hr = CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(op.put()));
-    if (FAILED(hr)) return hr;
-    op->SetOwnerWindow(owner);
-    op->SetOperationFlags(flags);
-    hr = addWork(op.get());
-    if (SUCCEEDED(hr)) hr = op->PerformOperations();
-    BOOL aborted = FALSE;   // the user answered No or Cancel: nothing (or not everything) was done
-    if (SUCCEEDED(hr) && SUCCEEDED(op->GetAnyOperationsAborted(&aborted)) && aborted) hr = HRESULT_FROM_WIN32(ERROR_CANCELLED);
-    return hr;
-}
-
 constexpr UINT kFirstCmd = 1, kLastCmd = 0x7FFF;          // the shell's own menu items
 constexpr UINT kOwnFirst = 0x8000;   // the app's own items' ids, after the shell's
 Com<IContextMenu2> g_menu2;   // set only while a context menu is on screen
@@ -383,12 +368,19 @@ bool canPaste() {
     return false;
 }
 
+// One IFileOperation: Windows shows progress, conflict and error dialogs, and records undo.
 bool deleteItems(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool permanently) {
     Com<IDataObject> obj = shellObject<IDataObject>(owner, dir, items);
-    if (!obj) return false;
+    Com<IFileOperation> op;
+    if (!obj || FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(op.put()))))
+        return false;
     // FOF_WANTNUKEWARNING always: Windows still asks before deleting what it cannot recycle (a share, a USB stick).
     DWORD flags = FOF_WANTNUKEWARNING | (permanently ? 0 : FOF_ALLOWUNDO | FOFX_RECYCLEONDELETE | FOF_NOCONFIRMATION);
-    return SUCCEEDED(fileOperation(owner, flags, [&](IFileOperation* op) { return op->DeleteItems(obj.get()); }));
+    op->SetOwnerWindow(owner);
+    op->SetOperationFlags(flags);
+    BOOL aborted = FALSE;   // the user answered No or Cancel: nothing (or not everything) was done
+    return SUCCEEDED(op->DeleteItems(obj.get())) && SUCCEEDED(op->PerformOperations()) &&
+           !(SUCCEEDED(op->GetAnyOperationsAborted(&aborted)) && aborted);
 }
 
 std::optional<std::wstring> renameItem(HWND owner, const std::wstring& path, const std::wstring& newName) {
@@ -432,22 +424,15 @@ void openFile(HWND owner, const std::wstring& path) {
     shellExecute(owner, 0, nullptr, path.c_str(), nullptr, parentPath(path).c_str());
 }
 
-namespace {
-// `text` as a part of a URL: UTF-8, everything but letters, digits and -_.~ as %XX, the way search-ms: links are
-// written ("C%3A%5CUsers").
-std::wstring urlPart(const std::wstring& text) {
-    std::string utf8 = toUtf8(text);
-    std::wstring out;
-    for (unsigned char c : utf8) {
-        if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') out += wchar_t(c);
-        else out += L'%' + std::wstring{L"0123456789ABCDEF"[c >> 4], L"0123456789ABCDEF"[c & 15]};
-    }
-    return out;
-}
-}  // namespace
-
 void openInExplorer(HWND owner, const std::wstring& dir, bool search) {
-    std::wstring file = search ? L"search-ms:crumb=location:" + urlPart(dir) : dir;
+    // The folder in a search-ms: link is a part of a URL: UTF-8, everything but letters, digits and -_.~ as %XX
+    // ("C%3A%5CUsers").
+    std::wstring file = search ? L"search-ms:crumb=location:" : dir;
+    if (search)
+        for (unsigned char c : toUtf8(dir)) {
+            if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') file += wchar_t(c);
+            else file += L'%' + std::wstring{L"0123456789ABCDEF"[c >> 4], L"0123456789ABCDEF"[c & 15]};
+        }
     shellExecute(owner, 0, search ? nullptr : L"explore", file.c_str(), nullptr, nullptr);
 }
 
@@ -697,12 +682,6 @@ FolderWatch::FolderWatch(HWND owner, UINT msg, const std::wstring& dir) : msg_(m
 FolderWatch::~FolderWatch() {
     for (ULONG id : ids_)
         if (id) SHChangeNotifyDeregister(id);
-}
-
-FolderWatch::FolderWatch(FolderWatch&& o) noexcept {
-    std::swap(ids_, o.ids_);
-    std::swap(msg_, o.msg_);
-    std::swap(dir_, o.dir_);
 }
 
 FolderWatch& FolderWatch::operator=(FolderWatch&& o) noexcept {

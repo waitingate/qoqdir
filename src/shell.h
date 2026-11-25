@@ -125,7 +125,6 @@ public:
     FolderWatch() = default;
     FolderWatch(HWND owner, UINT msg, const std::wstring& dir);
     ~FolderWatch();
-    FolderWatch(FolderWatch&& o) noexcept;
     FolderWatch& operator=(FolderWatch&& o) noexcept;
     FolderWatch(const FolderWatch&) = delete;
     FolderWatch& operator=(const FolderWatch&) = delete;

@@ -167,8 +167,6 @@ private:
     // "Loading..." or "not available", on top of what setMessage said: a load that lands puts that back (onLoaded).
     void showLoadMessage(const std::wstring& text);
     std::wstring message() const;   // what the status bar says now
-    // A status message once per run (5.3); with 'afterLoad', once the folder being loaded has landed.
-    void hint(bool& said, const wchar_t* text, bool afterLoad = false);
     void warn(const std::wstring& text);   // an error: in the status bar, with a beep
     struct NewWindow {                 // Open in new window (5.8): what is started
         std::wstring exe;
