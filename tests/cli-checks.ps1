@@ -17,6 +17,11 @@ public class QoqdirHelp {
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h, int id);
+  [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  // A number a control of the window gives: how many tabs the tab bar (105) has, how wide a column of the list (108) is.
+  public static int Ask(IntPtr window, int id, uint message, int which) {
+    return SendMessage(GetDlgItem(window, id), message, new IntPtr(which), IntPtr.Zero).ToInt32();
+  }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetDlgItemText(IntPtr h, int id, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
@@ -180,11 +185,17 @@ $r = HelpBox '-x'
 Check ($r.Shown -and $r.Code -eq 1 -and $r.Text.StartsWith('Unknown option: -x') -and $r.Title -match '^Qoqdir \d') `
   "with no terminal (as from a shortcut), -x shows the error and help in a box and exits with 1 (shown: $($r.Shown), exit code $($r.Code))"
 # A damaged qoqdir.ini: a number far off any screen gives the default (x + width must not overflow and stop it), 0
-# for X, and the rest is taken as saved.
+# for X, and the rest is taken as saved. A column width below zero gives that column's default too (5.11): the Name
+# column (the list's first, control 108) is 320 wide at 100%, give or take a pixel of rounding.
 $dw = [QoqdirHelp]::Scaled(820, 0, 0); $dh = [QoqdirHelp]::Scaled(540, 0, 0)
-Set-Content -Path $ini -Value "[Window]`r`nX=2147483000`r`nWidth=$dw`r`nHeight=$dh"
-$place = PlaceAfterStart
+Set-Content -Path $ini -Value "[Window]`r`nX=2147483000`r`nWidth=$dw`r`nHeight=$dh`r`nColumn0=-1"
+$p = StartOnPublic
+$place = if ($p.HasExited) { 'none: it stopped' } else { [QoqdirHelp]::Place($p.MainWindowHandle) }
+$name = if ($p.HasExited) { -1 } else { [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x101D, 0) }   # LVM_GETCOLUMNWIDTH
+CloseIt $p
 Check ($place -eq "0,0,$dw,$dh") "a damaged qoqdir.ini (X=2147483000) falls back to 0 for X and keeps the rest (at $place)"
+Check ([Math]::Abs($name - [QoqdirHelp]::Scaled(320, 0, 0)) -le 1) `
+  "a column width below zero in qoqdir.ini (Column0=-1) gives the column's default (the Name column is $name wide)"
 # Started with a place and size, as Open in new window starts one (5.8): there, not at the place saved.
 Set-Content -Path $ini -Value "[Window]`r`nX=300`r`nY=200`r`nWidth=600`r`nHeight=400"
 $w = [QoqdirHelp]::Scaled(600, 100, 80); $h = [QoqdirHelp]::Scaled(400, 100, 80)   # over its least size, 520 by 320

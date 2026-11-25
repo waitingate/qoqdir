@@ -1011,8 +1011,8 @@ Run on a copy of the exe in a temp folder:
   the keys help, which points to `qoqdir --help`.
 - Printing in a terminal (5.10) is checked by hand; these checks don't type
   into one.
-- With a damaged `qoqdir.ini` (a window position far off any screen) it starts
-  with the defaults.
+- With a damaged `qoqdir.ini` (a window position far off any screen, a column
+  width below zero) it starts with the defaults for those.
 - Started with a place and size (`STARTF_USEPOSITION` and `STARTF_USESIZE`, as
   Open in new window starts a window), it opens there and not at the place
   saved in `qoqdir.ini`.
