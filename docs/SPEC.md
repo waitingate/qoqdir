@@ -1002,8 +1002,8 @@ Run on a copy of the exe in a temp folder:
   exists next to the exe.
 - No arguments: the home folder is shown.
 - With its output sent to a pipe, `--help` writes the command-line help (the
-  version first) and exits with code 0; `-x` writes the error, then the help, and
-  exits with code 1.
+  version first, no line over 72 columns) and exits with code 0; `-x` writes the
+  error, then the help, and exits with code 1.
 - Started without a terminal (as from a shortcut), `-x` shows the error and the
   help in a box titled with the version,
   and exits with code 1.

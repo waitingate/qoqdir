@@ -69,7 +69,7 @@ const wchar_t kCommandLine[] =
     L"  qoqdir -t=\"D:\\logs\"                    open D:\\logs\n"
     L"  qoqdir -t=\"D:\\logs\" -t=\"D:\\My Files\"   open two tabs\n"
     L"  qoqdir \"D:\\logs\"                       same as -t=\"D:\\logs\"\n"
-    L"  qoqdir \"D:\\logs\\today.txt\"             open D:\\logs with today.txt selected\n"
+    L"  qoqdir \"D:\\logs\\today.txt\"             show today.txt in D:\\logs\n"
     L"\n"
     L"Notes:\n"
     L"  Always quote folders. PowerShell needs the quotes after -t=.\n"

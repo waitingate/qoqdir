@@ -171,6 +171,8 @@ Check ($r.Title -eq 'Windows') "a file opens its folder, as explorer /select, do
 $r = HelpOutput '--help'   # the switch F1's help names (-h and -? are the same: unit tests)
 Check ($r.Code -eq 0 -and $r.Text -match '^Qoqdir \d' -and $r.Text -match 'Usage: qoqdir \[options\]' -and $r.Text -match '--tab="folder path"') `
   "--help writes the command-line help where its output goes (a pipe here) and exits with 0 (exit code $($r.Code))"
+$wide = @($r.Text -split "`r?`n" | Where-Object { $_.Length -gt 72 })
+Check ($r.Text -and -not $wide) "the command-line help keeps to 72 columns (5.10)$(if ($wide) { ": '$($wide[0])'" })"
 $r = HelpOutput '-x'
 Check ($r.Code -eq 1 -and $r.Text.StartsWith('Unknown option: -x') -and $r.Text -match 'Usage: qoqdir') `
   "-x writes the error, then the help, and exits with 1 (exit code $($r.Code))"
