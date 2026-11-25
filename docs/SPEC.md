@@ -347,7 +347,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   several (`*.jpg; *.png`). Matches show from the top, except that a highlighted
   item that matches stays highlighted and in view. Esc clears the filter, Down
   moves to the list, and Enter opens the focused item. Going to another folder
-  clears the filter; refreshing the same folder keeps it.
+  clears the filter; refreshing the same folder keeps it. A folder that fails
+  to open leaves the filter of the folder still shown, also when that move took
+  over from another that was still loading.
 - The two things Explorer users don't expect are said once per run, in the
   status bar: the first time typing moves to the filter box, "Typing filters the
   list; Esc shows all again"; the first Backspace that goes up, "Up (Alt+Left
@@ -904,7 +906,9 @@ result:
 52. A file created in the 10,000-file folder while it is still being read, coming
     from This PC so that no watch covers it yet, shows up by itself.
 53. A word an input method types at once (its letters queued for the list
-    together) goes into the filter box whole.
+    together) goes into the filter box whole. A folder that fails to open
+    leaves the filter of the folder still shown, and so does one that fails
+    after taking over from another that was still loading.
 54. With a broken `rundll32.exe` in the shown folder, typing `rundll32` runs
     Windows' own program: no `Can't find`. A typed command's program is looked
     up and started on a worker: the key press returns before its reply.

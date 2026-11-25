@@ -1070,6 +1070,10 @@ void App::open(const std::wstring& path, Nav nav, ViewState view, Origin origin)
     // on that tab; anything else makes it of no use. Set before the newest load is, so that read never stops.
     bool move = nav == Nav::New || nav == Nav::Back || nav == Nav::Forward;
     bool replacing = move && pending_.generation && pending_.tabId == tab().id;   // this tab's load still out
+    // A move that takes over from another move finds the box already emptied by that one: the filter of the folder
+    // still shown is the one that move kept, to come back if this one fails too.
+    bool fromMove = pending_.nav == Nav::New || pending_.nav == Nav::Back || pending_.nav == Nav::Forward;
+    if (replacing && fromMove && filter.empty()) filter = std::move(pending_.filter);
     // A refresh of the tab's folder that a move replaces waits for it: it reads again if the move fails (4.5), keeping
     // what it was asked to select unless a newer request waits.
     if (replacing && pending_.nav == Nav::Refresh)

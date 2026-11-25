@@ -1568,6 +1568,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"filter \"" + windowText(filter_) + L"\"";
             return at(dir) && windowText(filter_) == L"file";
         });
+    add(L"(and so does one that fails after taking over from another that was still loading)",
+        [=, this] {
+            open(path(L"no-such-folder"), Nav::New);
+            open(path(L"no-such-folder-2"), Nav::New);   // before the first has failed
+        },
+        [=, this] {
+            selfTest_->note = L"filter \"" + windowText(filter_) + L"\"";
+            return at(dir) && idle() && windowText(filter_) == L"file";
+        });
     add(L"a refresh queued just before a tab became not available waits for F5 (4.3)",
         [=, this] {
             queueRefresh(std::nullopt);   // a drive came or went, just before
