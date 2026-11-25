@@ -250,9 +250,10 @@ Explorer window) and press Ctrl+Z. A Shift+Delete can't be undone.
 ## Files it writes
 
 Next to `qoqdir.exe`: `qoqdir.ini` (window size, tree and column widths, sort
-order, hidden files on or off; never tabs or paths) and the `Bookmarks` folder.
-Nothing goes in the registry or AppData. The only other file is
-`%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or hangs.
+order, the tree and hidden files on or off; never tabs or paths) and the
+`Bookmarks` folder. Nothing goes in the registry or AppData. The only other
+file is `%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or
+hangs.
 
 ## Bugs
 

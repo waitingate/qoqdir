@@ -133,9 +133,10 @@ function TitleAfterStart([string[]]$argList, [string]$title, [int]$settle = 0) {
   $p = StartQuiet $copy $argList
   if ($settle) { Start-Sleep -Milliseconds $settle }
   elseif ($p) { [void](WaitFor { $p.Refresh(); $p.HasExited -or $p.MainWindowTitle -eq $title } 5000) }
-  if (-not $p -or $p.HasExited) { return @{ Title = ''; Focused = $false } }   # it stopped by itself (the crash log says why)
+  if (-not $p -or $p.HasExited) { return @{ Title = ''; Focused = $false; Tabs = 0 } }   # it stopped by itself (the crash log says why)
   $p.Refresh()
-  $r = @{ Title = $p.MainWindowTitle; Focused = [QoqdirHelp]::GetForegroundWindow() -eq $p.MainWindowHandle }
+  $r = @{ Title = $p.MainWindowTitle; Focused = [QoqdirHelp]::GetForegroundWindow() -eq $p.MainWindowHandle
+          Tabs = [QoqdirHelp]::Ask($p.MainWindowHandle, 105, 0x1304, 0) }   # TCM_GETITEMCOUNT
   CloseIt $p
   $r
 }
@@ -158,7 +159,8 @@ function HelpBox([string]$arg) {   # starts the copy as a shortcut would, with n
 }
 
 $r = TitleAfterStart @('--tab=C:\Users\Public', '-t="c:\users\public"') 'Public' 2000
-Check ($r.Title -eq 'Public') "the same folder given twice (--tab=, then -t= with quotes) opens one tab: '$($r.Title)'"
+Check ($r.Title -eq 'Public' -and $r.Tabs -eq 1) `
+  "the same folder given twice (--tab=, then -t= with quotes) opens one tab: '$($r.Title)', $($r.Tabs) tab(s)"
 Check (-not $r.Focused) 'started by a script that asks for no focus (SW_SHOWNOACTIVATE), the window takes none'
 $ini = Join-Path $dir 'qoqdir.ini'
 Check (-not ((Test-Path $ini) -and (Select-String -Path $ini -Pattern ':\\' -Quiet))) 'qoqdir.ini holds no paths (saved tabs are shortcuts in Bookmarks)'
@@ -217,10 +219,13 @@ Check ($place -eq "120,90,$(120 + $sw),$(90 + $sh)") `
 $savedShown = Select-String -Path $ini -Pattern '^TreeShown=1$' -Quiet
 Set-Content -Path $ini -Value "[Window]`r`nTreeShown=0"
 $p = StartOnPublic
-$hidden = -not [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($p.MainWindowHandle, 107))
+$tree = if ($p.HasExited) { [IntPtr]::Zero } else { [QoqdirHelp]::GetDlgItem($p.MainWindowHandle, 107) }
+$hidden = $tree -ne [IntPtr]::Zero -and -not [QoqdirHelp]::IsWindowVisible($tree)   # no tree found is not a hidden one
 CloseIt $p
-Check ($savedShown -and $hidden -and (Select-String -Path $ini -Pattern '^TreeShown=0$' -Quiet)) `
-  "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden)"
+# TreeWidth is in the file only once the window has saved: TreeShown=0 was kept then, not just never written.
+$stays = (Select-String -Path $ini -Pattern '^TreeShown=0$' -Quiet) -and (Select-String -Path $ini -Pattern '^TreeWidth=' -Quiet)
+Check ($savedShown -and $hidden -and $stays) `
+  "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
