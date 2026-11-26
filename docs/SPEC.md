@@ -682,7 +682,8 @@ that is on a monitor.
 ### 5.12 Notes
 - A plain text board under the folder tree: a place to type, and to keep text
   and paths. It is Windows' rich edit box set to plain text: what is typed or
-  pasted has no fonts, colours or pictures.
+  pasted has no fonts, colours or pictures. While empty it shows the word
+  "Notes", as pale as the filter box's funnel (5.1).
 - It is 190 pixels high at 100% scaling to start with. Dragging the line
   between the tree and the notes changes the height, which is remembered
   (5.11): at least 60 pixels, and no more than leaves the tree 100.
@@ -690,17 +691,26 @@ that is on a monitor.
   in the notes to another. Files and folders dragged in, from the file list or
   from Explorer, leave their full paths, a line each, where they are dropped.
   Every drag is a copy: dragged text stays where it was, and files are only
-  read, never moved, whatever key is held. A path in the notes is text, and
-  dragged out it is text, not the file. Dragged onto the address bar, it is
-  put there to go to or to run (5.3).
+  read, never moved, whatever key is held. Copied files pasted into the notes
+  leave their paths the same way. A path in the notes is text, and dragged out
+  it is text, not the file. Dragged onto the address bar, it is put there to
+  go to or to run (5.3).
+- Ctrl+Enter takes the line the caret is in to the address bar and goes on
+  from there, as if it had been typed (5.3): a folder opens, a command runs. An
+  empty line does nothing.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down; a save that fails says "Can't save the notes".
-- One window has the notes: the first one started. It keeps the file open, so
-  that no second window can write over its text (another program can read the
-  file meanwhile, not write it). A later window, and one in a folder that can't
-  be written to, shows no notes; Ctrl+M there says "The notes are in another
-  Qoqdir window, or can't be kept in this folder".
+- One window has the notes to write: the first one started. It keeps the file
+  open, so that no second window can write over its text (another program can
+  read the file meanwhile, not write it). A later window shows them to read
+  only: text can be copied and dragged from them and Ctrl+Enter works, nothing
+  can be typed or dropped, and they are read from the file again each time
+  that window comes to the front. Given the focus, they say "These notes are
+  another Qoqdir window's: here they can only be read". A window in a folder
+  that can't be written to shows them the same way if their file is there;
+  without one it has no notes, and Ctrl+M says "No notes here: this folder
+  can't be written to".
 - Ctrl+M hides the notes and shows them again ("Notes hidden; Ctrl+M shows
   them", "Showing the notes"), and that is remembered (5.11). They lie under
   the tree and go with it when Ctrl+B hides it; Ctrl+M then brings both back.
@@ -986,7 +996,10 @@ result:
     brings both back. (In a self-test the notes' file lies beside the test
     folder, whose files the steps count.) Text of two lines dropped on the
     address bar leaves its first line there, with the focus, and is answered
-    with a copy.
+    with a copy. Drawn into a bitmap, the empty notes show their pale name,
+    and none once they hold a space. Ctrl+Enter with the caret in the second
+    of three lines, the path of `sub`, opens `sub`. With the test's file on
+    the clipboard, a paste into the notes leaves its path as a line.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -1075,8 +1088,8 @@ Run on a copy of the exe in a temp folder:
   saved in `qoqdir.ini`.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
   in `qoqdir.ini` it starts with the tree hidden and saves that again.
-- The first window has the notes (5.12), and a second one started while it is
-  open has none.
+- The first window has the notes to write (5.12), and a second one started
+  while it is open only to read.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

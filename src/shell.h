@@ -156,8 +156,9 @@ Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target);
 // where it came from.
 Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take);
 
-// What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it leave their
-// paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a right click
+// What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it, or pasted,
+// leave their paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a
+// right click
 // shows an edit box's menu, whose items reach the box's parent as WM_COMMAND, numbered as the messages that do them
 // (WM_CUT and so on, EM_SETSEL for Select All).
 void serveNotes(HWND notes);

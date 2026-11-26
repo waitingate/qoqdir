@@ -146,9 +146,12 @@ instead of corrupting data, and the crash log says where.
   answers (`serveNotes`): dragged files become their paths, every drag is a
   copy, and a right click gets an edit box's menu, whose items come back as
   `WM_COMMAND` numbered as the messages that do them. The notes' file stays
-  open with read sharing only: that makes the first window the one that has
-  the notes. `saveNotes` writes it two seconds after the last change
-  (`kNotesTimer`, set by the box's `EN_CHANGE`) and when the window goes.
+  open with read sharing only: that makes the first window the one that
+  writes the notes. A window that can't have it makes the box read-only and
+  reads the file again whenever it comes to the front (`readNotes`).
+  `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
+  by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
+  empty box's name, as it draws the filter box's funnel.
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

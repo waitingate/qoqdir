@@ -200,15 +200,19 @@ save them first.
 Under the tree is a plain text board for whatever you want to keep at hand.
 Type in it, or drag things onto it: text from another program lands where you
 drop it, and files or folders, from the list or from Explorer, leave their full
-paths, one a line. Every drag is a copy, so the text stays where it came from
-and the files stay where they are. A path in the notes is only text: drag it,
-or a command, onto the address bar and press Enter to go there or run it.
+paths, one a line (copied files pasted into it do too). Every drag is a copy, so
+the text stays where it came from and the files stay where they are.
+
+A path in the notes is only text, but it is one key away: with the caret in a
+line, Ctrl+Enter does what typing that line in the address bar does, so a
+folder opens and a command runs. You can also drag a line onto the address bar
+and press Enter.
 
 The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, saved by itself two
 seconds after you stop typing. With several Qoqdir windows open, the first one
-has the notes and the others show none, so no window writes over another's
-text. Ctrl+M hides the notes and shows them again, and dragging the line above
-them changes their height.
+has the notes to write and the others show them to read only, so no window
+writes over another's text. Ctrl+M hides the notes and shows them again, and
+dragging the line above them changes their height.
 
 ## Keys
 

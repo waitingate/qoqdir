@@ -172,8 +172,9 @@ LRESULT CALLBACK middleClickProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PT
 }
 
 // While the filter box is empty, a small pale funnel at its right end says what it is, quieter than a word (5.1). It
-// is the Back button's icon font's, drawn over what the box paints, and for WM_PRINTCLIENT too.
-LRESULT CALLBACK filterProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+// is the Back button's icon font's, drawn over what the box paints, and for WM_PRINTCLIENT too. The empty notes
+// (`notes` set) say their name the same way, in the address bar's font, where their text will start (5.12).
+LRESULT CALLBACK hintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR notes) {
     LRESULT r = DefSubclassProc(h, msg, wp, lp);
     if ((msg == WM_PAINT || msg == WM_PRINTCLIENT) && GetWindowTextLengthW(h) == 0) {
         HDC dc = msg == WM_PAINT ? GetDC(h) : reinterpret_cast<HDC>(wp);
@@ -181,10 +182,14 @@ LRESULT CALLBACK filterProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
         RECT rc;
         GetClientRect(h, &rc);
         rc.right -= scale(4, GetDpiForWindow(h));
-        SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(GetDlgItem(GetParent(h), ID_BACK), WM_GETFONT, 0, 0)));
+        POINTL start{};
+        if (notes) SendMessageW(h, EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&start), 0);
+        HWND fontOf = GetDlgItem(GetParent(h), notes ? ID_ADDRESS : ID_BACK);
+        SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(fontOf, WM_GETFONT, 0, 0)));
         SetTextColor(dc, highContrastOn() ? GetSysColor(COLOR_GRAYTEXT) : kHint);
         SetBkMode(dc, TRANSPARENT);
-        DrawTextW(dc, L"\uE71C", 1, &rc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);   // the funnel
+        if (notes) TextOutW(dc, start.x, start.y, L"Notes", 5);
+        else DrawTextW(dc, L"\uE71C", 1, &rc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);   // the funnel
         RestoreDC(dc, saved);
         if (msg == WM_PAINT) ReleaseDC(h, dc);
     }
@@ -277,24 +282,21 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     list_.create(wnd_, ID_LIST, WM_APP_WANTICONS, WM_APP_ICONS);
     // The notes (5.12): Windows' rich edit box as plain text, which takes and gives dragged text by itself. Their file
     // lies next to the exe (a self-test's: beside the test folder, whose files the steps count) and stays open, for
-    // others to read only: the first window to open it has the notes, and a later one, or one in a folder that
-    // can't be written to, has none.
-    std::wstring notesPath = cmd.selfTest ? cmd.folders.at(0) + L"-notes.txt"
-                                          : joinPath(parentPath(exe), toLower(kAppName) + L"-notes.txt");
-    notesFile_ = CreateFileW(notesPath.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
+    // others to read only: the first window to open it has the notes to write. A later one, or one in a folder that
+    // can't be written to, shows them to read only, if they are there.
+    notesPath_ = cmd.selfTest ? cmd.folders.at(0) + L"-notes.txt"
+                              : joinPath(parentPath(exe), toLower(kAppName) + L"-notes.txt");
+    notesFile_ = CreateFileW(notesPath_.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
                              nullptr);
-    if (notesFile_ != INVALID_HANDLE_VALUE && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-        notes_ = make(MSFTEDIT_CLASS, L"", WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL, 0, ID_NOTES);
+    bool mine = notesFile_ != INVALID_HANDLE_VALUE;
+    if ((mine || exists(notesPath_)) && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        DWORD style = WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | (mine ? 0 : ES_READONLY);
+        notes_ = make(MSFTEDIT_CLASS, L"", style, 0, ID_NOTES);
+        SetWindowSubclass(notes_, hintProc, 1, 1);
         SendMessageW(notes_, EM_SETTEXTMODE, TM_PLAINTEXT, 0);   // no fonts, colours or pictures, typed or pasted
         SendMessageW(notes_, EM_EXLIMITTEXT, 0, 1 << 20);
         serveNotes(notes_);
-        std::string bytes(GetFileSize(notesFile_, nullptr), '\0');   // UTF-8
-        DWORD n = 0;
-        ReadFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr);
-        std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), nullptr, 0)), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), text.data(), int(text.size()));
-        SetWindowTextW(notes_, text.c_str());
-        SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+        readNotes();
         SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
     }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
@@ -320,7 +322,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     }
 
     SetWindowSubclass(tabBar_, tabBarProc, 1, 0);
-    SetWindowSubclass(filter_, filterProc, 1, 0);
+    SetWindowSubclass(filter_, hintProc, 1, 0);
     SetWindowSubclass(list_.hwnd(), middleClickProc, 1, 0);
     SetWindowSubclass(tree_.hwnd(), middleClickProc, 1, 0);
     // Drops land in the folder row under the pointer (or a shortcut's folder), which lights up, or else in the folder
@@ -566,11 +568,10 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE) {
             lastFocus_ = GetFocus();
-        } else if (lastFocus_ && IsChild(wnd_, lastFocus_)) {
-            SetFocus(lastFocus_);
-        } else {
-            SetFocus(list_.hwnd());
+            return 0;
         }
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) readNotes();   // another window's notes, as they are now
+        SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
         return 0;
     case WM_COMMAND: {
         int id = LOWORD(wp), code = HIWORD(wp);
@@ -584,8 +585,13 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (id == ID_NOTES && code == EN_CHANGE) {   // saved once the typing rests (onTimer)
             SetTimer(wnd_, kNotesTimer, 2000, nullptr);
+            // Their name shows only while they are empty: all repainted when they empty or fill, as the filter box is.
+            if (bool empty = GetWindowTextLengthW(notes_) == 0; std::exchange(notesEmpty_, empty) != empty)
+                InvalidateRect(notes_, nullptr, TRUE);
             return 0;
         }
+        if (id == ID_NOTES && code == EN_SETFOCUS && notesFile_ == INVALID_HANDLE_VALUE)
+            setMessage(L"These notes are another Qoqdir window's: here they can only be read");
         // The notes' menu: its items are numbered as the messages that do them (serveNotes).
         if (!lp && (id == EM_SETSEL || (id >= WM_CUT && id <= WM_UNDO))) {
             SendMessageW(notes_, UINT(id), 0, id == EM_SETSEL ? -1 : 0);
@@ -1059,7 +1065,7 @@ bool App::onKey(const Key& key) {
     }
     if (ctrl && k == 'M') {
         if (!notes_) {
-            setMessage(L"The notes are in another Qoqdir window, or can't be kept in this folder");
+            setMessage(L"No notes here: this folder can't be written to");
             return true;
         }
         notesShown_ = !notesVisible();
@@ -1117,6 +1123,7 @@ bool App::onKey(const Key& key) {
         return false;
     }
     if (focus == notes_ && k == VK_ESCAPE) { focusList(); return true; }
+    if (focus == notes_ && ctrl && k == VK_RETURN) { openNoteLine(); return true; }
     if (k == VK_BACK && (focus == list || focus == tree_.hwnd())) {
         if (goUp() && !std::exchange(hintedUp_, true)) lateHint_ = L"Up (Alt+Left goes back)";
         return true;
@@ -1924,6 +1931,38 @@ void App::saveSettings() {
     std::vector<int> widths = list_.columnWidths();
     for (size_t i = 0; i < widths.size(); ++i)
         number(L"Column" + std::to_wstring(i), unscale(widths[i], dpi_));
+}
+
+// The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,
+// each time it comes to the front.
+void App::readNotes() {
+    HANDLE file = notesFile_;
+    if (file == INVALID_HANDLE_VALUE)
+        file = CreateFileW(notesPath_.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                           nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    std::string bytes(GetFileSize(file, nullptr), '\0');
+    DWORD n = 0;
+    ReadFile(file, bytes.data(), DWORD(bytes.size()), &n, nullptr);
+    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), text.data(), int(text.size()));
+    if (text != windowText(notes_)) SetWindowTextW(notes_, text.c_str());   // the same: the place read to stays
+    SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+    if (file != notesFile_) CloseHandle(file);
+}
+
+// Ctrl+Enter in the notes (5.12): the line the caret is in goes into the address bar and on from there, as if typed.
+void App::openNoteLine() {
+    std::wstring text = windowText(notes_);
+    std::erase(text, L'\n');   // a line then ends in one character, as the box itself counts them
+    DWORD caret = 0;
+    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&caret), 0);
+    size_t at = std::min<size_t>(caret, text.size());
+    size_t start = at ? text.rfind(L'\r', at - 1) + 1 : 0;   // after the line end before the caret (none: 0)
+    std::wstring line = text.substr(start, text.find(L'\r', at) - start);
+    if (line.find_first_not_of(L" ") == std::wstring::npos) return;   // an empty line goes nowhere
+    SetWindowTextW(address_, line.c_str());
+    goToTyped();
 }
 
 // Two seconds after the last change (kNotesTimer), and when the window goes (5.12).

@@ -824,6 +824,52 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return answers == copied && windowText(address_) == L"D:\\logs" && GetFocus() == address_; });
     escBack();
+    // The notes drawn into a bitmap: whether their first lines show anything but their own gray.
+    auto notesInked = [this] {
+        RECT rc{};
+        GetClientRect(notes_, &rc);
+        rc.bottom = std::min(rc.bottom, LONG(scale(40, dpi_)));
+        HDC screen = GetDC(notes_);
+        HDC dc = CreateCompatibleDC(screen);
+        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+        HGDIOBJ old = SelectObject(dc, bitmap);
+        COLORREF gray = TreeView_GetBkColor(tree_.hwnd());
+        SetDCBrushColor(dc, gray);
+        FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SendMessageW(notes_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT);
+        bool inked = false;
+        for (int y = 0; y < rc.bottom && !inked; ++y)
+            for (int x = 0; x < rc.right && !inked; ++x) inked = GetPixel(dc, x, y) != gray;
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        ReleaseDC(notes_, screen);
+        return inked;
+    };
+    add(L"the empty notes say what they are, in pale letters, and no more once they hold text (5.12)", nullptr,
+        [=, this] {
+            bool named = notesInked();
+            SetWindowTextW(notes_, L" ");
+            bool plain = !notesInked();
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+            return named && plain;
+        });
+    add(L"Ctrl+Enter in the notes goes to the folder on the caret's line, as if typed in the address bar (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, (L"first\r\n" + path(L"sub") + L"\r\nlast").c_str());
+            SetFocus(notes_);
+            SendMessageW(notes_, EM_SETSEL, 8, 8);   // in the second line
+            selfTestKey(VK_RETURN, true);
+        },
+        [=, this] { return at(path(L"sub")) && GetFocus() == list_.hwnd(); });
+    add(L"(back to the test folder, the notes empty)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+            open(dir, Nav::New);
+        },
+        [=, this] { return at(dir); });
     // Paste only the test's own file: after a failed Ctrl+C, pasting would move files the user cut.
     auto holdsTestFile = [=] {
         auto files = clipboardFiles();
@@ -844,6 +890,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('C', true);
         },
         holdsTestFile).copies = true;
+    add(L"copied files pasted into the notes leave their paths (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            if (testFileOnClipboard()) SendMessageW(notes_, WM_PASTE, 0, 0);
+        },
+        [=, this] { return windowText(notes_) == path(L"file1.txt") + L"\r\n"; }).copies = true;
+    add(L"(empty the notes again)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+        },
+        [=] { return notesFile().empty(); });
     add(L"filter + Enter opens a folder", [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
         [=, this] { return at(path(L"sub")); });
     add(L"Ctrl+V pastes with the Windows copy engine",

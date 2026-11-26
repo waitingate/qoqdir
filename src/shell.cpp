@@ -925,11 +925,12 @@ public:
     HRESULT STDMETHODCALLTYPE DeleteObject(LPOLEOBJECT) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE ContextSensitiveHelp(WINBOOL) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetClipboardData(CHARRANGE*, DWORD, LPDATAOBJECT*) override { return E_NOTIMPL; }
-    // Files dragged onto the box are taken here: asked first whether they would be, then, with the caret where they
-    // drop, to do it. Text is the box's own to take.
-    HRESULT STDMETHODCALLTYPE QueryAcceptData(LPDATAOBJECT data, CLIPFORMAT*, DWORD reco, WINBOOL really, HGLOBAL) override {
+    // Files dragged onto the box, or copied and pasted into it, are taken here: asked first whether they would be,
+    // then, with the caret where they go, to do it. Text is the box's own to take, and notes that can only be read
+    // take nothing.
+    HRESULT STDMETHODCALLTYPE QueryAcceptData(LPDATAOBJECT data, CLIPFORMAT*, DWORD, WINBOOL really, HGLOBAL) override {
         std::wstring lines;
-        if (reco == RECO_DROP)
+        if (!(GetWindowLongPtrW(notes_, GWL_STYLE) & ES_READONLY))
             for (const std::wstring& path : draggedPaths(data, DROPEFFECT_COPY)) lines += path + L"\r\n";
         if (lines.empty()) return S_OK;
         if (really) SendMessageW(notes_, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(lines.c_str()));

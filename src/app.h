@@ -180,7 +180,9 @@ private:
     void loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet);   // quiet: the window takes no focus
     int iniNumber(const std::wstring& key, int fallback) const;   // a window number from qoqdir.ini, bounded
     void saveSettings();
-    void saveNotes();   // to their file, if they changed (5.12)
+    void readNotes();   // from their file
+    void saveNotes();   // to it, if they changed (5.12)
+    void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
 
     // Self-test (selftest.cpp)
     struct SelfTest;
@@ -216,16 +218,18 @@ private:
     enum Splitter { kNoSplitter, kTreeSplitter, kNotesSplitter };   // tree | list, and the tree over the notes
     Splitter splitterAt(POINT p) const;
     // The notes under the tree (5.12): a rich edit box, and its file, kept open so that no other window writes it.
-    // None in a window that could not open the file for that.
+    // A window that could not open the file for that shows the notes to read (no file handle), or has none.
     HWND notes_ = nullptr;
+    std::wstring notesPath_;
     HANDLE notesFile_ = INVALID_HANDLE_VALUE;
+    bool notesEmpty_ = true;        // so they show their name (hintProc)
     bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
     int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it
     bool notesVisible() const { return notes_ && treeShown_ && notesShown_; }
     bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)
     Splitter dragging_ = kNoSplitter;   // the splitter being moved
     bool asking_ = false;          // the "Save these tabs?" box is up: a second WM_CLOSE is ignored (5.7)
-    bool filterEmpty_ = true;       // the filter box is empty, so it shows its funnel (filterProc)
+    bool filterEmpty_ = true;       // the filter box is empty, so it shows its funnel (hintProc)
     bool refreshQueued_ = false;
     struct QueuedRefresh {          // what it is for (queueRefresh)
         std::optional<std::wstring> dir;
