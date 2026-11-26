@@ -715,8 +715,10 @@ that is on a monitor.
   window comes to the front, and once more two and a half seconds later, when
   a change the first window had not saved yet is in the file. Given the focus,
   they say "These notes are another Qoqdir window's: here they can only be
-  read". Once the first window is closed, the next one to come to the front
-  takes the notes over to write. A window in a folder
+  read". The first window lets the notes go as it closes, before any copy it
+  started is done. The next window to come to the front takes them over to
+  write: at once, or two and a half seconds later if it came to the front
+  while the first was still going. A window in a folder
   that can't be written to shows them the same way if their file is there;
   without one it has no notes, and Ctrl+M says "No notes here: this folder
   can't be written to".
@@ -1104,8 +1106,8 @@ asked is ended, which is a failed check:
   while it is open only to read, showing what their file holds. Brought to
   the front (by the message a window gets then: nothing takes the focus)
   before the first has saved a change, the second shows the change once it is
-  saved; and once the first is closed, the second takes the notes over to
-  write.
+  saved. The first then closed while the second comes to the front, the
+  second takes the notes over to write without coming to the front again.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

@@ -148,9 +148,10 @@ instead of corrupting data, and the crash log says where.
   `WM_COMMAND` numbered as the messages that do them. The notes' file stays
   open with read sharing only: that makes the first window the one that
   writes the notes (`takeNotes`). A window that can't have it makes the box
-  read-only; whenever it comes to the front it tries again to take the file,
-  and else reads it (`readNotes`), once more 2.5 s later for a save that was
-  still on its way.
+  read-only; whenever it comes to the front, and once more 2.5 s later, it
+  tries to take the file and reads it (`followNotes`): a save may still be on
+  its way, or the first window just closing. That window lets the file go in
+  `WM_CLOSE`, before it is destroyed and before a copy it started is done.
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.

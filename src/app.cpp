@@ -568,14 +568,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             lastFocus_ = GetFocus();
             return 0;
         }
-        // A window that only reads the notes takes them over once the window that wrote them is gone. Else it reads
-        // them as they are now, and again when a save still on its way there, two seconds after the last change,
-        // has landed (5.12).
-        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) {
-            if (takeNotes()) SendMessageW(notes_, EM_SETREADONLY, FALSE, 0);
-            else SetTimer(wnd_, kNotesTimer, 2500, nullptr);
-            readNotes();
-        }
+        // A window that only reads the notes looks at them again, and once more a moment later: a save may still be
+        // on its way there, two seconds after the last change, or the window that wrote them just going (5.12).
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE && !followNotes()) SetTimer(wnd_, kNotesTimer, 2500, nullptr);
         SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
         return 0;
     case WM_COMMAND: {
@@ -786,11 +781,14 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             if (!closeWith(answer)) return 0;
         }
         saveSettings();
+        // The notes are let go before the window is: the next Qoqdir window comes to the front as this one goes, and
+        // takes them over then. A copy still running keeps this process, and would keep them with it (5.12).
+        saveNotes();
+        if (notesFile_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
         DestroyWindow(wnd_);
         return 0;
     }
     case WM_DESTROY:
-        saveNotes();
         watch_ = {};
         bookmarksWatch_ = {};
         RevokeDragDrop(list_.hwnd());
@@ -851,7 +849,7 @@ void App::onTimer(UINT_PTR id) {
         if (loading()) showLoadMessage(L"Loading…");   // say "Loading..." only if it is slow
     } else if (id == kNotesTimer) {   // the notes to their file, or, in a window that only reads them, from it
         saveNotes();
-        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) readNotes();
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) followNotes();
     }
 }
 
@@ -1943,6 +1941,15 @@ bool App::takeNotes() {
     notesFile_ = CreateFileW(notesPath_.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
                              nullptr);
     return notesFile_ != INVALID_HANDLE_VALUE;
+}
+
+// In a window that only reads the notes: they are taken over to write once the window that wrote them has let them
+// go, and shown as they are now. Whether they were taken.
+bool App::followNotes() {
+    bool mine = takeNotes();
+    if (mine) SendMessageW(notes_, EM_SETREADONLY, FALSE, 0);
+    readNotes();
+    return mine;
 }
 
 // The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,

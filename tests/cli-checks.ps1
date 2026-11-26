@@ -269,12 +269,12 @@ if ($both) {
 }
 $shown = WaitFor { (Notes $q).Text -eq 'kept, and more' } 6000
 Check $shown "a second window brought to the front before the first has saved shows the change once it is saved"
-# With the first window gone, the notes are the second's to write when it next comes to the front.
-CloseIt $p
-if ($both) { ToFront $q }
-$taken = WaitFor { (Notes $q).Has -eq 'write' } 3000
+# With the first window gone, the notes are the second's to write. It comes to the front while the first is still
+# going, as Windows brings it there, and not again.
+if ($both) { [void]$p.CloseMainWindow(); ToFront $q }
+$taken = WaitFor { (Notes $q).Has -eq 'write' } 4000
 Check $taken "once the first window is closed, the second takes the notes over to write"
-CloseIt $q
+CloseIt $p; CloseIt $q
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
