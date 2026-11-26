@@ -715,6 +715,12 @@ that is on a monitor.
   Windows shuts down; a save that fails says "Can't save the notes". Ctrl+S in
   the notes saves them at once and says "Notes saved": there it does not save
   the tabs (5.7), whose saved set a slip of the hand would replace.
+- A notes file that is not UTF-8 text, or has a NUL in it (another editor saved
+  it as UTF-16 or in a code page), is shown to read only and never written:
+  read as UTF-8 and saved back, its text would be lost. Given the focus, the
+  notes say "The notes' file is not UTF-8 text: here it can only be read". The
+  file is not kept open then, so the editor can save it as UTF-8, and the
+  notes are taken to write as a second window takes them (below).
 - One window has the notes to write: the first one started. It keeps the file
   open, so that no second window can write over its text (another program can
   read the file meanwhile, not write it). A later window shows them to read
@@ -722,11 +728,12 @@ that is on a monitor.
   can be typed or dropped. They are read from the file again each time that
   window comes to the front, and once more two and a half seconds later, when
   a change the first window had not saved yet is in the file. Given the focus,
-  they say "These notes are another Qoqdir window's: here they can only be
-  read". The first window lets the notes go as it closes, before any copy it
-  started is done. The next window to come to the front takes them over to
-  write: at once, or two and a half seconds later if it came to the front
-  while the first was still going. A window in a folder
+  or on Ctrl+S, they say "These notes are another Qoqdir window's: here they
+  can only be read". The first window lets the notes go as it closes, before
+  any copy it started is done. The next window takes them over to write when
+  it comes to the front (at once, or two and a half seconds later if the first
+  was still going) or when its notes get the focus, and says "The notes are
+  this window's to write now". A window in a folder
   that can't be written to shows them the same way if their file is there;
   without one it has no notes, and Ctrl+M says "No notes here: this folder
   can't be written to".
@@ -1090,7 +1097,13 @@ result:
     to the test folder, and opening and closing a tab on `made` leave the
     process's handles within 15, and its GDI and USER objects within 4, of
     what it held before them (a leak of one a round would be 25).
-69. Last, a window thread stuck for 7 s leaves a line in the crash log naming
+69. The notes in a window that hasn't got them to write, another window's hold
+    on their file played by a handle of the test's own: Ctrl+S there says why.
+    Saved as UTF-16 through that handle and let go, they are not taken to
+    write when they get the focus, the status bar says why, and the file is
+    left as it is. Saved as UTF-8 again, the focus takes them over and the
+    status bar says so.
+70. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder).
 
 ### 7.3 Command-line checks
@@ -1127,7 +1140,9 @@ asked is ended, which is a failed check:
   before the first has saved a change, the second shows the change once it is
   saved, and the keyboard stays where it was. The first then closed while the
   second comes to the front, the second takes the notes over to write without
-  coming to the front again.
+  coming to the front again. A notes file saved as UTF-16 is shown to read
+  only, and is still as it was after a change tried by a message and the
+  window's close.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

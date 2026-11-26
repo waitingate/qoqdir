@@ -149,10 +149,13 @@ instead of corrupting data, and the crash log says where.
   right button gets no menu: the box then takes it as any other). The notes'
   file stays open with read sharing only: that makes the first window the one
   that writes the notes (`takeNotes`). A window that can't have it makes the box
-  read-only; whenever it comes to the front, and once more 2.5 s later, it
-  tries to take the file and reads it (`followNotes`): a save may still be on
-  its way, or the first window just closing. That window lets the file go in
-  `WM_CLOSE`, before it is destroyed and before a copy it started is done.
+  read-only; whenever it comes to the front, once more 2.5 s later, and when
+  its notes get the focus, it tries to take the file and reads it
+  (`followNotes`): a save may still be on its way, or the first window just
+  closing. That window lets the file go in `WM_CLOSE`, before it is destroyed
+  and before a copy it started is done. A file that is not UTF-8 text
+  (`keepsText`) is let go again at once and never written: read as UTF-8 and
+  saved back, its text would be lost.
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.

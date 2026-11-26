@@ -283,18 +283,16 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     // The notes (5.12): Windows' rich edit box as plain text, which takes and gives dragged text by itself. Their file
     // lies next to the exe (a self-test's: beside the test folder, whose files the steps count) and stays open, for
     // others to read only: the first window to open it has the notes to write. A later one, or one in a folder that
-    // can't be written to, shows them to read only, if they are there.
+    // can't be written to, shows them to read only, if they are there (followNotes).
     notesPath_ = cmd.selfTest ? cmd.folders.at(0) + L"-notes.txt"
                               : joinPath(parentPath(exe), toLower(kAppName) + L"-notes.txt");
-    bool mine = takeNotes();
-    if ((mine || exists(notesPath_)) && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
-        DWORD style = WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | (mine ? 0 : ES_READONLY);
-        notes_ = make(MSFTEDIT_CLASS, L"", style, 0, ID_NOTES);
+    if ((takeNotes() || exists(notesPath_)) && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        notes_ = make(MSFTEDIT_CLASS, L"", WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL, 0, ID_NOTES);
         SetWindowSubclass(notes_, hintProc, 1, 1);
         SendMessageW(notes_, EM_SETTEXTMODE, TM_PLAINTEXT, 0);   // no fonts, colours or pictures, typed or pasted
         SendMessageW(notes_, EM_EXLIMITTEXT, 0, 1 << 20);
         serveNotes(notes_);
-        readNotes();
+        followNotes(false);
         SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
     }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
@@ -577,7 +575,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         // A window that only reads the notes looks at them again, and once more a moment later: a save may still be
         // on its way there, two seconds after the last change, or the window that wrote them just going (5.12).
-        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE && !followNotes()) SetTimer(wnd_, kNotesTimer, 2500, nullptr);
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE && !followNotes(false)) SetTimer(wnd_, kNotesTimer, 2500, nullptr);
         // The focus goes back where it was, once the window really is the active one: on a message that only says so,
         // as the checks post one, giving a control the focus would bring the window to the front (7.3).
         if (GetActiveWindow() == wnd_) SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
@@ -599,8 +597,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
                 InvalidateRect(notes_, nullptr, TRUE);
             return 0;
         }
-        if (id == ID_NOTES && code == EN_SETFOCUS && notesFile_ == INVALID_HANDLE_VALUE)
-            setMessage(L"These notes are another Qoqdir window's: here they can only be read");
+        // Given the focus, notes that can only be read look once more whether that still holds: the window that had
+        // them may have gone while this one stayed in front.
+        if (id == ID_NOTES && code == EN_SETFOCUS && notesFile_ == INVALID_HANDLE_VALUE) followNotes(true);
         // The notes' menu: its items are numbered as the messages that do them (serveNotes).
         if (!lp && (id == EM_SETSEL || (id >= WM_CUT && id <= WM_UNDO))) {
             SendMessageW(notes_, UINT(id), 0, id == EM_SETSEL ? -1 : 0);
@@ -858,7 +857,7 @@ void App::onTimer(UINT_PTR id) {
         if (loading()) showLoadMessage(L"Loading…");   // say "Loading..." only if it is slow
     } else if (id == kNotesTimer) {   // the notes to their file, or, in a window that only reads them, from it
         saveNotes();
-        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) followNotes();
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) followNotes(false);
     }
 }
 
@@ -1058,7 +1057,8 @@ bool App::onKey(const Key& key) {
     if (ctrl && k == 'W') { closeTab(active_); return true; }
     if (ctrl && k == 'S' && focus == notes_) {   // in the notes: the notes, now, not the tabs, whose saved set it replaces
         saveNotes();
-        if (notesFile_ != INVALID_HANDLE_VALUE && !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) setMessage(L"Notes saved");
+        if (notesFile_ == INVALID_HANDLE_VALUE) followNotes(true);   // not this window's to save: it says why
+        else if (!SendMessageW(notes_, EM_GETMODIFY, 0, 0)) setMessage(L"Notes saved");
         return true;
     }
     if (ctrl && k == 'S') { saveTabs(); return true; }
@@ -1960,12 +1960,29 @@ bool App::takeNotes() {
     return notesFile_ != INVALID_HANDLE_VALUE;
 }
 
-// In a window that only reads the notes: they are taken over to write once the window that wrote them has let them
-// go, and shown as they are now. Whether they were taken.
-bool App::followNotes() {
-    bool mine = takeNotes();
-    if (mine) SendMessageW(notes_, EM_SETREADONLY, FALSE, 0);
+// Whether the notes' file holds text the box gives back as it got it: UTF-8, with no NUL. Another editor may have
+// saved it as UTF-16 or in a code page: read as UTF-8 and written back, that text would be lost.
+static bool keepsText(const std::string& bytes) {
+    return bytes.find('\0') == std::string::npos &&
+           (bytes.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), int(bytes.size()), nullptr, 0));
+}
+
+// The notes are read from their file, and are this window's to write when no other window has the file and it holds
+// text that can be kept: else the file is let go, for another window, or for the editor that will save it as UTF-8,
+// and the box only shows them. `tell` says in the status bar why they can only be read. Whether they are this
+// window's now.
+bool App::followNotes(bool tell) {
+    bool had = notesFile_ != INVALID_HANDLE_VALUE;
+    if (!had) takeNotes();
     readNotes();
+    bool kept = keepsText(notesRead_);
+    if (!kept && notesFile_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+    bool mine = notesFile_ != INVALID_HANDLE_VALUE;
+    SendMessageW(notes_, EM_SETREADONLY, !mine, 0);
+    if (mine && !had) setMessage(L"The notes are this window's to write now");
+    else if (!mine && tell)
+        setMessage(kept ? L"These notes are another Qoqdir window's: here they can only be read"
+                        : L"The notes' file is not UTF-8 text: here it can only be read");
     return mine;
 }
 
@@ -2008,7 +2025,7 @@ void App::openNoteLine() {
 // Two seconds after the last change (kNotesTimer), and when the window goes (5.12).
 void App::saveNotes() {
     KillTimer(wnd_, kNotesTimer);
-    if (!notes_ || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;
+    if (notesFile_ == INVALID_HANDLE_VALUE || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;   // not ours, or as saved
     std::string bytes = toUtf8(windowText(notes_));
     DWORD n = 0;
     SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);

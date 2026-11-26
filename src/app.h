@@ -181,7 +181,7 @@ private:
     int iniNumber(const std::wstring& key, int fallback) const;   // a window number from qoqdir.ini, bounded
     void saveSettings();
     bool takeNotes();   // their file to write, unless another window has it
-    bool followNotes();   // a window that only reads them: takes them if it can, and reads them
+    bool followNotes(bool tell);   // reads them, and takes them to write if this window may
     void readNotes();   // from their file
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar

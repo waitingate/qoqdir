@@ -276,6 +276,21 @@ if ($both) { [void]$p.CloseMainWindow(); ToFront $q }
 $taken = WaitFor { (Notes $q).Has -eq 'write' } 4000
 Check $taken "once the first window is closed, the second takes the notes over to write"
 CloseIt $p; CloseIt $q
+# A notes file another editor saved as UTF-16: read as UTF-8 and saved back, its text would be lost. It is shown to
+# read only, and a change made all the same (by a message: nothing is typed) is not written.
+$notesFile = Join-Path $dir 'qoqdir-notes.txt'
+$odd = [byte[]]([Text.Encoding]::Unicode.GetPreamble() + [Text.Encoding]::Unicode.GetBytes('milk'))
+[IO.File]::WriteAllBytes($notesFile, $odd)
+$p = StartOnPublic
+$reads = -not $p.HasExited -and ([QoqdirHelp]::Ask($p.MainWindowHandle, 111, 0x44E, 0) -band 0x800)   # EM_GETOPTIONS, ECO_READONLY
+if (-not $p.HasExited) {
+  [QoqdirHelp]::SetItemText($p.MainWindowHandle, 111, 'changed')
+  [void][QoqdirHelp]::Ask($p.MainWindowHandle, 111, 0xB9, 1)   # EM_SETMODIFY
+}
+CloseIt $p
+$after = [IO.File]::ReadAllBytes($notesFile)
+Check ($reads -and [Convert]::ToBase64String($after) -eq [Convert]::ToBase64String($odd)) `
+  "a notes file that is not UTF-8 text (saved as UTF-16) is shown to read only, and is as it was after the window closes (read only: $([bool]$reads), $($after.Length) bytes)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.

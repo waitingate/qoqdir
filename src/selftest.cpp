@@ -3662,6 +3662,56 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return GetTickCount64() - selfTest_->startTick >= 1000 && now[0] <= (*before)[0] + 15 &&
                    now[1] <= (*before)[1] + 4 && now[2] <= (*before)[2] + 4;
         });
+    // The notes in a window that hasn't got them to write (5.12). Another window's hold on their file is played by a
+    // handle of the test's own.
+    auto other = std::make_shared<HANDLE>(INVALID_HANDLE_VALUE);
+    const std::wstring notesAt = dir + L"-notes.txt";
+    const std::wstring another = L"These notes are another Qoqdir window's: here they can only be read";
+    const std::string odd("\xFF\xFEm\0i\0l\0k\0", 10);   // "milk" as Notepad saves it as UTF-16
+    auto readOnly = [this] { return (GetWindowLongPtrW(notes_, GWL_STYLE) & ES_READONLY) != 0; };
+    add(L"(another window has the notes: this one only reads them)",
+        [=, this] {
+            saveNotes();
+            CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+            *other = CreateFileW(notesAt.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0,
+                                 nullptr);
+            SendMessageW(notes_, EM_SETREADONLY, TRUE, 0);
+        },
+        [=] { return *other != INVALID_HANDLE_VALUE; });
+    add(L"Ctrl+S in notes that can only be read says why (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            setMessage(L"");
+            selfTestKey('S', true);
+        },
+        [=, this] { return message() == another; });
+    add(L"notes that another editor saved as UTF-16 are not taken to write, and the status bar says why (5.12)",
+        [=, this] {
+            DWORD n = 0;
+            SetFilePointer(*other, 0, nullptr, FILE_BEGIN);
+            WriteFile(*other, odd.data(), DWORD(odd.size()), &n, nullptr);
+            SetEndOfFile(*other);
+            CloseHandle(std::exchange(*other, INVALID_HANDLE_VALUE));   // and that window is gone
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] {
+            return notesFile_ == INVALID_HANDLE_VALUE && readOnly() && notesFile() == odd &&
+                   message() == L"The notes' file is not UTF-8 text: here it can only be read";
+        });
+    add(L"saved as UTF-8 again, they are taken over to write when they get the focus, and the status bar says so (5.12)",
+        [=, this] {
+            HANDLE f = CreateFileW(notesAt.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            DWORD n = 0;
+            WriteFile(f, "tea", 3, &n, nullptr);
+            CloseHandle(f);
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] {
+            return notesFile_ != INVALID_HANDLE_VALUE && !readOnly() && windowText(notes_) == L"tea" &&
+                   message() == L"The notes are this window's to write now";
+        });
     // 4.10: a window that answers nothing for 5 s gets a line in the crash log saying where its thread is. Last: a
     // hung window gets a ghost window from Windows meanwhile, which can take the focus from the steps after it.
     // The test's own long steps (making and removing 10,000 files) leave such lines too: a new one must appear.
