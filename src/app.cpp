@@ -1047,6 +1047,11 @@ bool App::onKey(const Key& key) {
     // Anywhere in the window.
     if (ctrl && k == 'T') { newTab(tab().path, true); return true; }
     if (ctrl && k == 'W') { closeTab(active_); return true; }
+    if (ctrl && k == 'S' && focus == notes_) {   // in the notes: the notes, now, not the tabs, whose saved set it replaces
+        saveNotes();
+        if (notesFile_ != INVALID_HANDLE_VALUE && !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) setMessage(L"Notes saved");
+        return true;
+    }
     if (ctrl && k == 'S') { saveTabs(); return true; }
     if (ctrl && k == 'O') { openSavedTabs(); return true; }
     if (ctrl && k == VK_TAB) { switchTab((active_ + (shift ? tabCount - 1 : 1)) % tabCount); return true; }

@@ -574,7 +574,7 @@ Anywhere in the window:
 | Keys | Action |
 |---|---|
 | Ctrl+T / Ctrl+W | new tab / close tab |
-| Ctrl+S / Ctrl+O | save the tabs / open the saved tabs |
+| Ctrl+S / Ctrl+O | save the tabs (in the notes: the notes, 5.12) / open the saved tabs |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | switch tab |
 | Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | move the tab left / right |
 | Ctrl+L, Alt+D, F4 | address bar (text selected) |
@@ -710,7 +710,9 @@ that is on a monitor.
   empty line does nothing.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
-  Windows shuts down; a save that fails says "Can't save the notes".
+  Windows shuts down; a save that fails says "Can't save the notes". Ctrl+S in
+  the notes saves them at once and says "Notes saved": there it does not save
+  the tabs (5.7), whose saved set a slip of the hand would replace.
 - One window has the notes to write: the first one started. It keeps the file
   open, so that no second window can write over its text (another program can
   read the file meanwhile, not write it). A later window shows them to read
@@ -731,7 +733,8 @@ that is on a monitor.
   the tree and go with it when Ctrl+B hides it; Ctrl+M then brings both back.
 - In the notes, the keys and the right-click menu are an edit box's (Undo, Cut,
   Copy, Paste, Delete, Select All). Esc goes to the file list, Tab moves the
-  focus on (5.9), and the keys that work anywhere in the window work here too.
+  focus on (5.9), and the keys that work anywhere in the window work here too,
+  Ctrl+S apart.
 - What a drag out of the notes does, and the menu, are checked by hand: the
   self-test moves no mouse and opens no menu (7.2).
 
@@ -1011,7 +1014,9 @@ result:
     for writing. Ctrl+M with the focus in the notes hides them: the tree takes
     their place and the list the focus; with the tree hidden as well, Ctrl+M
     brings both back. (In a self-test the notes' file lies beside the test
-    folder, whose files the steps count.) Text of two lines dropped on the
+    folder, whose files the steps count.) Ctrl+S in the notes saves what was
+    typed at once, says so, and makes no `Bookmarks\Tabs`. Text of two lines
+    dropped on the
     address bar leaves its first line there, with the focus, and is answered
     with a copy. Drawn into a bitmap, the empty notes show their pale name,
     and none once they hold a space. Ctrl+Enter with the caret in the second

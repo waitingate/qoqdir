@@ -820,6 +820,20 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             saveNotes();
         },
         [=, this] { return notesFile().empty(); });
+    add(L"Ctrl+S in the notes saves them at once, and leaves the saved tabs alone (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            selfTestType(L"x");
+            selfTestKey('S', true);
+        },
+        [=, this] { return notesFile() == "x" && message() == L"Notes saved" && !exists(path(L"Bookmarks\\Tabs")); });
+    add(L"(and empty them)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+        },
+        [=] { return notesFile().empty(); });
     add(L"text dropped on the address bar is put there, its first line only, with the focus, ready for Enter (5.3)",
         [=, this] {
             Com<IDataObject> data = textDrag(L"D:\\logs\r\nmore");

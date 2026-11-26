@@ -209,7 +209,8 @@ folder opens and a command runs. You can also drag a line onto the address bar
 and press Enter.
 
 The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, saved by itself two
-seconds after you stop typing. With several Qoqdir windows open, the first one
+seconds after you stop typing (Ctrl+S in the notes saves them at once, not the
+tabs). With several Qoqdir windows open, the first one
 has the notes to write and the others show them to read only, so no window
 writes over another's text; when the first is closed, another takes them over.
 Ctrl+M hides the notes and shows them again, and
@@ -230,6 +231,7 @@ dragging the line above them changes their height.
 | Ctrl+B | show or hide the folder tree |
 | Ctrl+M | show or hide the notes |
 | Ctrl+Enter in the notes | go to the caret's line: open the folder or run the command |
+| Ctrl+S in the notes | save the notes now |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |
