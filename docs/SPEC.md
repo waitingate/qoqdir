@@ -1005,7 +1005,8 @@ result:
     start empty. Dragging the line above them to the top of the window leaves
     the tree its least height, and dragging it back restores theirs. They are as gray as the tree, and a pale line runs between
     the two and between them and the list, each one pixel wide in its gap
-    (drawn into a bitmap). Text typed in them is in their file two seconds after the
+    (drawn into a bitmap). After one step of a slow drag of the tree's edge,
+    the line's old place and its new one are both to be drawn again. Text typed in them is in their file two seconds after the
     last key, not before, as UTF-8. Esc there goes to the list, and Tab goes
     from the tree to the notes and on to the list. A file dragged onto them (a
     drag simulated inside the process, through the box's own drop target),

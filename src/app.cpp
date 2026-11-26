@@ -477,8 +477,15 @@ void App::layout() {
     // A pale line in the middle of each gap (5.2): down between the tree's column and the list, and across between
     // the tree and the notes. None where there is no gap.
     int half = splitW / 2, across = y + bodyH - notesH + half;
+    RECT was[2] = {lines_[0], lines_[1]};
     lines_[0] = {treeW + half, y, treeW + half + (treeShown_ ? 1 : 0), y + bodyH};
     lines_[1] = {0, across, treeW, across + (notesH ? 1 : 0)};
+    // A line that moved is drawn again, and wiped where it was: the panels' own moves bare only a strip of its gap.
+    for (int i = 0; i < 2; ++i) {
+        if (EqualRect(&was[i], &lines_[i])) continue;
+        InvalidateRect(wnd_, &was[i], TRUE);
+        InvalidateRect(wnd_, &lines_[i], TRUE);
+    }
     place(list_.hwnd(), listX, y, w - listX, bodyH);
     splitterX_ = treeW;
     RECT bar{};

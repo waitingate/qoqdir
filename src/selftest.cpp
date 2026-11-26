@@ -697,6 +697,23 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return same && drawn && down.left >= tree.right && down.right <= list.left && across.top >= tree.bottom &&
                    across.bottom <= notes.top;
         });
+    // The panels' own moves bare only a strip of the gap a line lies in: the line itself has to ask.
+    auto redrawn = std::make_shared<bool>(false);
+    add(L"a line between the panels that moves is drawn again, and wiped where it was (5.2)",
+        [=, this] {
+            UpdateWindow(wnd_);   // nothing left to draw from the steps before
+            RECT was = lines_[0];
+            int y = (was.top + was.bottom) / 2, x = scale(treeWidth_, dpi_);
+            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(splitterX_ + 1, y));
+            SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x + scale(2, dpi_), y));   // one step of a slow drag
+            HRGN todo = CreateRectRgn(0, 0, 0, 0);
+            GetUpdateRgn(wnd_, todo, FALSE);
+            *redrawn = !EqualRect(&was, &lines_[0]) && RectInRegion(todo, &was) && RectInRegion(todo, &lines_[0]);
+            DeleteObject(todo);
+            SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, y));   // and back
+            SendMessageW(wnd_, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+        },
+        [=] { return *redrawn; });
     // The notes' height (96-DPI units) before a drag of the line above them, and what a drag to the window's top left
     // it at.
     auto lift = std::make_shared<std::pair<int, int>>();
