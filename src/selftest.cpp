@@ -781,6 +781,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"text dragged onto the notes is copied there: where it comes from, it stays (5.12)",
         [=, this] { answers = dropOnNotes(textDrag(L"tea "), MK_LBUTTON); },
         [=, this] { return answers == copied && windowText(notes_) == L"tea " + path(L"file1.txt") + L"\r\nmilk \u5831\u544A"; });
+    add(L"a file dropped on the notes with the right button leaves its path as well: no menu opens in its place (5.12)",
+        [=, this] { answers = dropOnNotes(dataObject(wnd_, path(L"file2.txt")), MK_RBUTTON); },
+        [=, this] {
+            std::wstring rest = L"\r\ntea " + path(L"file1.txt") + L"\r\nmilk \u5831\u544A";
+            return answers == copied && windowText(notes_) == path(L"file2.txt") + rest;
+        });
     add(L"what was dropped is saved too, and another program can read the notes' file but not write it (5.12)", nullptr,
         [=, this] {
             HANDLE write = CreateFileW((dir + L"-notes.txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,

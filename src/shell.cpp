@@ -945,7 +945,9 @@ public:
         *effect = drag || (*effect & DROPEFFECT_COPY) ? DROPEFFECT_COPY : *effect & DROPEFFECT_LINK;
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE GetContextMenu(WORD, LPOLEOBJECT, CHARRANGE* sel, HMENU* menu) override {
+    HRESULT STDMETHODCALLTYPE GetContextMenu(WORD type, LPOLEOBJECT, CHARRANGE* sel, HMENU* menu) override {
+        *menu = nullptr;
+        if (type & GCM_RIGHTMOUSEDROP) return E_NOTIMPL;   // a drop made with the right button: taken as any other
         UINT some = sel->cpMin != sel->cpMax ? MF_STRING : MF_GRAYED;
         UINT gone = readOnly() ? MF_GRAYED : some;   // nothing goes from notes that can only be read
         *menu = CreatePopupMenu();   // the box shows it, and frees it

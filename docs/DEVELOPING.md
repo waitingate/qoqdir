@@ -145,9 +145,10 @@ instead of corrupting data, and the crash log says where.
   box's own doing. What the box asks its owner, `NoteAsks` in `shell.cpp`
   answers (`serveNotes`): dragged files become their paths, every drag is a
   copy, and a right click gets an edit box's menu, whose items come back as
-  `WM_COMMAND` numbered as the messages that do them. The notes' file stays
-  open with read sharing only: that makes the first window the one that
-  writes the notes (`takeNotes`). A window that can't have it makes the box
+  `WM_COMMAND` numbered as the messages that do them (a drop made with the
+  right button gets no menu: the box then takes it as any other). The notes'
+  file stays open with read sharing only: that makes the first window the one
+  that writes the notes (`takeNotes`). A window that can't have it makes the box
   read-only; whenever it comes to the front, and once more 2.5 s later, it
   tries to take the file and reads it (`followNotes`): a save may still be on
   its way, or the first window just closing. That window lets the file go in

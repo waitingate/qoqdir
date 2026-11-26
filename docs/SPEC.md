@@ -697,7 +697,8 @@ that is on a monitor.
   in the notes to another. Files and folders dragged in, from the file list or
   from Explorer, leave their full paths, a line each, where they are dropped.
   Every drag is a copy: dragged text stays where it was, and files are only
-  read, never moved, whatever key is held. Copied files pasted into the notes
+  read, never moved, whatever key is held or mouse button used (a drop made
+  with the right button opens no menu). Copied files pasted into the notes
   leave their paths the same way. A path in the notes is text, and dragged out
   it is text, not the file. Dragged onto the address bar, it is put there to
   go to or to run (5.3).
@@ -1000,8 +1001,9 @@ result:
     from the tree to the notes and on to the list. A file dragged onto them (a
     drag simulated inside the process, through the box's own drop target),
     with Shift held, leaves its path as a line and is answered with a copy at
-    every step; dragged text is copied in the same way. What was dropped is
-    saved too, and another program can read the file meanwhile but not open it
+    every step; dragged text is copied in the same way, and a file dropped
+    with the right button leaves its path too, with no menu. What was dropped
+    is saved too, and another program can read the file meanwhile but not open it
     for writing. Ctrl+M with the focus in the notes hides them: the tree takes
     their place and the list the focus; with the tree hidden as well, Ctrl+M
     brings both back. (In a self-test the notes' file lies beside the test
