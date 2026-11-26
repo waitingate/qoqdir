@@ -937,7 +937,16 @@ public:
         if (!readOnly())
             for (const std::wstring& path : draggedPaths(data, DROPEFFECT_COPY)) lines += path + L"\r\n";
         if (lines.empty()) return S_OK;
-        if (really) SendMessageW(notes_, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(lines.c_str()));
+        if (really) {
+            // A line each: after text in a line, they start a new one.
+            DWORD at = 0;
+            wchar_t before[2] = {};
+            SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&at), 0);
+            TEXTRANGEW range{{LONG(at) - 1, LONG(at)}, before};
+            if (at && SendMessageW(notes_, EM_GETTEXTRANGE, 0, reinterpret_cast<LPARAM>(&range)) && before[0] != L'\r')
+                lines.insert(0, L"\r\n");
+            SendMessageW(notes_, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(lines.c_str()));
+        }
         return S_FALSE;   // taken here, not by the box
     }
     // Always a copy. A dropped file is only read: after a "move", the program it came from would delete it. And

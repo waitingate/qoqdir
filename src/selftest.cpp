@@ -916,6 +916,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (testFileOnClipboard()) SendMessageW(notes_, WM_PASTE, 0, 0);
         },
         [=, this] { return windowText(notes_) == path(L"file1.txt") + L"\r\n"; }).copies = true;
+    add(L"pasted after text in a line, a path starts a line of its own (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"milk");
+            SendMessageW(notes_, EM_SETSEL, 4, 4);
+            if (testFileOnClipboard()) SendMessageW(notes_, WM_PASTE, 0, 0);
+        },
+        [=, this] { return windowText(notes_) == L"milk\r\n" + path(L"file1.txt") + L"\r\n"; }).copies = true;
     add(L"(empty the notes again)",
         [=, this] {
             SetWindowTextW(notes_, L"");

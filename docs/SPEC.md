@@ -699,7 +699,8 @@ that is on a monitor.
   (5.11): at least 60 pixels, and no more than leaves the tree 100.
 - Text can be dragged in from another program, out to one, and from one place
   in the notes to another. Files and folders dragged in, from the file list or
-  from Explorer, leave their full paths, a line each, where they are dropped.
+  from Explorer, leave their full paths, a line each, where they are dropped:
+  after text in a line, they start a new one.
   Every drag is a copy: dragged text stays where it was, and files are only
   read, never moved, whatever key is held or mouse button used (a drop made
   with the right button opens no menu). Copied files pasted into the notes
@@ -1022,7 +1023,8 @@ result:
     with a copy. Drawn into a bitmap, the empty notes show their pale name,
     and none once they hold a space. Ctrl+Enter with the caret in the second
     of three lines, the path of `sub`, opens `sub`. With the test's file on
-    the clipboard, a paste into the notes leaves its path as a line.
+    the clipboard, a paste into the notes leaves its path as a line, and after
+    text in a line the path starts a line of its own.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
