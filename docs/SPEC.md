@@ -689,6 +689,8 @@ Saved when the window closes and loaded at start:
 Nothing else: no tabs and no paths. A saved network path could be unavailable at
 the next start, and a predictable start is better. Missing or broken values fall
 back to the defaults, and a missing or read-only file is never an error. A
+saved place has to be on a monitor with its size cut to what a window can
+have: a width far over the screens' would reach one from anywhere. A
 window started with a place and size of its own (in its `STARTUPINFO`, as Open
 in new window starts one, 5.8) opens there instead of at the saved place, when
 that is on a monitor.
@@ -1138,7 +1140,9 @@ asked is ended, which is a failed check:
 - Printing in a terminal (5.10) is checked by hand; these checks don't type
   into one.
 - With a damaged `qoqdir.ini` (a window position far off any screen, a column
-  width below zero) it starts with the defaults for those.
+  width below zero) it starts with the defaults for those. With a width far
+  over any screen's, at a place only such a width reaches a screen from, the
+  window still opens on a monitor.
 - Started with a place and size (`STARTF_USEPOSITION` and `STARTF_USESIZE`, as
   Open in new window starts a window), it opens there and not at the place
   saved in `qoqdir.ini`.

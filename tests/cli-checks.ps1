@@ -40,6 +40,8 @@ public class QoqdirHelp {
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  public static bool OnScreen(IntPtr h) { return MonitorFromWindow(h, 0) != IntPtr.Zero; }   // MONITOR_DEFAULTTONULL
   // Runs a command line. flags 8 (DETACHED_PROCESS): no console, so what starts has no terminal in reach, as from a
   // shortcut. show 4 (SW_SHOWNOACTIVATE): a window that takes no focus, so the checks never pull the keyboard away
   // from whoever is typing (7.2). Returns the process id, 0 when it didn't start.
@@ -217,6 +219,13 @@ CloseIt $p
 Check ($place -eq "0,0,$dw,$dh") "a damaged qoqdir.ini (X=2147483000) falls back to 0 for X and keeps the rest (at $place)"
 Check ([Math]::Abs($name - [QoqdirHelp]::Scaled(320, 0, 0)) -le 1) `
   "a column width below zero in qoqdir.ini (Column0=-1) gives the column's default (the Name column is $name wide)"
+# A saved width far over any screen: Windows cuts it, and the place it was saved with is then off every monitor.
+Set-Content -Path $ini -Value "[Window]`r`nX=-50000`r`nWidth=100000`r`nHeight=$dh"
+$p = StartOnPublic
+$seen = -not $p.HasExited -and [QoqdirHelp]::OnScreen($p.MainWindowHandle)
+$place = if ($p.HasExited) { 'none: it stopped' } else { [QoqdirHelp]::Place($p.MainWindowHandle) }
+CloseIt $p
+Check $seen "with X=-50000 and Width=100000 in a damaged qoqdir.ini, the window still opens on a monitor (at $place)"
 # Started with a place and size, as Open in new window starts one (5.8): there, not at the place saved.
 Set-Content -Path $ini -Value "[Window]`r`nX=300`r`nY=200`r`nWidth=600`r`nHeight=400"
 $w = [QoqdirHelp]::Scaled(600, 100, 80); $h = [QoqdirHelp]::Scaled(400, 100, 80)   # over its least size, 520 by 320

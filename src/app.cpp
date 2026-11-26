@@ -253,7 +253,9 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     if (ask.place) {
         at = *ask.place;
     } else {
-        int w = iniNumber(L"Width", 0), h = iniNumber(L"Height", 0), x = iniNumber(L"X", 0), y = iniNumber(L"Y", 0);
+        // The size as Windows will cut it: with a width far over the screens', any place would look to be on one.
+        int w = std::min(iniNumber(L"Width", 0), GetSystemMetrics(SM_CXMAXTRACK)), x = iniNumber(L"X", 0);
+        int h = std::min(iniNumber(L"Height", 0), GetSystemMetrics(SM_CYMAXTRACK)), y = iniNumber(L"Y", 0);
         RECT r{x, y, x + w, y + h};   // a place on a monitor that is gone (a laptop undocked) falls back to the default
         if (w > 0 && h > 0 && MonitorFromRect(&r, MONITOR_DEFAULTTONULL)) at = {x, y, w, h};
     }
