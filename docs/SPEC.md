@@ -714,7 +714,9 @@ that is on a monitor.
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down; a save that fails says "Can't save the notes". Ctrl+S in
   the notes saves them at once and says "Notes saved": there it does not save
-  the tabs (5.7), whose saved set a slip of the hand would replace.
+  the tabs (5.7), whose saved set a slip of the hand would replace. A window
+  closed while its notes can't be saved stays, once, and says "Can't save the
+  notes: closing again loses what was typed in them".
 - A notes file that is not UTF-8 text, or has a NUL in it (another editor saved
   it as UTF-16 or in a code page), is shown to read only and never written:
   read as UTF-8 and saved back, its text would be lost. Given the focus, the
@@ -1102,7 +1104,9 @@ result:
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
     left as it is. Saved as UTF-8 again, the focus takes them over and the
-    status bar says so.
+    status bar says so. With their file swapped for one that can't be
+    written, a close leaves the window standing and says that the notes can't
+    be saved.
 70. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder).
 

@@ -788,10 +788,15 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             asking_ = false;
             if (!closeWith(answer)) return 0;
         }
+        // Notes that can't be saved would go with the window: it stays, once, and says so (5.12).
+        saveNotes();
+        if (notesFile_ != INVALID_HANDLE_VALUE && SendMessageW(notes_, EM_GETMODIFY, 0, 0) && !std::exchange(lossTold_, true)) {
+            setMessage(L"Can't save the notes: closing again loses what was typed in them");
+            return 0;
+        }
         saveSettings();
         // The notes are let go before the window is: the next Qoqdir window comes to the front as this one goes, and
         // takes them over then. A copy still running keeps this process, and would keep them with it (5.12).
-        saveNotes();
         if (notesFile_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
         DestroyWindow(wnd_);
         return 0;
@@ -2029,8 +2034,10 @@ void App::saveNotes() {
     std::string bytes = toUtf8(windowText(notes_));
     DWORD n = 0;
     SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);
-    if (WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_))
+    if (WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_)) {
         SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
-    else
+        lossTold_ = false;
+    } else {
         warn(L"Can't save the notes");
+    }
 }

@@ -214,7 +214,8 @@ tabs). With several Qoqdir windows open, the first one
 has the notes to write and the others show them to read only, so no window
 writes over another's text; when the first is closed, another takes them over.
 A notes file that another editor saved in an encoding other than UTF-8 is shown
-to read only and left as it is.
+to read only and left as it is, and a window whose notes can't be saved stays
+open once when you close it, and says so.
 Ctrl+M hides the notes and shows them again, and
 dragging the line above them changes their height.
 

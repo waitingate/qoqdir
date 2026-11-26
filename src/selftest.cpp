@@ -3712,6 +3712,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notesFile_ != INVALID_HANDLE_VALUE && !readOnly() && windowText(notes_) == L"tea" &&
                    message() == L"The notes are this window's to write now";
         });
+    // A close that can't save them: their file is swapped for one that can't be written.
+    add(L"a window whose notes can't be saved stays when it is closed, once, and says so (5.12)",
+        [=, this] {
+            CloseHandle(notesFile_);
+            notesFile_ = CreateFileW(notesAt.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                                     nullptr);
+            SetWindowTextW(notes_, L"unsaved");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            SendMessageW(wnd_, WM_CLOSE, 0, 0);
+        },
+        [=, this] {
+            return IsWindow(wnd_) && message() == L"Can't save the notes: closing again loses what was typed in them";
+        });
+    add(L"(their file back, and the notes empty)",
+        [=, this] {
+            CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);   // which takes them again
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+        },
+        [=] { return notesFile().empty(); });
     // 4.10: a window that answers nothing for 5 s gets a line in the crash log saying where its thread is. Last: a
     // hung window gets a ghost window from Windows meanwhile, which can take the focus from the steps after it.
     // The test's own long steps (making and removing 10,000 files) leave such lines too: a new one must appear.
