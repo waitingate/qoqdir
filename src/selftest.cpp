@@ -3717,12 +3717,26 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notesFile_ != INVALID_HANDLE_VALUE && !readOnly() && windowText(notes_) == L"tea" &&
                    message() == L"The notes are this window's to write now";
         });
-    // A close that can't save them: their file is swapped for one that can't be written.
+    // Their file can't be written any more, as a share's that went and came back: it is swapped for one that only reads.
+    auto unwritable = [=, this] {
+        CloseHandle(notesFile_);
+        notesFile_ = CreateFileW(notesAt.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
+                                 nullptr);
+    };
+    add(L"notes whose file can't be written any more are saved once it is opened afresh (5.12)",
+        [=, this] {
+            unwritable();
+            SetWindowTextW(notes_, L"kept");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+        },
+        [=, this] { return notesFile() == "kept" && !SendMessageW(notes_, EM_GETMODIFY, 0, 0); });
+    // A close that can't save them: the file is held elsewhere as well, and can't be opened afresh.
     add(L"a window whose notes can't be saved stays when it is closed, once, and says so (5.12)",
         [=, this] {
-            CloseHandle(notesFile_);
-            notesFile_ = CreateFileW(notesAt.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
-                                     nullptr);
+            unwritable();
+            *other = CreateFileW(notesAt.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0,
+                                 nullptr);
             SetWindowTextW(notes_, L"unsaved");
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
             SendMessageW(wnd_, WM_CLOSE, 0, 0);
@@ -3732,6 +3746,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(their file back, and the notes empty)",
         [=, this] {
+            CloseHandle(std::exchange(*other, INVALID_HANDLE_VALUE));
             CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
             SetFocus(list_.hwnd());
             SetFocus(notes_);   // which takes them again

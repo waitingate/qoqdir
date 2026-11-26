@@ -718,7 +718,9 @@ that is on a monitor.
   empty line, or one of only blanks and quotes, does nothing.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
-  Windows shuts down; a save that fails says "Can't save the notes". Ctrl+S in
+  Windows shuts down. A file that can't be written any more (its share or
+  stick went and came back) is opened afresh once; a save that still fails
+  says "Can't save the notes". Ctrl+S in
   the notes saves them at once and says "Notes saved": there it does not save
   the tabs (5.7), whose saved set a slip of the hand would replace. A window
   closed while its notes can't be saved stays, once, and says "Can't save the
@@ -1113,8 +1115,9 @@ result:
     write when they get the focus, the status bar says why, and the file is
     left as it is. Saved as UTF-8 again, the focus takes them over and the
     status bar says so. With their file swapped for one that can't be
-    written, a close leaves the window standing and says that the notes can't
-    be saved.
+    written, a save opens it afresh and writes it; held elsewhere as well, so
+    that it can't be opened, a close leaves the window standing and says that
+    the notes can't be saved.
 70. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder).
 

@@ -2034,9 +2034,19 @@ void App::saveNotes() {
     KillTimer(wnd_, kNotesTimer);
     if (notesFile_ == INVALID_HANDLE_VALUE || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;   // not ours, or as saved
     std::string bytes = toUtf8(windowText(notes_));
-    DWORD n = 0;
-    SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);
-    if (WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_)) {
+    auto write = [&] {
+        DWORD n = 0;
+        SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);
+        return WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_);
+    };
+    bool saved = write();
+    // A file that can't be written any more (its share or stick went and came back) is opened afresh, once.
+    if (HANDLE dead = notesFile_; !saved) {
+        saved = takeNotes() && write();
+        if (notesFile_ == INVALID_HANDLE_VALUE) notesFile_ = dead;   // not to be had: the old one stays this window's
+        else CloseHandle(dead);
+    }
+    if (saved) {
         SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
         lossTold_ = false;
     } else {
