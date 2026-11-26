@@ -320,6 +320,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     the Run box finds it, never a file of that name in the current folder, where
     Windows would look first (a stranger's `cmd.exe` in Downloads would run). A
     document's name (`notes.txt`) still opens the current folder's own.
+    Windows reads a name without its quotes and without a period after it, so
+    spelled that way (`"cmd.exe"`, `cmd.exe.`) a name would get to that file
+    all the same: it is run from nowhere, and counts as not found. A space
+    after a name only ends it: `cmd.exe ` is `cmd.exe`.
   - A path that doesn't work stays selected in the box, so it can be fixed.
 - Folder names autocomplete as you type (Windows' own autocomplete).
 - Esc in the address bar puts the current path back and returns to the list.
@@ -1056,7 +1060,9 @@ result:
     the home folder on This PC; the key itself is checked by hand. Windows really
     starts a copy of this exe under another name, which shows no window and says
     how it was started: Enter on it runs it in its own folder, and the call
-    behind Ctrl+` passes on the arguments and the folder asked for. Open in
+    behind Ctrl+` passes on the arguments and the folder asked for. Its name
+    typed in quotes, or with a space, a period or both after it, starts nothing
+    from the folder shown. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back

@@ -3521,6 +3521,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             std::string text = fileText(said);
             return text.starts_with(toUtf8(path(L"sub")) + "\n") && text.ends_with(" -d .");
         }, 20000);
+    // Windows reads each of these as the program's plain name, and looks in the folder first.
+    auto strayRan = std::make_shared<bool>(false);
+    add(L"a program's name typed in quotes, or with a space or a period after it, is not taken from the folder shown "
+        L"(5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            std::wstring name = kProbe;
+            for (const std::wstring& typed : {name + L" ", name + L".", name + L" .", L'"' + name + L'"'})
+                *strayRan = runCommand(wnd_, typed, dir) || *strayRan;
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
     removeListed(L"(remove what it said)", std::wstring(kProbe) + L".said");
     removeListed(L"(remove the program)", kProbe);
     // Long use leaves nothing behind (4.10): opening folders and tabs again and again doesn't pile up handles, GDI or

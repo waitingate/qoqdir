@@ -458,6 +458,9 @@ std::wstring appPathProgram(const std::wstring& name) {
 // PATHEXT, "notes.txt"), stay as typed: a document still opens the folder shown's own.
 std::optional<std::wstring> commandProgram(const std::wstring& name) {
     if (name.find_first_of(L"\\/:") != std::wstring::npos) return name;
+    // Windows reads a name without its quotes, and without the spaces and periods at its end: "cmd.exe." would pass
+    // for a document here, and be the folder's own cmd.exe there.
+    if (name.find(L'"') != std::wstring::npos || name.ends_with(L' ') || name.ends_with(L'.')) return std::nullopt;
     std::wstring own = extensionOf(name);
     std::wstring exts = toLower(expandVars(L"%PATHEXT%"));
     if (exts.find(L'%') != std::wstring::npos) exts = L".com;.exe;.bat;.cmd";   // unset: the usual few
