@@ -1067,7 +1067,8 @@ result:
     where it is (the self-test's crash log is in its own folder).
 
 ### 7.3 Command-line checks
-Run on a copy of the exe in a temp folder:
+Run on a copy of the exe in a temp folder. A copy that doesn't close when
+asked is ended, which is a failed check:
 - `--tab=C:\Users\Public -t="c:\users\public"` (the same folder, in both forms)
   opens one window titled "Public", with one tab. Started with a request for no
   focus (`STARTF_USESHOWWINDOW` with `SW_SHOWNOACTIVATE`, as the checks start

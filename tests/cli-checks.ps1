@@ -122,7 +122,16 @@ function StartQuiet([string]$exe, [string[]]$argList, [int[]]$place = @(0, 0, 0,
   if ($p) { [void]$p.Handle }   # opened while it runs, so that its exit code can be read after it ends
   $p
 }
-function CloseIt($p) { [void]$p.CloseMainWindow(); [void]$p.WaitForExit(5000) }
+# Closes a copy's window, looked for afresh: it may have come up since it was last asked about. A copy that still
+# doesn't go is ended and counts as a failed check: left open, it holds the exe against every check after it.
+function CloseIt($p) {
+  $p.Refresh()
+  if ($p.HasExited) { return }
+  [void]$p.CloseMainWindow()
+  if ($p.WaitForExit(5000)) { return }
+  $p.Kill(); [void]$p.WaitForExit(5000)
+  Write-Host 'FAIL  a window did not close when asked, and was ended'; $script:failures++
+}
 # Starts the copy on one folder, with a place and size if given, and waits until its window shows it.
 function StartOnPublic([int[]]$place = @(0, 0, 0, 0)) {
   $p = StartQuiet $copy '--tab=C:\Users\Public' $place
@@ -135,12 +144,12 @@ function PlaceAfterStart([int[]]$place = @(0, 0, 0, 0)) {   # where that window 
   CloseIt $p
   $at
 }
-# Starts the copy and waits until its window shows $title, or for a focus check $settle ms (time to take the focus,
-# if it would), then reads its title and whether it took the focus, and closes it.
+# Starts the copy and waits until its window shows $title, and for a focus check $settle ms more (time to take the
+# focus, if it would), then reads its title and whether it took the focus, and closes it.
 function TitleAfterStart([string[]]$argList, [string]$title, [int]$settle = 0) {
   $p = StartQuiet $copy $argList
+  if ($p) { [void](WaitFor { $p.Refresh(); $p.HasExited -or $p.MainWindowTitle -eq $title } 5000) }
   if ($settle) { Start-Sleep -Milliseconds $settle }
-  elseif ($p) { [void](WaitFor { $p.Refresh(); $p.HasExited -or $p.MainWindowTitle -eq $title } 5000) }
   if (-not $p -or $p.HasExited) { return @{ Title = ''; Focused = $false; Tabs = 0 } }   # it stopped by itself (the crash log says why)
   $p.Refresh()
   $r = @{ Title = $p.MainWindowTitle; Focused = [QoqdirHelp]::GetForegroundWindow() -eq $p.MainWindowHandle
@@ -166,7 +175,7 @@ function HelpBox([string]$arg) {   # starts the copy as a shortcut would, with n
   $r + @{ Code = $p.ExitCode }
 }
 
-$r = TitleAfterStart @('--tab=C:\Users\Public', '-t="c:\users\public"') 'Public' 2000
+$r = TitleAfterStart @('--tab=C:\Users\Public', '-t="c:\users\public"') 'Public' 500
 Check ($r.Title -eq 'Public' -and $r.Tabs -eq 1) `
   "the same folder given twice (--tab=, then -t= with quotes) opens one tab: '$($r.Title)', $($r.Tabs) tab(s)"
 Check (-not $r.Focused) 'started by a script that asks for no focus (SW_SHOWNOACTIVATE), the window takes none'
@@ -275,7 +284,8 @@ Copy-Item $Exe $ro
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 [void](icacls $ro /deny "*${sid}:(OI)(CI)(WD,AD)")
 $p = StartQuiet (Join-Path $ro (Split-Path $Exe -Leaf)) '--tab=C:\Users\Public'
-Start-Sleep -Milliseconds 2000
+[void](WaitFor { $p.Refresh(); $p.HasExited -or $p.MainWindowTitle -eq 'Public' -or (Box $p) } 5000)
+Start-Sleep -Milliseconds 500   # time for an error box, if one were to follow the start
 $p.Refresh(); $title = $p.MainWindowTitle; $box = [QoqdirHelp]::Dialog([uint32]$p.Id)
 CloseIt $p
 $written = @(Get-ChildItem -LiteralPath $ro -Force | Where-Object { $_.Name -ne (Split-Path $Exe -Leaf) }).Count
