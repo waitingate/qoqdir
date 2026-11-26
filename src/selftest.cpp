@@ -2850,23 +2850,30 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         ReleaseDC(tabBar_, screen);
         return start;
     };
-    add(L"a folder's name with an & in it shows whole on its tab, and at the left as the other names do (5.7)",
+    const std::vector<std::wstring> ampNames{L"sub\\R&D", L"sub\\A&B&C", L"sub\\Q&A notes"};
+    add(L"a folder's name with an & in it shows whole on its tab, at the left as the other names do, and its tab is as "
+        L"wide as theirs (5.7)",
         [=, this] {
-            CreateDirectoryW(path(L"sub\\R&D").c_str(), nullptr);
             newTab(path(L"sub"), false);
-            newTab(path(L"sub\\R&D"), false);
+            for (const std::wstring& name : ampNames) {
+                CreateDirectoryW(path(name).c_str(), nullptr);
+                newTab(path(name), false);
+            }
         },
         [=, this] {
-            if (tabs_.size() != 3 || !idle()) return false;
+            if (tabs_.size() != 5 || !idle()) return false;
             int plain = captionStart(1), amp = captionStart(2);
-            selfTest_->note = L"starts at " + std::to_wstring(amp) + L", a plain name at " + std::to_wstring(plain);
-            return caption(2).starts_with(L"R&&D") && plain > 0 && std::abs(amp - plain) <= scale(6, dpi_);   // centered, it is far off
+            auto wide = [&](int tab) { return tabRect(tab).right - tabRect(tab).left; };
+            selfTest_->note = L"starts at " + std::to_wstring(amp) + L", a plain name at " + std::to_wstring(plain) + L"; " +
+                              std::to_wstring(wide(1)) + L" wide, theirs " + std::to_wstring(wide(2)) + L", " +
+                              std::to_wstring(wide(3)) + L", " + std::to_wstring(wide(4));
+            return caption(2).starts_with(L"R&&D") && plain > 0 && std::abs(amp - plain) <= scale(6, dpi_) &&   // centered, it is far off
+                   wide(2) == wide(1) && wide(3) == wide(1) && wide(4) == wide(1);
         });
     add(L"(close those tabs)",
         [=, this] {
-            closeTab(2);
-            closeTab(1);
-            RemoveDirectoryW(path(L"sub\\R&D").c_str());
+            for (int tab = 4; tab >= 1; --tab) closeTab(tab);
+            for (const std::wstring& name : ampNames) RemoveDirectoryW(path(name).c_str());
         },
         oneTabHome);
     auto stays = std::make_shared<bool>(false);

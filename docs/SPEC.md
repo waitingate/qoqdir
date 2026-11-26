@@ -951,7 +951,8 @@ result:
     text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC
     after the test folder (which is open already) and shows `sub`. A tab on a
     folder named `R&D` shows that name with its `&`, starting where a plain
-    name starts (the bar drawn into a bitmap). With a file where `Bookmarks\Tabs`
+    name starts (the bar drawn into a bitmap), and it and the tabs on `A&B&C`
+    and `Q&A notes` are as wide as a plain one. With a file where `Bookmarks\Tabs`
     would be, Yes to saving the tabs keeps the window and says they can't be
     saved; No lets it go and Cancel keeps it. A second save
     that starts while one is still writing waits for it, and leaves only its own
