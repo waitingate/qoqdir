@@ -115,8 +115,9 @@ These describe what the user sees. Each must hold in every situation.
   .lnk file there. A server that stops answering in those moments holds the
   window for Windows' own timeout (about 20 s); one that was off from the start
   never does, since the load itself fails on the loader thread. The same goes
-  for a window that only reads the notes (5.12): it reads their file, which
-  lies next to the exe, on the window thread each time it comes to the front.
+  for the notes (5.12), whose file lies next to the exe: it is read on the
+  window thread each time a window that only reads them comes to the front,
+  and written there each time they are saved.
 
 ### 4.2 The newest request wins
 - A new navigation (another folder, Back, another tab) replaces any load still
