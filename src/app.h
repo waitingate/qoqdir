@@ -222,6 +222,7 @@ private:
     HWND notes_ = nullptr;
     std::wstring notesPath_;
     HANDLE notesFile_ = INVALID_HANDLE_VALUE;
+    std::string notesRead_;         // the file as last read: the same again leaves the box as it is (readNotes)
     bool notesEmpty_ = true;        // so they show their name (hintProc)
     bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
     int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it

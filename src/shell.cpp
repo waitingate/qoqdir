@@ -930,7 +930,7 @@ public:
     // take nothing.
     HRESULT STDMETHODCALLTYPE QueryAcceptData(LPDATAOBJECT data, CLIPFORMAT*, DWORD, WINBOOL really, HGLOBAL) override {
         std::wstring lines;
-        if (!(GetWindowLongPtrW(notes_, GWL_STYLE) & ES_READONLY))
+        if (!readOnly())
             for (const std::wstring& path : draggedPaths(data, DROPEFFECT_COPY)) lines += path + L"\r\n";
         if (lines.empty()) return S_OK;
         if (really) SendMessageW(notes_, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(lines.c_str()));
@@ -944,19 +944,21 @@ public:
     }
     HRESULT STDMETHODCALLTYPE GetContextMenu(WORD, LPOLEOBJECT, CHARRANGE* sel, HMENU* menu) override {
         UINT some = sel->cpMin != sel->cpMax ? MF_STRING : MF_GRAYED;
+        UINT gone = readOnly() ? MF_GRAYED : some;   // nothing goes from notes that can only be read
         *menu = CreatePopupMenu();   // the box shows it, and frees it
         AppendMenuW(*menu, SendMessageW(notes_, EM_CANUNDO, 0, 0) ? MF_STRING : MF_GRAYED, WM_UNDO, L"Undo");
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(*menu, some, WM_CUT, L"Cut");
+        AppendMenuW(*menu, gone, WM_CUT, L"Cut");
         AppendMenuW(*menu, some, WM_COPY, L"Copy");
         AppendMenuW(*menu, SendMessageW(notes_, EM_CANPASTE, 0, 0) ? MF_STRING : MF_GRAYED, WM_PASTE, L"Paste");
-        AppendMenuW(*menu, some, WM_CLEAR, L"Delete");
+        AppendMenuW(*menu, gone, WM_CLEAR, L"Delete");
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(*menu, MF_STRING, EM_SETSEL, L"Select All");
         return S_OK;
     }
 
 private:
+    bool readOnly() const { return GetWindowLongPtrW(notes_, GWL_STYLE) & ES_READONLY; }
     HWND notes_;
 };
 }  // namespace

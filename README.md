@@ -228,6 +228,7 @@ dragging the line above them changes their height.
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree |
 | Ctrl+M | show or hide the notes |
+| Ctrl+Enter in the notes | go to the caret's line: open the folder or run the command |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |

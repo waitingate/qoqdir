@@ -1934,21 +1934,25 @@ void App::saveSettings() {
 }
 
 // The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,
-// each time it comes to the front.
+// each time it comes to the front. A file that can't be read, or reads the same as the last time, changes nothing:
+// the place read to stays.
 void App::readNotes() {
     HANDLE file = notesFile_;
     if (file == INVALID_HANDLE_VALUE)
         file = CreateFileW(notesPath_.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
                            nullptr);
     if (file == INVALID_HANDLE_VALUE) return;
-    std::string bytes(GetFileSize(file, nullptr), '\0');
-    DWORD n = 0;
-    ReadFile(file, bytes.data(), DWORD(bytes.size()), &n, nullptr);
+    DWORD size = GetFileSize(file, nullptr), n = 0;
+    std::string bytes(size == INVALID_FILE_SIZE ? 0 : size, '\0');
+    bool read = size != INVALID_FILE_SIZE && ReadFile(file, bytes.data(), size, &n, nullptr);
+    if (file != notesFile_) CloseHandle(file);
+    bytes.resize(n);
+    if (!read || bytes == notesRead_) return;
     std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), nullptr, 0)), L'\0');
     MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), text.data(), int(text.size()));
-    if (text != windowText(notes_)) SetWindowTextW(notes_, text.c_str());   // the same: the place read to stays
+    SetWindowTextW(notes_, text.c_str());
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
-    if (file != notesFile_) CloseHandle(file);
+    notesRead_ = std::move(bytes);
 }
 
 // Ctrl+Enter in the notes (5.12): the line the caret is in goes into the address bar and on from there, as if typed.
