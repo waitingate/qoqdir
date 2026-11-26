@@ -2640,9 +2640,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return dragEffect == DROPEFFECT_NONE && !TreeView_GetDropHilight(tree_.hwnd()) &&
                    statusMessage() == L"Only a folder on this PC takes a drop";
         });
-    add(L"a drag over a folder in the tree lights it up, and the folder takes the file",
+    add(L"(the folder two opened first, as by its arrow)",
         [=, this] {
             CreateDirectoryW(path(L"Bookmarks\\two\\inner").c_str(), nullptr);
+            TreeView_SelectItem(tree_.hwnd(), two());
+            SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_RIGHT, 0);
+        },
+        [=, this] { return TreeView_GetChild(tree_.hwnd(), two()) != nullptr; });
+    add(L"(and closed again)", [=, this] { SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_LEFT, 0); },
+        [=, this] { return !TreeView_GetChild(tree_.hwnd(), two()); });
+    add(L"a drag over a folder in the tree lights it up, and the folder takes the file",
+        [=, this] {
             *dragged = dataObject(wnd_, path(L"file1.txt"));
             dragEffect = DROPEFFECT_COPY;
             treeDrop_->DragEnter(dragged->get(), MK_LBUTTON, nodePoint(two()), &dragEffect);

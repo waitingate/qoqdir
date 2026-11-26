@@ -332,7 +332,8 @@ std::optional<std::wstring> FolderTree::dropTarget(const POINT* screenPt) {
         openAt_ = GetTickCount64() + 700;
         dropFolder_ = node ? localFolder(pathOf(node), shortcutNode(node)) : std::nullopt;
     } else if (node && openAt_ && GetTickCount64() >= openAt_) {
-        TreeView_Expand(tv_, node, TVE_EXPAND);
+        // Read as its arrow would read it. Not TVM_EXPAND, which tells nothing about a node opened and closed before.
+        if (!TreeView_GetChild(tv_, node)) startReading(node);
         openAt_ = 0;   // once: a folder that can't be read would be read again and again
     }
     // With the lit node gone (a drive came or went, Bookmarks changed, the tree rebuilt under the pointer), the
