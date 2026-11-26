@@ -1119,8 +1119,9 @@ asked is ended, which is a failed check:
   while it is open only to read, showing what their file holds. Brought to
   the front (by the message a window gets then: nothing takes the focus)
   before the first has saved a change, the second shows the change once it is
-  saved. The first then closed while the second comes to the front, the
-  second takes the notes over to write without coming to the front again.
+  saved, and the keyboard stays where it was. The first then closed while the
+  second comes to the front, the second takes the notes over to write without
+  coming to the front again.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

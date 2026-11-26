@@ -269,6 +269,7 @@ if ($both) {
 }
 $shown = WaitFor { (Notes $q).Text -eq 'kept, and more' } 6000
 Check $shown "a second window brought to the front before the first has saved shows the change once it is saved"
+Check ($both -and [QoqdirHelp]::GetForegroundWindow() -ne $q.MainWindowHandle) 'told so by that message alone, it does not take the keyboard'
 # With the first window gone, the notes are the second's to write. It comes to the front while the first is still
 # going, as Windows brings it there, and not again.
 if ($both) { [void]$p.CloseMainWindow(); ToFront $q }

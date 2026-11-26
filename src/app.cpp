@@ -571,7 +571,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         // A window that only reads the notes looks at them again, and once more a moment later: a save may still be
         // on its way there, two seconds after the last change, or the window that wrote them just going (5.12).
         if (notes_ && notesFile_ == INVALID_HANDLE_VALUE && !followNotes()) SetTimer(wnd_, kNotesTimer, 2500, nullptr);
-        SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
+        // The focus goes back where it was, once the window really is the active one: on a message that only says so,
+        // as the checks post one, giving a control the focus would bring the window to the front (7.3).
+        if (GetActiveWindow() == wnd_) SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
         return 0;
     case WM_COMMAND: {
         int id = LOWORD(wp), code = HIWORD(wp);
