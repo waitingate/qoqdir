@@ -1,6 +1,8 @@
 // The Windows shell at work (shell.h): icons and types, menus, clipboard, drag and drop, opening things.
 #include "shell.h"
 
+#include <richedit.h>
+#include <richole.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 
@@ -865,6 +867,62 @@ Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target) {
     Com<IDropTarget> t;
     *t.put() = new DropTarget(owner, std::move(target));
     return t;
+}
+
+__CRT_UUID_DECL(IRichEditOleCallback, 0x00020D03, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46)   // richole.h gives it none
+
+namespace {
+class NoteAsks final : public Unknown<IRichEditOleCallback> {
+public:
+    explicit NoteAsks(HWND notes) : notes_(notes) {}
+    HRESULT STDMETHODCALLTYPE GetNewStorage(LPSTORAGE*) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetInPlaceContext(LPOLEINPLACEFRAME*, LPOLEINPLACEUIWINDOW*, LPOLEINPLACEFRAMEINFO) override {
+        return E_NOTIMPL;
+    }
+    HRESULT STDMETHODCALLTYPE ShowContainerUI(WINBOOL) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE QueryInsertObject(LPCLSID, LPSTORAGE, LONG) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE DeleteObject(LPOLEOBJECT) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE ContextSensitiveHelp(WINBOOL) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetClipboardData(CHARRANGE*, DWORD, LPDATAOBJECT*) override { return E_NOTIMPL; }
+    // Files dragged onto the box are taken here: asked first whether they would be, then, with the caret where they
+    // drop, to do it. Text is the box's own to take.
+    HRESULT STDMETHODCALLTYPE QueryAcceptData(LPDATAOBJECT data, CLIPFORMAT*, DWORD reco, WINBOOL really, HGLOBAL) override {
+        std::wstring lines;
+        if (reco == RECO_DROP)
+            for (const std::wstring& path : draggedPaths(data, DROPEFFECT_COPY)) lines += path + L"\r\n";
+        if (lines.empty()) return S_OK;
+        if (really) SendMessageW(notes_, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(lines.c_str()));
+        return S_FALSE;   // taken here, not by the box
+    }
+    // Always a copy. A dropped file is only read: after a "move", the program it came from would delete it. And
+    // dragged text stays where it was, in the notes and in another program alike.
+    HRESULT STDMETHODCALLTYPE GetDragDropEffect(WINBOOL drag, DWORD, LPDWORD effect) override {
+        *effect = drag || (*effect & DROPEFFECT_COPY) ? DROPEFFECT_COPY : *effect & DROPEFFECT_LINK;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetContextMenu(WORD, LPOLEOBJECT, CHARRANGE* sel, HMENU* menu) override {
+        UINT some = sel->cpMin != sel->cpMax ? MF_STRING : MF_GRAYED;
+        *menu = CreatePopupMenu();   // the box shows it, and frees it
+        AppendMenuW(*menu, SendMessageW(notes_, EM_CANUNDO, 0, 0) ? MF_STRING : MF_GRAYED, WM_UNDO, L"Undo");
+        AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(*menu, some, WM_CUT, L"Cut");
+        AppendMenuW(*menu, some, WM_COPY, L"Copy");
+        AppendMenuW(*menu, SendMessageW(notes_, EM_CANPASTE, 0, 0) ? MF_STRING : MF_GRAYED, WM_PASTE, L"Paste");
+        AppendMenuW(*menu, some, WM_CLEAR, L"Delete");
+        AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(*menu, MF_STRING, EM_SETSEL, L"Select All");
+        return S_OK;
+    }
+
+private:
+    HWND notes_;
+};
+}  // namespace
+
+void serveNotes(HWND notes) {
+    Com<IRichEditOleCallback> asks;
+    *asks.put() = new NoteAsks(notes);
+    SendMessageW(notes, EM_SETOLECALLBACK, 0, reinterpret_cast<LPARAM>(asks.get()));   // the box keeps it
 }
 
 // ---------------------------------------------------------------- shell process

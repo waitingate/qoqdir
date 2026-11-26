@@ -72,6 +72,7 @@ private:
     void applyFont();
     void applyColors(bool highContrast);
     void layout();
+    void drawLines(HDC dc);   // a pale line in each gap between the tree, the notes and the list (5.2)
     void showTree(bool show);
 
     // Messages
@@ -179,6 +180,7 @@ private:
     void loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet);   // quiet: the window takes no focus
     int iniNumber(const std::wstring& key, int fallback) const;   // a window number from qoqdir.ini, bounded
     void saveSettings();
+    void saveNotes();   // to their file, if they changed (5.12)
 
     // Self-test (selftest.cpp)
     struct SelfTest;
@@ -188,7 +190,7 @@ private:
     void selfTestKey(WPARAM vk, bool ctrl = false, bool shift = false, bool alt = false);
     void selfTestType(const std::wstring& text);
 
-    static constexpr UINT_PTR kRefreshTimer = 1, kStatusTimer = 2, kLoadingTimer = 3, kTreeTimer = 4,
+    static constexpr UINT_PTR kRefreshTimer = 1, kStatusTimer = 2, kLoadingTimer = 3, kTreeTimer = 4, kNotesTimer = 5,
                               kSelfTestTimer = 50;
     static UINT loadedMessage();   // what a folder's read comes back as (the self-test waits for one)
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
@@ -207,13 +209,20 @@ private:
     int rowHeight_ = 0, tabHeight_ = 0;
     int treeWidth_ = 220;           // in 96-DPI units
     int splitterX_ = 0;
+    RECT lines_[2] = {};            // where drawLines draws (layout)
     static constexpr int kSplitterWidth = 5;   // in 96-DPI units
     bool treeShown_ = true;         // Ctrl+B hides the tree and the splitter (5.5)
-    bool overSplitter(int x) const {
-        return treeShown_ && x >= splitterX_ && x < splitterX_ + scale(kSplitterWidth, dpi_);
-    }
+    enum Splitter { kNoSplitter, kTreeSplitter, kNotesSplitter };   // tree | list, and the tree over the notes
+    Splitter splitterAt(POINT p) const;
+    // The notes under the tree (5.12): a rich edit box, and its file, kept open so that no other window writes it.
+    // None in a window that could not open the file for that.
+    HWND notes_ = nullptr;
+    HANDLE notesFile_ = INVALID_HANDLE_VALUE;
+    bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
+    int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it
+    bool notesVisible() const { return notes_ && treeShown_ && notesShown_; }
     bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)
-    bool dragging_ = false;         // moving the tree/list splitter
+    Splitter dragging_ = kNoSplitter;   // the splitter being moved
     bool asking_ = false;          // the "Save these tabs?" box is up: a second WM_CLOSE is ignored (5.7)
     bool filterEmpty_ = true;       // the filter box is empty, so it shows its funnel (filterProc)
     bool refreshQueued_ = false;

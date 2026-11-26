@@ -254,8 +254,9 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
    icon font at its right end, quieter than a word; typing hides it.
 2. The tabs, with a "+" button at the right for a new tab (a double-click on the
    empty part of the bar does the same).
-3. The folder tree on the left, a splitter, the file list on the right. Ctrl+B
-   hides the tree and the splitter (5.5).
+3. The folder tree on the left with the notes under it (5.12), a splitter, the
+   file list on the right. Ctrl+B hides the tree, the notes and the splitter
+   (5.5).
 4. Status bar: item counts and selection size on the left, messages on the right.
 
 The window title is the folder's name alone (`This PC` for This PC), as in
@@ -265,7 +266,7 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same as its name.
 
 ### 5.2 Look
-- Window, list and tree have a soft gray background, RGB(235, 235, 235)
+- Window, list, tree and notes have a soft gray background, RGB(235, 235, 235)
   (`#EBEBEB`), easier on the eyes than white. No dark mode. A high-contrast theme's
   own colours replace the gray, also when the theme is turned on while Qoqdir runs.
 - A pale line runs under each row of the file list, RGB(219, 219, 219), so the
@@ -274,6 +275,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   has the focused row while Windows shows its dotted focus frame (it hides it
   until a key is pressed). In a high-contrast theme the line takes the theme's
   gray text colour.
+- A line of that colour marks where the panels meet: one between the tree and
+  the notes under it, and one between those two and the file list, each in the
+  middle of the gap there. No line where a panel is hidden.
 - Tabs are all the same width: 150 pixels at 100% scaling while they fit, all
   narrower together as more open, down to 80; past that the bar scrolls, with
   arrows at its right end.
@@ -565,11 +569,12 @@ Anywhere in the window:
 | F5, Ctrl+R | refresh the list and the tree (5.5); the status bar says "Refreshed" |
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree (5.5) |
+| Ctrl+M | show or hide the notes (5.12) |
 | Ctrl+` | a terminal in the folder shown (5.3) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Mouse back and forward buttons | back / forward |
 | F1 | the keys help (5.10) |
-| Tab, Shift+Tab | move the focus: address, filter, tree, list |
+| Tab, Shift+Tab | move the focus: address, filter, tree, notes, list |
 
 In the file list:
 
@@ -658,7 +663,7 @@ Saved when the window closes and loaded at start:
 - window position and size (the normal, restored size, on the screen: a taskbar
   at the top or left doesn't move it at each start) and whether it was
   maximized (also when it was minimized from maximized);
-- tree width, and whether the tree is shown;
+- tree width, the notes' height, and whether the tree and the notes are shown;
 - column widths (stored independent of DPI);
 - sort column and direction;
 - show hidden files.
@@ -669,6 +674,36 @@ back to the defaults, and a missing or read-only file is never an error. A
 window started with a place and size of its own (in its `STARTUPINFO`, as Open
 in new window starts one, 5.8) opens there instead of at the saved place, when
 that is on a monitor.
+
+### 5.12 Notes
+- A plain text board under the folder tree: a place to type, and to keep text
+  and paths. It is Windows' rich edit box set to plain text: what is typed or
+  pasted has no fonts, colours or pictures.
+- It is 190 pixels high at 100% scaling to start with. Dragging the line
+  between the tree and the notes changes the height, which is remembered
+  (5.11): at least 60 pixels, and no more than leaves the tree 100.
+- Text can be dragged in from another program, out to one, and from one place
+  in the notes to another. Files and folders dragged in, from the file list or
+  from Explorer, leave their full paths, a line each, where they are dropped.
+  Every drag is a copy: dragged text stays where it was, and files are only
+  read, never moved, whatever key is held. A path in the notes is text, and
+  dragged out it is text, not the file.
+- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
+  by itself two seconds after the last change, and when the window closes or
+  Windows shuts down; a save that fails says "Can't save the notes".
+- One window has the notes: the first one started. It keeps the file open, so
+  that no second window can write over its text (another program can read the
+  file meanwhile, not write it). A later window, and one in a folder that can't
+  be written to, shows no notes; Ctrl+M there says "The notes are in another
+  Qoqdir window, or can't be kept in this folder".
+- Ctrl+M hides the notes and shows them again ("Notes hidden; Ctrl+M shows
+  them", "Showing the notes"), and that is remembered (5.11). They lie under
+  the tree and go with it when Ctrl+B hides it; Ctrl+M then brings both back.
+- In the notes, the keys and the right-click menu are an edit box's (Undo, Cut,
+  Copy, Paste, Delete, Select All). Esc goes to the file list, Tab moves the
+  focus on (5.9), and the keys that work anywhere in the window work here too.
+- What a drag out of the notes does, and the menu, are checked by hand: the
+  self-test moves no mouse and opens no menu (7.2).
 
 ## 6. Out of scope
 
@@ -930,6 +965,21 @@ result:
     Ctrl+B with the focus in the tree hides it: the list is as wide as the
     window and has the focus, and Shift+Tab and Tab go between it and the
     filter box. Ctrl+B again shows the tree as wide as it was.
+    The notes (5.12) lie under the tree, 190 pixels high at 100% scaling, and
+    start empty. Dragging the line above them to the top of the window leaves
+    the tree its least height, and dragging it back restores theirs. They are as gray as the tree, and a pale line runs between
+    the two and between them and the list, each one pixel wide in its gap
+    (drawn into a bitmap). Text typed in them is in their file two seconds after the
+    last key, not before, as UTF-8. Esc there goes to the list, and Tab goes
+    from the tree to the notes and on to the list. A file dragged onto them (a
+    drag simulated inside the process, through the box's own drop target),
+    with Shift held, leaves its path as a line and is answered with a copy at
+    every step; dragged text is copied in the same way. What was dropped is
+    saved too, and another program can read the file meanwhile but not open it
+    for writing. Ctrl+M with the focus in the notes hides them: the tree takes
+    their place and the list the focus; with the tree hidden as well, Ctrl+M
+    brings both back. (In a self-test the notes' file lies beside the test
+    folder, whose files the steps count.)
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -1018,6 +1068,8 @@ Run on a copy of the exe in a temp folder:
   saved in `qoqdir.ini`.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
   in `qoqdir.ini` it starts with the tree hidden and saves that again.
+- The first window has the notes (5.12), and a second one started while it is
+  open has none.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

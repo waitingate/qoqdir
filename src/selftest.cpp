@@ -8,6 +8,7 @@
 #include <dbt.h>
 #include <initguid.h>
 #include <oleacc.h>
+#include <richedit.h>
 #include <shellapi.h>
 
 #include <algorithm>
@@ -147,6 +148,7 @@ std::wstring App::prepareSelfTest() {
         DeleteFileW(mark.c_str());
     }
     deleteTree(root);
+    DeleteFileW((root + L"-notes.txt").c_str());   // the notes start empty (5.12)
     CreateDirectoryW(root.c_str(), nullptr);
     CreateDirectoryW(joinPath(root, L"sub").c_str(), nullptr);
     for (const wchar_t* name : {L"file1.txt", L"file2.txt", L"file10.txt", L"\u5831\u544A.pdf"})
@@ -652,6 +654,165 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return IsWindowVisible(tree_.hwnd()) && tree.right - tree.left == *treeW &&
                    rectOf(list_.hwnd()).left > tree.right && message() == L"Showing the folder tree";
         });
+    // The notes under the tree (5.12).
+    auto notesFile = [=] { return fileText(dir + L"-notes.txt"); };
+    add(L"the notes lie under the folder tree, 190 pixels high at 100% scaling, and start empty (5.12)", nullptr,
+        [=, this] {
+            RECT tree = rectOf(tree_.hwnd()), notes = rectOf(notes_), list = rectOf(list_.hwnd());
+            LONG body = list.bottom - list.top;
+            selfTest_->note = L"tree " + std::to_wstring(tree.bottom - tree.top) + L", notes " +
+                              std::to_wstring(notes.bottom - notes.top) + L" of " + std::to_wstring(body);
+            return IsWindowVisible(notes_) && notes.bottom - tree.bottom == scale(190, dpi_) && notes.bottom == list.bottom &&
+                   notes.top == tree.bottom + scale(kSplitterWidth, dpi_) && notes.left == tree.left &&
+                   notes.right == tree.right && windowText(notes_).empty();
+        });
+    add(L"the notes are as gray as the tree, and a pale line runs between the two and between them and the list (5.2)",
+        nullptr,
+        [=, this] {
+            COLORREF gray = TreeView_GetBkColor(tree_.hwnd()), line = list_.lineColor();
+            bool same = COLORREF(SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(gray))) == gray;   // it says what it had
+            POINT origin{};
+            ClientToScreen(wnd_, &origin);
+            auto placeOf = [&](HWND h) {   // in the window, as the lines are
+                RECT r = rectOf(h);
+                OffsetRect(&r, -origin.x, -origin.y);
+                return r;
+            };
+            RECT tree = placeOf(tree_.hwnd()), notes = placeOf(notes_), list = placeOf(list_.hwnd()), rc{};
+            const RECT &down = lines_[0], &across = lines_[1];
+            GetClientRect(wnd_, &rc);
+            HDC screen = GetDC(wnd_);   // drawn into a bitmap, on black
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            drawLines(dc);
+            int midY = (down.top + down.bottom) / 2, midX = across.right / 2;
+            bool drawn = GetPixel(dc, down.left, midY) == line && GetPixel(dc, down.left + 1, midY) == 0 &&
+                         GetPixel(dc, midX, across.top) == line && GetPixel(dc, midX, across.top + 1) == 0;
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(wnd_, screen);
+            return same && drawn && down.left >= tree.right && down.right <= list.left && across.top >= tree.bottom &&
+                   across.bottom <= notes.top;
+        });
+    // The notes' height (96-DPI units) before a drag of the line above them, and what a drag to the window's top left
+    // it at.
+    auto lift = std::make_shared<std::pair<int, int>>();
+    add(L"dragging the line above the notes changes their height, the tree keeping its least, and back (5.12)",
+        [=, this] {
+            int x = splitterX_ / 2, before = notesHeight_, back = lines_[0].bottom - scale(before, dpi_);
+            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, lines_[1].top));
+            SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, 0));
+            *lift = {before, notesHeight_};
+            SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, back));   // and back
+            SendMessageW(wnd_, WM_LBUTTONUP, 0, MAKELPARAM(x, back));
+        },
+        [=, this] {
+            RECT list = rectOf(list_.hwnd());
+            int limit = unscale(int(list.bottom - list.top) - scale(100, dpi_), dpi_);
+            selfTest_->note = L"far " + std::to_wstring(lift->second) + L", limit " + std::to_wstring(limit) +
+                              L", back to " + std::to_wstring(notesHeight_);
+            return std::abs(lift->second - limit) <= 1 && std::abs(notesHeight_ - lift->first) <= 1 && !dragging_;
+        });
+    auto early = std::make_shared<bool>(false);   // the file was written while the typing had not rested yet
+    add(L"text typed in the notes is saved to their file by itself, two seconds after the last key (5.12)",
+        [=, this] {
+            *early = false;
+            SetFocus(notes_);
+            selfTestType(L"milk \u5831\u544A");
+        },
+        [=, this] {
+            ULONGLONG ms = GetTickCount64() - selfTest_->startTick;
+            selfTest_->note = L"after " + std::to_wstring(ms) + L" ms";
+            if (ms < 1500) *early = *early || !notesFile().empty();
+            return ms >= 1500 && !*early && notesFile() == toUtf8(L"milk \u5831\u544A");
+        });
+    auto viaNotes = std::make_shared<bool>(false);
+    add(L"Esc in the notes goes to the list, and Tab from the tree to the notes and on to the list (5.12)",
+        [=, this] {
+            selfTestKey(VK_ESCAPE);
+            bool toList = GetFocus() == list_.hwnd();
+            SetFocus(tree_.hwnd());
+            selfTestKey(VK_TAB);
+            *viaNotes = toList && GetFocus() == notes_;
+            selfTestKey(VK_TAB);
+        },
+        [=, this] { return *viaNotes && GetFocus() == list_.hwnd(); });
+    // A drag onto the notes and a drop at their first character, as OLE calls the box's own drop target, which it
+    // keeps in this property of the window: what each call was answered, of copy, move and link.
+    using Answers = std::array<DWORD, 3>;
+    auto dropOnNotes = [this](Com<IDataObject> data, DWORD keys) {
+        auto* target = static_cast<IDropTarget*>(GetPropW(notes_, L"OleDropTargetInterface"));
+        POINTL first{};
+        SendMessageW(notes_, EM_POSFROMCHAR, reinterpret_cast<WPARAM>(&first), 0);
+        POINT pt{first.x + 1, first.y + 2};
+        ClientToScreen(notes_, &pt);
+        const DWORD all = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+        Answers effect{all, all, all};
+        if (!target || !data) return Answers{};
+        target->DragEnter(data.get(), keys, {pt.x, pt.y}, &effect[0]);
+        target->DragOver(keys, {pt.x, pt.y}, &effect[1]);
+        target->Drop(data.get(), keys & ~DWORD(MK_LBUTTON), {pt.x, pt.y}, &effect[2]);
+        return effect;
+    };
+    const Answers copied{DROPEFFECT_COPY, DROPEFFECT_COPY, DROPEFFECT_COPY};
+    static Answers answers;
+    add(L"a file dragged onto the notes leaves its path there as a line, and is only copied from, also with Shift held "
+        L"(5.12)",
+        [=, this] { answers = dropOnNotes(dataObject(wnd_, path(L"file1.txt")), MK_LBUTTON | MK_SHIFT); },
+        [=, this] {
+            return answers == copied && windowText(notes_) == path(L"file1.txt") + L"\r\nmilk \u5831\u544A" &&
+                   exists(path(L"file1.txt"));
+        });
+    add(L"text dragged onto the notes is copied there: where it comes from, it stays (5.12)",
+        [=, this] {
+            Com<IDataObject> data;   // what a drag of text carries
+            SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()));
+            const wchar_t text[] = L"tea ";
+            STGMEDIUM med{};
+            med.tymed = TYMED_HGLOBAL;
+            med.hGlobal = GlobalAlloc(GMEM_FIXED, sizeof text);
+            memcpy(med.hGlobal, text, sizeof text);
+            FORMATETC format{CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+            if (data) data->SetData(&format, &med, TRUE);
+            answers = dropOnNotes(data, MK_LBUTTON);
+        },
+        [=, this] { return answers == copied && windowText(notes_) == L"tea " + path(L"file1.txt") + L"\r\nmilk \u5831\u544A"; });
+    add(L"what was dropped is saved too, and another program can read the notes' file but not write it (5.12)", nullptr,
+        [=, this] {
+            HANDLE write = CreateFileW((dir + L"-notes.txt").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                       nullptr, OPEN_EXISTING, 0, nullptr);
+            DWORD error = GetLastError();
+            if (write != INVALID_HANDLE_VALUE) CloseHandle(write);
+            return write == INVALID_HANDLE_VALUE && error == ERROR_SHARING_VIOLATION &&
+                   notesFile() == toUtf8(windowText(notes_));
+        });
+    add(L"Ctrl+M hides the notes: the tree takes their place, and the focus goes from the notes to the list (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            selfTestKey('M', true);
+        },
+        [=, this] {
+            return !IsWindowVisible(notes_) && rectOf(tree_.hwnd()).bottom == rectOf(list_.hwnd()).bottom &&
+                   GetFocus() == list_.hwnd() && message() == L"Notes hidden; Ctrl+M shows them";
+        });
+    add(L"with the tree hidden as well, Ctrl+M brings both back (5.12)",
+        [=, this] {
+            selfTestKey('B', true);
+            selfTestKey('M', true);
+        },
+        [=, this] {
+            return IsWindowVisible(tree_.hwnd()) && IsWindowVisible(notes_) && message() == L"Showing the notes";
+        });
+    add(L"(empty the notes)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+        },
+        [=, this] { return notesFile().empty(); });
     // Paste only the test's own file: after a failed Ctrl+C, pasting would move files the user cut.
     auto holdsTestFile = [=] {
         auto files = clipboardFiles();
@@ -3408,8 +3569,11 @@ void App::selfTestTick() {
     if (exists(pasteMark(t.dir)))
         selfTestLog(L"its paste may have brought in files that aren't the test's: the test folder stays, and the next "
                     L"run moves it aside, to a folder of its name plus \" kept\"\n");
-    else
+    else {
+        CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));   // the notes' file goes with the folder
+        DeleteFileW((t.dir + L"-notes.txt").c_str());
         deleteTree(t.dir);
+    }
     exitCode_ = t.failures ? 1 : 0;
     PostMessageW(wnd_, WM_CLOSE, 0, 0);
 }

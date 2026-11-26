@@ -195,6 +195,20 @@ Ctrl+O ("Open saved tabs") opens them again after your open tabs. To keep a set,
 rename that folder. Closing a window with four or more tabs open asks whether to
 save them first.
 
+## Notes
+
+Under the tree is a plain text board for whatever you want to keep at hand.
+Type in it, or drag things onto it: text from another program lands where you
+drop it, and files or folders, from the list or from Explorer, leave their full
+paths, one a line. Every drag is a copy, so the text stays where it came from
+and the files stay where they are. A path in the notes is only text.
+
+The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, saved by itself two
+seconds after you stop typing. With several Qoqdir windows open, the first one
+has the notes and the others show none, so no window writes over another's
+text. Ctrl+M hides the notes and shows them again, and dragging the line above
+them changes their height.
+
 ## Keys
 
 | Keys | Action |
@@ -208,9 +222,10 @@ save them first.
 | F5, Ctrl+R | refresh the list and the tree (or the Refresh button) |
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree |
+| Ctrl+M | show or hide the notes |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
-| Tab, Shift+Tab | move between the address bar, filter, tree and list |
+| Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |
 | Enter / Ctrl+Enter | open / open in a background tab |
 | Backspace | up |
 | Delete / Shift+Delete | recycle / delete for good |
@@ -249,11 +264,12 @@ Explorer window) and press Ctrl+Z. A Shift+Delete can't be undone.
 
 ## Files it writes
 
-Next to `qoqdir.exe`: `qoqdir.ini` (window size, tree and column widths, sort
-order, the tree and hidden files on or off; never tabs or paths) and the
-`Bookmarks` folder. Nothing goes in the registry or AppData. The only other
-file is `%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or
-hangs.
+Next to `qoqdir.exe`: `qoqdir.ini` (window size, tree and column widths, the
+notes' height, sort order, the tree, the notes and hidden files on or off; never
+tabs or paths),
+`qoqdir-notes.txt` (the text of the notes) and the `Bookmarks` folder. Nothing
+goes in the registry or AppData. The only other file is
+`%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or hangs.
 
 ## Bugs
 

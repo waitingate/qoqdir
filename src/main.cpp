@@ -22,6 +22,7 @@ const wchar_t kKeys[] =
     L"  Address bar: Ctrl+L\n"
     L"  Open a terminal here: Ctrl+`\n"
     L"  Show or hide the folder tree: Ctrl+B\n"
+    L"  Show or hide the notes: Ctrl+M\n"
     L"  Back: Alt+Left\n"
     L"  Forward: Alt+Right\n"
     L"  Refresh: F5\n"
@@ -86,9 +87,10 @@ const wchar_t kCommandLine[] =
     L"  Exit code: 0 = OK, 1 = error (such as an unknown option).\n"
     L"\n"
     L"Files next to qoqdir.exe:\n"
-    L"  qoqdir.ini       window size, sort order, column widths\n"
-    L"  Bookmarks\\       shortcuts shown at the top of the tree\n"
-    L"  Bookmarks\\Tabs\\  tabs saved with Ctrl+S\n";
+    L"  qoqdir.ini        window size, sort order, column widths\n"
+    L"  qoqdir-notes.txt  the text of the notes\n"
+    L"  Bookmarks\\        shortcuts shown at the top of the tree\n"
+    L"  Bookmarks\\Tabs\\   tabs saved with Ctrl+S\n";
 
 void helpBox(HWND owner, const std::wstring& text, UINT icon) {   // titled with the version
     std::wstring title = std::wstring(kAppName) + L" " QOQDIR_VERSION;

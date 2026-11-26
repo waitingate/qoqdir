@@ -7,6 +7,7 @@
 #include <dbt.h>
 #include <initguid.h>
 #include <oleacc.h>
+#include <richedit.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -15,7 +16,7 @@
 
 namespace {
 
-enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH };
+enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES };
 enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
@@ -274,6 +275,28 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     CreateDirectoryW(bookmarks.c_str(), nullptr);   // fails harmlessly if it exists
     tree_.create(wnd_, ID_TREE, WM_APP_TREE, WM_APP_TREE_ICONS, kTreeTimer, bookmarks);
     list_.create(wnd_, ID_LIST, WM_APP_WANTICONS, WM_APP_ICONS);
+    // The notes (5.12): Windows' rich edit box as plain text, which takes and gives dragged text by itself. Their file
+    // lies next to the exe (a self-test's: beside the test folder, whose files the steps count) and stays open, for
+    // others to read only: the first window to open it has the notes, and a later one, or one in a folder that
+    // can't be written to, has none.
+    std::wstring notesPath = cmd.selfTest ? cmd.folders.at(0) + L"-notes.txt"
+                                          : joinPath(parentPath(exe), toLower(kAppName) + L"-notes.txt");
+    notesFile_ = CreateFileW(notesPath.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
+                             nullptr);
+    if (notesFile_ != INVALID_HANDLE_VALUE && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
+        notes_ = make(MSFTEDIT_CLASS, L"", WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL, 0, ID_NOTES);
+        SendMessageW(notes_, EM_SETTEXTMODE, TM_PLAINTEXT, 0);   // no fonts, colours or pictures, typed or pasted
+        SendMessageW(notes_, EM_EXLIMITTEXT, 0, 1 << 20);
+        serveNotes(notes_);
+        std::string bytes(GetFileSize(notesFile_, nullptr), '\0');   // UTF-8
+        DWORD n = 0;
+        ReadFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr);
+        std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), nullptr, 0)), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), text.data(), int(text.size()));
+        SetWindowTextW(notes_, text.c_str());
+        SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+        SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
+    }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
     // Each button's tooltip, and the filter box's, says what it does and its key, and screen readers read the same as
     // its name (5.1).
@@ -368,9 +391,11 @@ void App::applyFont() {
     LOGFONTW icons = ncm.lfMessageFont;   // Back, Forward, Up and Refresh: Explorer's icons, as tall as the text
     lstrcpynW(icons.lfFaceName, L"Segoe MDL2 Assets", LF_FACESIZE);
     Font arrows(CreateFontIndirectW(&icons));
-    for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), status_})
+    for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_, status_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
     for (HWND h : {back_, forward_, up_, refresh_}) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
+    // A little air beside the notes' text, set after the font: a new font puts an edit box's margins back.
+    SendMessageW(notes_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(scale(6, dpi_), scale(6, dpi_)));
     font_ = std::move(font);   // the old fonts are deleted only after no control uses them
     arrowFont_ = std::move(arrows);
 
@@ -393,6 +418,7 @@ void App::applyColors(bool highContrast) {
     ListView_SetTextBkColor(list_.hwnd(), color);
     list_.setLineColor(highContrast ? GetSysColor(COLOR_GRAYTEXT) : kLine);
     TreeView_SetBkColor(tree_.hwnd(), color);
+    SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(color));
     SetClassLongPtrW(wnd_, GCLP_HBRBACKGROUND, LONG_PTR(highContrast ? GetSysColorBrush(COLOR_WINDOW) : gray));
     InvalidateRect(wnd_, nullptr, TRUE);
 }
@@ -412,7 +438,7 @@ void App::layout() {
     int pad = scale(4, dpi_), btn = std::max(rowHeight_, scale(30, dpi_)), gap = scale(2, dpi_);
     int filterW = std::min(scale(120, dpi_), w / 3);
     int y = pad, x = pad;
-    HDWP d = BeginDeferWindowPos(11);
+    HDWP d = BeginDeferWindowPos(12);
     auto place = [&](HWND hwnd, int px, int py, int pw, int ph) {
         if (d) d = DeferWindowPos(d, hwnd, nullptr, px, py, std::max(pw, 0), std::max(ph, 0), SWP_NOZORDER | SWP_NOACTIVATE);
     };
@@ -430,10 +456,21 @@ void App::layout() {
 
     int splitW = scale(kSplitterWidth, dpi_);
     int treeW = std::clamp(scale(treeWidth_, dpi_), scale(80, dpi_), std::max(scale(80, dpi_), w - scale(200, dpi_)));
-    if (dragging_) treeWidth_ = unscale(treeW, dpi_);   // a drag past the edge keeps the width shown, not one past it
+    // A drag past the edge keeps the width shown, not one past it.
+    if (dragging_ == kTreeSplitter) treeWidth_ = unscale(treeW, dpi_);
     int bodyH = h - statusH - y;
     int listX = treeShown_ ? treeW + splitW : 0;   // the list takes a hidden tree's place
-    place(tree_.hwnd(), 0, y, treeW, bodyH);
+    // The notes' height is theirs to keep, 60 at least, as long as the tree above has 100 left (5.12).
+    int least = scale(60, dpi_), most = std::max(least, bodyH - scale(100, dpi_));
+    int notesH = notesVisible() ? std::clamp(scale(notesHeight_, dpi_), least, most) : 0;
+    if (dragging_ == kNotesSplitter) notesHeight_ = unscale(notesH, dpi_);
+    place(tree_.hwnd(), 0, y, treeW, bodyH - notesH);
+    if (notes_) place(notes_, 0, y + bodyH - notesH + splitW, treeW, notesH - splitW);
+    // A pale line in the middle of each gap (5.2): down between the tree's column and the list, and across between
+    // the tree and the notes. None where there is no gap.
+    int half = splitW / 2, across = y + bodyH - notesH + half;
+    lines_[0] = {treeW + half, y, treeW + half + (treeShown_ ? 1 : 0), y + bodyH};
+    lines_[1] = {0, across, treeW, across + (notesH ? 1 : 0)};
     place(list_.hwnd(), listX, y, w - listX, bodyH);
     splitterX_ = treeW;
     RECT bar{};
@@ -442,12 +479,30 @@ void App::layout() {
     if (bar.right != std::max(w - btn - pad, 0)) showTabs();   // the tabs share a bar of a new width
 }
 
-// Ctrl+B (5.5). A hidden tree still follows the folder shown, so it is right when it comes back.
+// The splitter at a point of the window, if any: each is the gap that its line runs through the middle of (layout).
+App::Splitter App::splitterAt(POINT p) const {
+    int half = scale(kSplitterWidth, dpi_) / 2;
+    RECT tree = lines_[0], notes = lines_[1];
+    InflateRect(&tree, half, 0);
+    InflateRect(&notes, 0, half);
+    if (!IsRectEmpty(&lines_[0]) && PtInRect(&tree, p)) return kTreeSplitter;
+    return !IsRectEmpty(&lines_[1]) && PtInRect(&notes, p) ? kNotesSplitter : kNoSplitter;
+}
+
+void App::drawLines(HDC dc) {   // in the colour of the lines under the list's rows
+    SetDCBrushColor(dc, list_.lineColor());
+    for (const RECT& line : lines_) FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+}
+
+// Ctrl+B (5.5), and after Ctrl+M (5.12): the notes go with the tree they lie under. A hidden tree still follows the
+// folder shown, so it is right when it comes back.
 void App::showTree(bool show) {
     treeShown_ = show;
     if (dragging_) ReleaseCapture();
-    if (!show && GetFocus() == tree_.hwnd()) focusList();
+    HWND focus = GetFocus();
+    if ((!show && focus == tree_.hwnd()) || (notes_ && focus == notes_ && !notesVisible())) focusList();
     ShowWindow(tree_.hwnd(), show ? SW_SHOWNA : SW_HIDE);
+    ShowWindow(notes_, notesVisible() ? SW_SHOWNA : SW_HIDE);
     layout();
 }
 
@@ -488,8 +543,15 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         showTabs();   // and the tabs' width and names
         return 0;
     }
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        drawLines(BeginPaint(wnd_, &ps));
+        EndPaint(wnd_, &ps);
+        return 0;
+    }
     case WM_SYSCOLORCHANGE:   // e.g. a high-contrast theme came or went: the controls hear of it only from here
-        for (HWND h : {back_, forward_, up_, refresh_, address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), status_})
+        for (HWND h : {back_, forward_, up_, refresh_, address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_,
+                       status_})
             SendMessageW(h, WM_SYSCOLORCHANGE, wp, lp);
         applyColors(highContrastOn());
         return 0;
@@ -510,6 +572,15 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             // empties or fills.
             if (bool empty = GetWindowTextLengthW(filter_) == 0; std::exchange(filterEmpty_, empty) != empty)
                 InvalidateRect(filter_, nullptr, TRUE);
+            return 0;
+        }
+        if (id == ID_NOTES && code == EN_CHANGE) {   // saved once the typing rests (onTimer)
+            SetTimer(wnd_, kNotesTimer, 2000, nullptr);
+            return 0;
+        }
+        // The notes' menu: its items are numbered as the messages that do them (serveNotes).
+        if (!lp && (id == EM_SETSEL || (id >= WM_CUT && id <= WM_UNDO))) {
+            SendMessageW(notes_, UINT(id), 0, id == EM_SETSEL ? -1 : 0);
             return 0;
         }
         if (code != BN_CLICKED) return 0;
@@ -655,35 +726,34 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             POINT p;
             GetCursorPos(&p);
             ScreenToClient(wnd_, &p);
-            if (overSplitter(p.x)) {
-                SetCursor(LoadCursorW(nullptr, IDC_SIZEWE));
+            if (Splitter over = splitterAt(p)) {
+                SetCursor(LoadCursorW(nullptr, over == kTreeSplitter ? IDC_SIZEWE : IDC_SIZENS));
                 return TRUE;
             }
         }
         break;
-    case WM_LBUTTONDOWN: {
-        int x = GET_X_LPARAM(lp);
-        if (overSplitter(x)) {
-            dragging_ = true;
-            SetCapture(wnd_);
-        }
+    case WM_LBUTTONDOWN:
+        dragging_ = splitterAt({GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
+        if (dragging_) SetCapture(wnd_);
         return 0;
-    }
-    case WM_MOUSEMOVE:
-        if (dragging_) {
-            treeWidth_ = unscale(std::max(GET_X_LPARAM(lp), 0), dpi_);
-            layout();
-        }
+    case WM_MOUSEMOVE:   // the tree's width, or the notes' height up from the bottom of their column
+        if (dragging_ == kTreeSplitter) treeWidth_ = unscale(std::max(GET_X_LPARAM(lp), 0), dpi_);
+        if (dragging_ == kNotesSplitter)
+            notesHeight_ = unscale(std::max(int(lines_[0].bottom) - GET_Y_LPARAM(lp), 0), dpi_);
+        if (dragging_) layout();
         return 0;
     case WM_LBUTTONUP:
         if (dragging_) ReleaseCapture();
         return 0;
     case WM_CAPTURECHANGED:
-        dragging_ = false;
+        dragging_ = kNoSplitter;
         return 0;
     case WM_ENDSESSION:
         // Shutdown or sign-out ends the process without a WM_CLOSE: save here too (5.11).
-        if (wp) saveSettings();
+        if (wp) {
+            saveSettings();
+            saveNotes();
+        }
         return 0;
     case WM_CLOSE: {
         // A window going with many tabs offers to save them, so a set isn't lost by one click (5.7). Saved here and
@@ -701,6 +771,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_DESTROY:
+        saveNotes();
         watch_ = {};
         bookmarksWatch_ = {};
         RevokeDragDrop(list_.hwnd());
@@ -758,6 +829,8 @@ void App::onTimer(UINT_PTR id) {
     } else if (id == kLoadingTimer) {
         KillTimer(wnd_, kLoadingTimer);
         if (loading()) showLoadMessage(L"Loading…");   // say "Loading..." only if it is slow
+    } else if (id == kNotesTimer) {
+        saveNotes();
     }
 }
 
@@ -975,6 +1048,16 @@ bool App::onKey(const Key& key) {
         setMessage(treeShown_ ? L"Showing the folder tree" : L"Folder tree hidden; Ctrl+B shows it");
         return true;
     }
+    if (ctrl && k == 'M') {
+        if (!notes_) {
+            setMessage(L"The notes are in another Qoqdir window, or can't be kept in this folder");
+            return true;
+        }
+        notesShown_ = !notesVisible();
+        showTree(treeShown_ || notesShown_);   // they lie under the tree: shown, they bring it back
+        setMessage(notesShown_ ? L"Showing the notes" : L"Notes hidden; Ctrl+M shows them");
+        return true;
+    }
     if (alt && k == VK_LEFT) { goBack(); return true; }
     if (alt && k == VK_RIGHT) { goForward(); return true; }
     if (alt && k == VK_UP) { goUp(); return true; }
@@ -988,12 +1071,15 @@ bool App::onKey(const Key& key) {
         return true;
     }
     if (k == VK_TAB && !ctrl && !alt) {
-        HWND order[] = {address_, filter_, tree_.hwnd(), list};
+        HWND order[] = {address_, filter_, tree_.hwnd(), notes_, list};
         int i = int(std::find(std::begin(order), std::end(order), focus) - std::begin(order));
-        HWND next = order[(i + (shift ? 3 : 1)) % 4];
-        if (next == tree_.hwnd() && !treeShown_) next = shift ? filter_ : list;
+        HWND next;
+        do {   // past the tree and the notes while they are hidden
+            i = (i + (shift ? 4 : 1)) % 5;
+            next = order[i];
+        } while ((next == tree_.hwnd() && !treeShown_) || (next == notes_ && !notesVisible()));
         if (next == list) focusList();
-        else if (next == tree_.hwnd()) SetFocus(next);
+        else if (next == tree_.hwnd() || next == notes_) SetFocus(next);
         else focusEdit(next);
         return true;
     }
@@ -1021,6 +1107,7 @@ bool App::onKey(const Key& key) {
         }
         return false;
     }
+    if (focus == notes_ && k == VK_ESCAPE) { focusList(); return true; }
     if (k == VK_BACK && (focus == list || focus == tree_.hwnd())) {
         if (goUp() && !std::exchange(hintedUp_, true)) lateHint_ = L"Up (Alt+Left goes back)";
         return true;
@@ -1771,6 +1858,8 @@ int App::iniNumber(const std::wstring& key, int fallback) const {
 
 void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) {
     treeWidth_ = iniNumber(L"TreeWidth", 220);
+    notesShown_ = iniNumber(L"NotesShown", 1) != 0;
+    notesHeight_ = iniNumber(L"NotesHeight", 190);
     showTree(iniNumber(L"TreeShown", 1) != 0);
     list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
     int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11), as in Rust
@@ -1818,10 +1907,25 @@ void App::saveSettings() {
     number(L"Maximized", maximized ? 1 : 0);
     number(L"TreeWidth", treeWidth_);
     number(L"TreeShown", treeShown_ ? 1 : 0);
+    number(L"NotesShown", notesShown_ ? 1 : 0);
+    number(L"NotesHeight", notesHeight_);
     number(L"ShowHidden", list_.showHidden() ? 1 : 0);
     number(L"SortColumn", int(list_.sortKey()));
     number(L"SortAscending", list_.sortAscending() ? 1 : 0);
     std::vector<int> widths = list_.columnWidths();
     for (size_t i = 0; i < widths.size(); ++i)
         number(L"Column" + std::to_wstring(i), unscale(widths[i], dpi_));
+}
+
+// Two seconds after the last change (kNotesTimer), and when the window goes (5.12).
+void App::saveNotes() {
+    KillTimer(wnd_, kNotesTimer);
+    if (!notes_ || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;
+    std::string bytes = toUtf8(windowText(notes_));
+    DWORD n = 0;
+    SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);
+    if (WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_))
+        SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+    else
+        warn(L"Can't save the notes");
 }

@@ -153,6 +153,12 @@ using DropTargetFn =
     std::function<std::optional<std::wstring>(const POINT* screenPt, const std::vector<std::wstring>& dragged)>;
 Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target);
 
+// What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it leave their
+// paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a right click
+// shows an edit box's menu, whose items reach the box's parent as WM_COMMAND, numbered as the messages that do them
+// (WM_CUT and so on, EM_SETSEL for Select All).
+void serveNotes(HWND notes);
+
 // ---------------------------------------------------------------- shell process
 
 // A hold on the process for a worker that must finish what it writes (saved tabs, a recycle) even when the window

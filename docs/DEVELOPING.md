@@ -140,6 +140,15 @@ instead of corrupting data, and the crash log says where.
   makes the window at it, not at the saved place. `newWindow` works out what
   to start, so the self-test can check it without opening a window;
   `openInNewWindow` starts it on a worker thread, as the exe may be on a server.
+- The notes (5.12) are Windows' rich edit box (`msftedit.dll`, loaded from
+  System32 at run time) set to plain text, so text dragged in and out is the
+  box's own doing. What the box asks its owner, `NoteAsks` in `shell.cpp`
+  answers (`serveNotes`): dragged files become their paths, every drag is a
+  copy, and a right click gets an edit box's menu, whose items come back as
+  `WM_COMMAND` numbered as the messages that do them. The notes' file stays
+  open with read sharing only: that makes the first window the one that has
+  the notes. `saveNotes` writes it two seconds after the last change
+  (`kNotesTimer`, set by the box's `EN_CHANGE`) and when the window goes.
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

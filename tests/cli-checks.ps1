@@ -227,6 +227,15 @@ $stays = (Select-String -Path $ini -Pattern '^TreeShown=0$' -Quiet) -and (Select
 Check ($savedShown -and $hidden -and $stays) `
   "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
 
+# The notes (5.12, control 111): the first window has them, and one started while it is open has none, so that no
+# second window can write over the first one's text.
+$p = StartOnPublic; $q = StartOnPublic
+$both = -not $p.HasExited -and -not $q.HasExited
+$first, $second = foreach ($w in $p, $q) { $both -and [QoqdirHelp]::GetDlgItem($w.MainWindowHandle, 111) -ne [IntPtr]::Zero }
+CloseIt $q; CloseIt $p
+Check ($both -and $first -and -not $second) `
+  "the first window has the notes, and a second one started meanwhile has none (both ran: $both, first: $first, second: $second)"
+
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
 $ro = Join-Path $dir 'read-only'
