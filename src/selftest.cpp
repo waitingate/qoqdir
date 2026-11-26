@@ -1715,6 +1715,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = *firstOnPath;
         },
         [=, this] { return samePath(*firstOnPath, path(L"pathA\\qoqprobe.cmd")); });
+    add(L"a web address that ends as a program's name does (www.example.com) is handed to Windows as one (5.3)", nullptr,
+        [=, this] {
+            selfTest_->note = commandProgram(L"www.qoqdir-test.com").value_or(L"(none)");
+            return selfTest_->note == L"http://www.qoqdir-test.com" && !commandProgram(L"qoqdir-test.com");
+        });
 
     add(L"(open This PC)", [=, this] { open(L"", Nav::New); }, [=, this] { return at(L""); });
     add(L"typing . on This PC says Can't find (not handed to Windows, which opens Explorer)",

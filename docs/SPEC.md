@@ -329,6 +329,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     all the same: it is run from nowhere, and counts as not found. Spaces
     after what is typed are no part of it: `cmd.exe ` is `cmd.exe`, and a
     document's name of several words still opens with a space after it.
+    A web address that ends as a program's name does (`www.example.com`) is
+    found as no program: Windows gets it with its scheme in front
+    (`http://www.example.com`), as the Run box reads it.
   - A path that doesn't work stays selected in the box, so it can be fixed.
 - Folder names autocomplete as you type (Windows' own autocomplete).
 - Esc in the address bar puts the current path back and returns to the list.
@@ -992,7 +995,9 @@ result:
     after taking over from another that was still loading.
 54. With a broken `rundll32.exe` in the shown folder, typing `rundll32` runs
     Windows' own program: no `Can't find`. A typed command's program is looked
-    up and started on a worker: the key press returns before its reply.
+    up and started on a worker: the key press returns before its reply. A name
+    that ends as a program's does and starts with `www.` is found as a web
+    address, with `http://` in front; without the `www.` it is no program.
 55. Expanding a tree folder with 10,000 subfolders: all are shown, and the window
     never waits half a second.
 56. The colours for a high-contrast theme (applied directly: the test never

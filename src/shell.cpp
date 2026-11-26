@@ -483,6 +483,11 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
     }
     std::wstring app = appPathProgram(name);
     if (!app.empty()) return app;
+    // A web address that ends as a program's name does ("www.example.com"): with its scheme put in front, as the Run
+    // box reads it, it is no file's name in the folder shown.
+    wchar_t url[2084];   // the longest a web address gets
+    DWORD size = ARRAYSIZE(url);
+    if (UrlApplySchemeW(name.c_str(), url, &size, URL_APPLY_GUESSSCHEME) == S_OK) return url;
     return std::nullopt;   // on neither PATH nor App Paths: not the folder shown's own file (5.3)
 }
 
