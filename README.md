@@ -211,7 +211,8 @@ and press Enter.
 The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, saved by itself two
 seconds after you stop typing. With several Qoqdir windows open, the first one
 has the notes to write and the others show them to read only, so no window
-writes over another's text. Ctrl+M hides the notes and shows them again, and
+writes over another's text; when the first is closed, another takes them over.
+Ctrl+M hides the notes and shows them again, and
 dragging the line above them changes their height.
 
 ## Keys

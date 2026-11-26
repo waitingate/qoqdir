@@ -147,8 +147,10 @@ instead of corrupting data, and the crash log says where.
   copy, and a right click gets an edit box's menu, whose items come back as
   `WM_COMMAND` numbered as the messages that do them. The notes' file stays
   open with read sharing only: that makes the first window the one that
-  writes the notes. A window that can't have it makes the box read-only and
-  reads the file again whenever it comes to the front (`readNotes`).
+  writes the notes (`takeNotes`). A window that can't have it makes the box
+  read-only; whenever it comes to the front it tries again to take the file,
+  and else reads it (`readNotes`), once more 2.5 s later for a save that was
+  still on its way.
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.

@@ -114,7 +114,9 @@ These describe what the user sees. Each must hold in every situation.
   change watch set up on the window thread, and opening a shortcut reads the
   .lnk file there. A server that stops answering in those moments holds the
   window for Windows' own timeout (about 20 s); one that was off from the start
-  never does, since the load itself fails on the loader thread.
+  never does, since the load itself fails on the loader thread. The same goes
+  for a window that only reads the notes (5.12): it reads their file, which
+  lies next to the exe, on the window thread each time it comes to the front.
 
 ### 4.2 The newest request wins
 - A new navigation (another folder, Back, another tab) replaces any load still
@@ -705,9 +707,12 @@ that is on a monitor.
   open, so that no second window can write over its text (another program can
   read the file meanwhile, not write it). A later window shows them to read
   only: text can be copied and dragged from them and Ctrl+Enter works, nothing
-  can be typed or dropped, and they are read from the file again each time
-  that window comes to the front. Given the focus, they say "These notes are
-  another Qoqdir window's: here they can only be read". A window in a folder
+  can be typed or dropped. They are read from the file again each time that
+  window comes to the front, and once more two and a half seconds later, when
+  a change the first window had not saved yet is in the file. Given the focus,
+  they say "These notes are another Qoqdir window's: here they can only be
+  read". Once the first window is closed, the next one to come to the front
+  takes the notes over to write. A window in a folder
   that can't be written to shows them the same way if their file is there;
   without one it has no notes, and Ctrl+M says "No notes here: this folder
   can't be written to".
@@ -1089,7 +1094,11 @@ Run on a copy of the exe in a temp folder:
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
   in `qoqdir.ini` it starts with the tree hidden and saves that again.
 - The first window has the notes to write (5.12), and a second one started
-  while it is open only to read.
+  while it is open only to read, showing what their file holds. Brought to
+  the front (by the message a window gets then: nothing takes the focus)
+  before the first has saved a change, the second shows the change once it is
+  saved; and once the first is closed, the second takes the notes over to
+  write.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

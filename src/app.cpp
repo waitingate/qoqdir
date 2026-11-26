@@ -286,9 +286,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     // can't be written to, shows them to read only, if they are there.
     notesPath_ = cmd.selfTest ? cmd.folders.at(0) + L"-notes.txt"
                               : joinPath(parentPath(exe), toLower(kAppName) + L"-notes.txt");
-    notesFile_ = CreateFileW(notesPath_.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
-                             nullptr);
-    bool mine = notesFile_ != INVALID_HANDLE_VALUE;
+    bool mine = takeNotes();
     if ((mine || exists(notesPath_)) && LoadLibraryExW(L"msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) {
         DWORD style = WS_VSCROLL | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | (mine ? 0 : ES_READONLY);
         notes_ = make(MSFTEDIT_CLASS, L"", style, 0, ID_NOTES);
@@ -570,7 +568,14 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             lastFocus_ = GetFocus();
             return 0;
         }
-        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) readNotes();   // another window's notes, as they are now
+        // A window that only reads the notes takes them over once the window that wrote them is gone. Else it reads
+        // them as they are now, and again when a save still on its way there, two seconds after the last change,
+        // has landed (5.12).
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) {
+            if (takeNotes()) SendMessageW(notes_, EM_SETREADONLY, FALSE, 0);
+            else SetTimer(wnd_, kNotesTimer, 2500, nullptr);
+            readNotes();
+        }
         SetFocus(lastFocus_ && IsChild(wnd_, lastFocus_) ? lastFocus_ : list_.hwnd());
         return 0;
     case WM_COMMAND: {
@@ -844,8 +849,9 @@ void App::onTimer(UINT_PTR id) {
     } else if (id == kLoadingTimer) {
         KillTimer(wnd_, kLoadingTimer);
         if (loading()) showLoadMessage(L"Loading…");   // say "Loading..." only if it is slow
-    } else if (id == kNotesTimer) {
+    } else if (id == kNotesTimer) {   // the notes to their file, or, in a window that only reads them, from it
         saveNotes();
+        if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) readNotes();
     }
 }
 
@@ -1931,6 +1937,12 @@ void App::saveSettings() {
     std::vector<int> widths = list_.columnWidths();
     for (size_t i = 0; i < widths.size(); ++i)
         number(L"Column" + std::to_wstring(i), unscale(widths[i], dpi_));
+}
+
+bool App::takeNotes() {
+    notesFile_ = CreateFileW(notesPath_.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
+                             nullptr);
+    return notesFile_ != INVALID_HANDLE_VALUE;
 }
 
 // The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,

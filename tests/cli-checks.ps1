@@ -23,6 +23,14 @@ public class QoqdirHelp {
     return SendMessage(GetDlgItem(window, id), message, new IntPtr(which), IntPtr.Zero).ToInt32();
   }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetDlgItemText(IntPtr h, int id, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
+  // What a control of the window says, and what to say instead: the notes (111). By WM_GETTEXT and WM_SETTEXT:
+  // GetDlgItemText and SetDlgItemText don't reach into another program's edit box.
+  public static string ItemText(IntPtr window, int id) {
+    var s = new StringBuilder(8192); SendMessage(GetDlgItem(window, id), 0x000D, new IntPtr(s.Capacity), s); return s.ToString();
+  }
+  public static void SetItemText(IntPtr window, int id, string text) { SendMessage(GetDlgItem(window, id), 0x000C, IntPtr.Zero, text); }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2; public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError; }
   [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
@@ -229,16 +237,35 @@ Check ($savedShown -and $hidden -and $stays) `
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.
+[IO.File]::WriteAllText((Join-Path $dir 'qoqdir-notes.txt'), 'kept')
 $p = StartOnPublic; $q = StartOnPublic
 $both = -not $p.HasExited -and -not $q.HasExited
-$first, $second = foreach ($w in $p, $q) {
-  if ($both -and [QoqdirHelp]::GetDlgItem($w.MainWindowHandle, 111) -ne [IntPtr]::Zero) {
-    if ([QoqdirHelp]::Ask($w.MainWindowHandle, 111, 0x44E, 0) -band 0x800) { 'read' } else { 'write' }   # EM_GETOPTIONS
-  } else { 'none' }
+function Notes($w) {   # whether a window has the notes to write, to read or not at all, and what they say
+  if (-not $both -or [QoqdirHelp]::GetDlgItem($w.MainWindowHandle, 111) -eq [IntPtr]::Zero) { return @{ Has = 'none'; Text = '' } }
+  $readOnly = [QoqdirHelp]::Ask($w.MainWindowHandle, 111, 0x44E, 0) -band 0x800   # EM_GETOPTIONS, ECO_READONLY
+  @{ Has = if ($readOnly) { 'read' } else { 'write' }; Text = [QoqdirHelp]::ItemText($w.MainWindowHandle, 111) }
 }
-CloseIt $q; CloseIt $p
-Check ($first -eq 'write' -and $second -eq 'read') `
-  "the first window has the notes to write, and a second one started meanwhile only to read (first: $first, second: $second)"
+function ToFront($w) {   # the message a window gets as it comes to the front; nothing takes the focus
+  [void][QoqdirHelp]::PostMessage($w.MainWindowHandle, 6, [IntPtr]1, [IntPtr]::Zero)   # WM_ACTIVATE
+}
+$first = Notes $p; $second = Notes $q
+Check ($first.Has -eq 'write' -and $second.Has -eq 'read' -and $second.Text -eq 'kept') `
+  "the first window has the notes to write, and a second one started meanwhile shows them to read only (first: $($first.Has), second: $($second.Has), '$($second.Text)')"
+# Changed in the first window, with the second brought to the front at once: the first saves two seconds after the
+# change, and the second shows it then.
+if ($both) {
+  [QoqdirHelp]::SetItemText($p.MainWindowHandle, 111, 'kept, and more')
+  [void][QoqdirHelp]::Ask($p.MainWindowHandle, 111, 0xB9, 1)   # EM_SETMODIFY: changed, as by typing
+  ToFront $q
+}
+$shown = WaitFor { (Notes $q).Text -eq 'kept, and more' } 6000
+Check $shown "a second window brought to the front before the first has saved shows the change once it is saved"
+# With the first window gone, the notes are the second's to write when it next comes to the front.
+CloseIt $p
+if ($both) { ToFront $q }
+$taken = WaitFor { (Notes $q).Has -eq 'write' } 3000
+Check $taken "once the first window is closed, the second takes the notes over to write"
+CloseIt $q
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
