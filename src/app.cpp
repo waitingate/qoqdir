@@ -1309,6 +1309,9 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     // Most folders have no node there, and then their names need no comparing.
     bool inTree = reload && tree_.hasNode(t.path);
     std::vector<std::wstring> treeNames = inTree ? list_.treeNames() : std::vector<std::wstring>{};
+    // A rename box still open is on a row that leaves: closed as Esc closes it, so the name typed so far is dropped.
+    // Closed with the rows, as below, it would be given to the file (4.2).
+    if (HWND box = ListView_GetEditControl(list_.hwnd())) SendMessageW(box, WM_KEYDOWN, VK_ESCAPE, 0);
     list_.setListing(std::move(listing));
     if (inTree && treeNames != list_.treeNames()) tree_.refreshFolder(t.path);
     int row = list_.select(view.select, view.focus);

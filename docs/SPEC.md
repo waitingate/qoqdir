@@ -135,6 +135,9 @@ These describe what the user sees. Each must hold in every situation.
   nothing new, so holding F5 on a slow network folder starts one load.
 - An automatic refresh (the folder changed on disk) never cancels a navigation or
   interrupts a rename. It waits until they are done.
+- A rename box open when a move lands goes with the rows of the folder that
+  leaves, and the name typed so far is dropped, as by Esc: the move closed the
+  box, not the user, so the file keeps its name.
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself. If the folder is unavailable
@@ -1053,6 +1056,8 @@ result:
     a failed move replaced is asked for again, keeping a newer request to select
     an item; one a move replaced, or that a rename asks for while a move is
     loading, is not read again where the move lands, even on that same folder. A
+    rename box opened while a move is out is gone when the move lands, and the
+    name typed in it is not given to the file. A
     notice the old watch sent before it went reads nothing, and one from the
     watch it has now reads the folder again. A move to the folder shown
     leaves what the user types into the address bar meanwhile; a Back to that

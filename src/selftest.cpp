@@ -1529,6 +1529,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"focused " + list_.focusedName();
             return idle() && !refreshQueued_ && list_.focusedName() == L"added.txt";
         });
+    // A box opened while a move is out is on a row of the folder that leaves. The move's landing closes it, not the
+    // user: what was typed so far is not given to the file (4.2).
+    auto boxOpen = std::make_shared<bool>(false);
+    add(L"a rename box open when another folder lands goes with the old rows, and the name typed so far is dropped "
+        L"(4.2)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"file1.txt"}, L"file1.txt");
+            open(path(L"sub"), Nav::New);   // out: the list still shows the test folder
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+            if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"half.txt");
+        },
+        [=, this] {
+            bool dropped = exists(path(L"file1.txt")) && !exists(path(L"half.txt"));
+            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(path(L"sub")) && !list_.renaming() && dropped;
+        });
+    backHome(L"(back to the test folder)");
     // A refresh asked for while a move is out is about the folder it was asked in, and the move may land elsewhere.
     // These steps go on in quieter folders than the test folder, whose earlier changes are still being reported.
     auto readsBefore = std::make_shared<UINT>(0);
