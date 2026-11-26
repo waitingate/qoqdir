@@ -486,7 +486,8 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
     return std::nullopt;   // on neither PATH nor App Paths: not the folder shown's own file (5.3)
 }
 
-bool runCommand(HWND owner, const std::wstring& command, const std::wstring& workDir) {
+bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workDir) {
+    std::wstring command = typed.substr(0, typed.find_last_not_of(L' ') + 1);   // spaces after it are no part of it
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
     auto run = [&](std::optional<std::wstring> file, const wchar_t* args) {
         if (!file) return false;   // a program name on neither PATH nor App Paths: never run from the folder (5.3)

@@ -3578,6 +3578,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 *strayRan = runCommand(wnd_, typed, dir) || *strayRan;
         },
         [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
+    // A shortcut to that program is a document, and one that opens with no window to show.
+    add(L"a document's name of two words, typed with a space after it, still opens (5.3)",
+        [=, this] {
+            makeShortcut(path(L"my probe.lnk"), path(kProbe));
+            *strayRan = runCommand(wnd_, L"my probe.lnk ", dir);
+        },
+        [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    removeListed(L"(remove the shortcut)", L"my probe.lnk");
     removeListed(L"(remove what it said)", std::wstring(kProbe) + L".said");
     removeListed(L"(remove the program)", kProbe);
     // Long use leaves nothing behind (4.10): opening folders and tabs again and again doesn't pile up handles, GDI or

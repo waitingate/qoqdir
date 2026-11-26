@@ -325,8 +325,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     document's name (`notes.txt`) still opens the current folder's own.
     Windows reads a name without its quotes and without a period after it, so
     spelled that way (`"cmd.exe"`, `cmd.exe.`) a name would get to that file
-    all the same: it is run from nowhere, and counts as not found. A space
-    after a name only ends it: `cmd.exe ` is `cmd.exe`.
+    all the same: it is run from nowhere, and counts as not found. Spaces
+    after what is typed are no part of it: `cmd.exe ` is `cmd.exe`, and a
+    document's name of several words still opens with a space after it.
   - A path that doesn't work stays selected in the box, so it can be fixed.
 - Folder names autocomplete as you type (Windows' own autocomplete).
 - Esc in the address bar puts the current path back and returns to the list.
@@ -1077,7 +1078,8 @@ result:
     how it was started: Enter on it runs it in its own folder, and the call
     behind Ctrl+` passes on the arguments and the folder asked for. Its name
     typed in quotes, or with a space, a period or both after it, starts nothing
-    from the folder shown. Open in
+    from the folder shown; a shortcut to it named with two words, typed with a
+    space after it, starts it. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
