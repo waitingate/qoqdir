@@ -757,6 +757,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         target->Drop(data.get(), keys & ~DWORD(MK_LBUTTON), {pt.x, pt.y}, &effect[2]);
         return effect;
     };
+    auto textDrag = [](const std::wstring& text) {   // what a drag of text carries
+        Com<IDataObject> data;
+        SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()));
+        size_t bytes = (text.size() + 1) * sizeof(wchar_t);
+        STGMEDIUM med{};
+        med.tymed = TYMED_HGLOBAL;
+        med.hGlobal = GlobalAlloc(GMEM_FIXED, bytes);
+        memcpy(med.hGlobal, text.c_str(), bytes);
+        FORMATETC format{CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+        if (data) data->SetData(&format, &med, TRUE);
+        return data;
+    };
     const Answers copied{DROPEFFECT_COPY, DROPEFFECT_COPY, DROPEFFECT_COPY};
     static Answers answers;
     add(L"a file dragged onto the notes leaves its path there as a line, and is only copied from, also with Shift held "
@@ -767,18 +779,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    exists(path(L"file1.txt"));
         });
     add(L"text dragged onto the notes is copied there: where it comes from, it stays (5.12)",
-        [=, this] {
-            Com<IDataObject> data;   // what a drag of text carries
-            SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()));
-            const wchar_t text[] = L"tea ";
-            STGMEDIUM med{};
-            med.tymed = TYMED_HGLOBAL;
-            med.hGlobal = GlobalAlloc(GMEM_FIXED, sizeof text);
-            memcpy(med.hGlobal, text, sizeof text);
-            FORMATETC format{CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-            if (data) data->SetData(&format, &med, TRUE);
-            answers = dropOnNotes(data, MK_LBUTTON);
-        },
+        [=, this] { answers = dropOnNotes(textDrag(L"tea "), MK_LBUTTON); },
         [=, this] { return answers == copied && windowText(notes_) == L"tea " + path(L"file1.txt") + L"\r\nmilk \u5831\u544A"; });
     add(L"what was dropped is saved too, and another program can read the notes' file but not write it (5.12)", nullptr,
         [=, this] {
@@ -813,6 +814,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             saveNotes();
         },
         [=, this] { return notesFile().empty(); });
+    add(L"text dropped on the address bar is put there, its first line only, with the focus, ready for Enter (5.3)",
+        [=, this] {
+            Com<IDataObject> data = textDrag(L"D:\\logs\r\nmore");
+            DWORD enter = DROPEFFECT_COPY | DROPEFFECT_MOVE, drop = enter;
+            addressDrop_->DragEnter(data.get(), MK_LBUTTON, {}, &enter);
+            addressDrop_->Drop(data.get(), 0, {}, &drop);
+            answers = {enter, drop, DROPEFFECT_COPY};
+        },
+        [=, this] { return answers == copied && windowText(address_) == L"D:\\logs" && GetFocus() == address_; });
+    escBack();
     // Paste only the test's own file: after a failed Ctrl+C, pasting would move files the user cut.
     auto holdsTestFile = [=] {
         auto files = clipboardFiles();

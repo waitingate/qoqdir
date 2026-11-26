@@ -354,6 +354,13 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         return dir;
     });
 
+    // Text dropped on the address bar, from the notes or another program, is put there to go to or to run, with the
+    // focus: Enter does it, never the drop itself (5.3).
+    addressDrop_ = newTextDrop([this](const std::wstring& text) {
+        SetWindowTextW(address_, text.c_str());
+        focusEdit(address_);
+    });
+
     applyColors(highContrastOn());
     applyFont();
     tree_.fill();
@@ -368,6 +375,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     RegisterDragDrop(list_.hwnd(), listDrop_.get());
     RegisterDragDrop(tabBar_, tabDrop_.get());
     RegisterDragDrop(tree_.hwnd(), treeDrop_.get());
+    RegisterDragDrop(address_, addressDrop_.get());
     if (!ask.quiet) focusList();   // giving a control the focus activates the window, which a quiet start may not
     watchForHangs(wnd_);
     return true;
@@ -777,6 +785,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         RevokeDragDrop(list_.hwnd());
         RevokeDragDrop(tabBar_);
         RevokeDragDrop(tree_.hwnd());
+        RevokeDragDrop(address_);
         PostQuitMessage(0);
         return 0;
     }

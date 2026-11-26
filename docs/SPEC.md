@@ -325,6 +325,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   when the tab goes to another folder, another tab is shown, or Esc is pressed.
 - Ctrl+Backspace deletes the word before the cursor, in the address bar and the
   filter box.
+- Text dragged onto the address bar, from the notes (5.12) or from another
+  program, replaces what it held: its first line only, selected and with the
+  focus, so that Enter goes there or runs it. The drop itself runs nothing,
+  and it is a copy: the text stays where it came from.
 - Ctrl+` opens a terminal in the folder shown: Windows Terminal when it is
   installed, else cmd. On This PC, or in a tab whose folder isn't available, it
   opens in the home folder. Like a typed command, it is found and started on a
@@ -687,7 +691,8 @@ that is on a monitor.
   from Explorer, leave their full paths, a line each, where they are dropped.
   Every drag is a copy: dragged text stays where it was, and files are only
   read, never moved, whatever key is held. A path in the notes is text, and
-  dragged out it is text, not the file.
+  dragged out it is text, not the file. Dragged onto the address bar, it is
+  put there to go to or to run (5.3).
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down; a save that fails says "Can't save the notes".
@@ -979,7 +984,9 @@ result:
     for writing. Ctrl+M with the focus in the notes hides them: the tree takes
     their place and the list the focus; with the tree hidden as well, Ctrl+M
     brings both back. (In a self-test the notes' file lies beside the test
-    folder, whose files the steps count.)
+    folder, whose files the steps count.) Text of two lines dropped on the
+    address bar leaves its first line there, with the focus, and is answered
+    with a copy.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself

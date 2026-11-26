@@ -869,6 +869,47 @@ Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target) {
     return t;
 }
 
+namespace {
+class TextDrop final : public Unknown<IDropTarget> {
+public:
+    explicit TextDrop(std::function<void(const std::wstring&)> take) : take_(std::move(take)) {}
+    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
+        takes_ = data && data->QueryGetData(&text_) == S_OK;
+        return DragOver(keys, pt, effect);
+    }
+    HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override {
+        *effect = takes_ ? *effect & DROPEFFECT_COPY : DROPEFFECT_NONE;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE DragLeave() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD, POINTL, DWORD* effect) override {
+        STGMEDIUM med{};
+        *effect = DROPEFFECT_NONE;
+        if (!data || FAILED(data->GetData(&text_, &med))) return S_OK;
+        if (auto* p = static_cast<const wchar_t*>(GlobalLock(med.hGlobal))) {
+            size_t size = GlobalSize(med.hGlobal) / sizeof(wchar_t), end = 0;   // no further than the memory goes
+            while (end < size && p[end] && p[end] != L'\r' && p[end] != L'\n') ++end;
+            take_(std::wstring(p, end));
+            GlobalUnlock(med.hGlobal);
+            *effect = DROPEFFECT_COPY;
+        }
+        ReleaseStgMedium(&med);
+        return S_OK;
+    }
+
+private:
+    std::function<void(const std::wstring&)> take_;
+    FORMATETC text_{CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    bool takes_ = false;   // the drag over it carries text
+};
+}  // namespace
+
+Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take) {
+    Com<IDropTarget> t;
+    *t.put() = new TextDrop(std::move(take));
+    return t;
+}
+
 __CRT_UUID_DECL(IRichEditOleCallback, 0x00020D03, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46)   // richole.h gives it none
 
 namespace {

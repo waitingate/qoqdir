@@ -152,6 +152,9 @@ std::optional<std::wstring> localFolder(std::wstring path, bool shortcut);
 using DropTargetFn =
     std::function<std::optional<std::wstring>(const POINT* screenPt, const std::vector<std::wstring>& dragged)>;
 Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target);
+// Takes dragged text, as the address bar does (5.3): a drop hands its first line to 'take'. A copy: the text stays
+// where it came from.
+Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take);
 
 // What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it leave their
 // paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a right click

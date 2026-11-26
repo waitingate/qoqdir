@@ -201,7 +201,8 @@ Under the tree is a plain text board for whatever you want to keep at hand.
 Type in it, or drag things onto it: text from another program lands where you
 drop it, and files or folders, from the list or from Explorer, leave their full
 paths, one a line. Every drag is a copy, so the text stays where it came from
-and the files stay where they are. A path in the notes is only text.
+and the files stay where they are. A path in the notes is only text: drag it,
+or a command, onto the address bar and press Enter to go there or run it.
 
 The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, saved by itself two
 seconds after you stop typing. With several Qoqdir windows open, the first one
