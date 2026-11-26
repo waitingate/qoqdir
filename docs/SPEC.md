@@ -709,7 +709,7 @@ that is on a monitor.
   go to or to run (5.3).
 - Ctrl+Enter takes the line the caret is in to the address bar and goes on
   from there, as if it had been typed (5.3): a folder opens, a command runs. An
-  empty line does nothing.
+  empty line, or one of only blanks and quotes, does nothing.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down; a save that fails says "Can't save the notes". Ctrl+S in
@@ -1022,9 +1022,10 @@ result:
     address bar leaves its first line there, with the focus, and is answered
     with a copy. Drawn into a bitmap, the empty notes show their pale name,
     and none once they hold a space. Ctrl+Enter with the caret in the second
-    of three lines, the path of `sub`, opens `sub`. With the test's file on
-    the clipboard, a paste into the notes leaves its path as a line, and after
-    text in a line the path starts a line of its own.
+    of three lines, the path of `sub`, opens `sub`; on a line of a tab and
+    quotes it goes nowhere. With the test's file on the clipboard, a paste
+    into the notes leaves its path as a line, and after text in a line the
+    path starts a line of its own.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself

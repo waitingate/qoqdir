@@ -1993,7 +1993,7 @@ void App::openNoteLine() {
     size_t at = std::min<size_t>(caret, text.size());
     size_t start = at ? text.rfind(L'\r', at - 1) + 1 : 0;   // after the line end before the caret (none: 0)
     std::wstring line = text.substr(start, text.find(L'\r', at) - start);
-    if (line.find_first_not_of(L" ") == std::wstring::npos) return;   // an empty line goes nowhere
+    if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
     SetWindowTextW(address_, line.c_str());
     goToTyped();
 }

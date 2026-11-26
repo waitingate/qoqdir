@@ -883,6 +883,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN, true);
         },
         [=, this] { return at(path(L"sub")) && GetFocus() == list_.hwnd(); });
+    add(L"Ctrl+Enter on a line that holds only a tab and quotes goes nowhere, as on an empty one (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"\t\"\"");
+            SetFocus(notes_);
+            SendMessageW(notes_, EM_SETSEL, 1, 1);
+            selfTestKey(VK_RETURN, true);
+        },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 300 && at(path(L"sub")) && GetFocus() == notes_;
+        });
     add(L"(back to the test folder, the notes empty)",
         [=, this] {
             SetWindowTextW(notes_, L"");
