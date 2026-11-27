@@ -298,22 +298,29 @@ bool isValue(std::wstring_view kind, const std::wstring& value) {
 }
 
 // The variables the notes set: what stands between a line "set on" and the next line "set off", a line each as
-// "path proj = D:\my work". One wrong line, and none is set: `error` says which. A value never comes from half a block.
+// "path proj = D:\my work". One wrong line, and none is set: `error` says which, the first of them. A value never
+// comes from half a block. `asked`: the line asked about is one of the block's.
 struct Sets {
     std::map<std::wstring, std::wstring, std::less<>> values;
     std::wstring error;
+    bool asked = false;
 };
 
-Sets readSets(std::wstring_view notes) {
+Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
     Sets sets;
     int block = 0;   // before the block, in it, after it
-    for (size_t at = 0; at <= notes.size() && sets.error.empty();) {
-        size_t end = std::min(notes.find(L'\n', at), notes.size());
+    auto wrong = [&](std::wstring why) {
+        if (sets.error.empty()) sets.error = std::move(why);
+    };
+    for (size_t at = 0; at <= notes.size();) {
+        size_t end = std::min(notes.find_first_of(L"\r\n", at), notes.size());
         std::wstring_view line = trimmed(notes.substr(at, end - at));
         at = end + 1;
-        if (line == L"set on") {
-            if (block++) sets.error = L"The notes have a second \"set on\"";
-        } else if (block == 1 && line == L"set off") {
+        bool on = line == L"set on", off = line == L"set off";
+        if (!line.empty() && line == asked && (on || off || block == 1)) sets.asked = true;
+        if (on) {
+            if (block++) wrong(L"The notes have a second \"set on\"");
+        } else if (off && block == 1) {
             block = 2;
         } else if (block == 1 && !line.empty()) {   // a kind, a name, "=", a value
             size_t blank = line.find_first_of(kBlanks), eq = line.find(L'=');
@@ -323,14 +330,14 @@ Sets readSets(std::wstring_view notes) {
             bool named = !name.empty() && std::all_of(name.begin(), name.end(), isNameChar);
             // The status bar shows 60 characters of what is wrong: a line can be any length.
             if (eq == line.npos || !named || (kind != L"path" && kind != L"number" && kind != L"name"))
-                sets.error = L"Not a setting: " + std::wstring(line.substr(0, 60));
+                wrong(L"Not a setting: " + std::wstring(line.substr(0, 60)));
             else if (!isValue(kind, value))
-                sets.error = L"Not a " + std::wstring(kind) + L": " + value.substr(0, 60);
+                wrong(L"Not a " + std::wstring(kind) + L": " + value.substr(0, 60));
             else if (!sets.values.emplace(name, kind == L"path" ? normalizePath(value) : value).second)
-                sets.error = L"Set twice: " + name;
+                wrong(L"Set twice: " + name);
         }
     }
-    if (block == 1 && sets.error.empty()) sets.error = L"\"set on\" has no \"set off\"";
+    if (block == 1) wrong(L"\"set on\" has no \"set off\"");
     if (!sets.error.empty()) sets.values.clear();
     return sets;
 }
@@ -344,6 +351,14 @@ std::wstring wholeOf(const std::wstring& word, const std::wstring& home) {
 }
 
 }  // namespace
+
+std::optional<std::wstring> setsLine(std::wstring_view notes, std::wstring_view line, bool& wrong) {
+    Sets sets = readSets(notes, trimmed(line));
+    if (!sets.asked) return std::nullopt;
+    wrong = !sets.error.empty();
+    size_t count = sets.values.size();
+    return wrong ? sets.error : std::to_wstring(count) + (count == 1 ? L" variable set" : L" variables set");
+}
 
 Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wstring& home) {
     Filled f{typed};

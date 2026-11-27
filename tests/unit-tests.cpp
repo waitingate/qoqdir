@@ -553,6 +553,21 @@ int main(int argc, char** argv) {
         CHECK_EQ(block(L"number a = 3x").error, L"Not a number: 3x");
         CHECK_EQ(block(L"name a = a b").error, L"Not a name: a b");
         CHECK_EQ(block(L"path a = work").error, L"Not a path: work");
+        // Ctrl+Enter on a line of the block says how the block stands. Other lines are none of its business.
+        auto stands = [&](const std::wstring& text, const wchar_t* line) {
+            bool wrong = false;
+            std::optional<std::wstring> says = setsLine(text, line, wrong);
+            return says ? (wrong ? L"wrong: " : L"") + *says : L"(not the block's)";
+        };
+        CHECK_EQ(stands(notes, L"set on"), L"6 variables set");
+        CHECK_EQ(stands(notes, L"  path usb = e:\\ "), L"6 variables set");
+        CHECK_EQ(stands(notes, L"set off"), L"6 variables set");
+        CHECK_EQ(stands(notes, L"path later = D:\\x"), L"(not the block's)");
+        CHECK_EQ(stands(notes, L"some text"), L"(not the block's)");
+        CHECK_EQ(stands(L"set on\rnumber a = 3\rset off", L"number a = 3"), L"1 variable set");   // lines as the box ends them
+        CHECK_EQ(stands(L"set on\r\nnumber a = 3x\r\nname b = x\r\nset off", L"name b = x"), L"wrong: Not a number: 3x");
+        CHECK_EQ(stands(L"set on\r\nnumber a = 3", L"set on"), L"wrong: \"set on\" has no \"set off\"");
+        CHECK_EQ(stands(L"just text\r\nset off", L"set off"), L"0 variables set");
 
         // Which programs read their arguments as commands, and how much of a value they take.
         CHECK(shellOf(L"C:\\Windows\\System32\\cmd.exe") == 1 && shellOf(L"CMD") == 1 && shellOf(L"pwsh.EXE") == 1 &&

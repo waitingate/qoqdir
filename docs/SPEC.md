@@ -763,6 +763,9 @@ that is on a monitor.
   line asks for a variable: "Not a setting: nubmer tries = 3", "Not a number:
   3x" (or "name", "path"), "Set twice: proj", "\"set on\" has no \"set off\"",
   "The notes have a second \"set on\"".
+  A line of the block itself, `set on` and `set off` among them, is nothing to
+  go to or to run: Ctrl+Enter on it asks nothing, and the status bar says how
+  the block stands, "4 variables set" or what is wrong in it.
 - A line that starts with the word `use` and has a `{name}` in it has each
   `{name}` filled in with its value: a line of the notes (Ctrl+Enter), and
   one typed or dropped in the address bar alike, after its `%VARIABLES%`
@@ -898,7 +901,8 @@ At least these, with concrete examples:
 - The parent process: a program this one started names it (its exe file name,
   lower case).
 - The notes' variables (5.12): the block's lines, each way it can be wrong,
-  and what each kind may hold; a `use` line as a command (a value with a
+  what each kind may hold, and what a line of the block says of it; a `use`
+  line as a command (a value with a
   blank in quotes, a backslash before the closing quote doubled, every word
   back whole through Windows' rules for a command line) and as a path; a name
   that is not set; quotes that are not round a whole word; a line without
@@ -1217,7 +1221,9 @@ result:
     started. Typed in the address bar, a `use` line asks as well, for a
     command and for a file's path. A variable that holds the copy's name,
     alone in a line, runs nothing, and a line that makes a folder's path
-    opens it unasked. Open in
+    opens it unasked. Ctrl+Enter on a line of the block asks nothing and
+    says how many variables are set, or, on any line of a block with a wrong
+    line in it, what is wrong. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back

@@ -63,6 +63,9 @@ struct Filled {
     std::wstring whole{};   // the drive, share or home folder that a word with a value in it names all of
 };
 Filled fillIn(const std::wstring& line, std::wstring_view notes, const std::wstring& home);
+// What Ctrl+Enter on a line of that block says, a line that is nothing to go to or to run: how many variables are set
+// ("4 variables set"), or what is wrong in the block (`wrong`). None for a line that is not the block's.
+std::optional<std::wstring> setsLine(std::wstring_view notes, std::wstring_view line, bool& wrong);
 // How much of a shell a program is, which reads its arguments as commands: 0 none, 1 one that takes a "\" as it is (cmd,
 // PowerShell, Windows Terminal, a .bat, .cmd or .ps1 file), 2 one that does not (bash, sh, wsl). A value less plain
 // than that is not for it (Filled::plain).

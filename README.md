@@ -255,6 +255,8 @@ says:
   `\\server\share\dir`, `E:\`. No value is empty or holds a quote.
 - One wrong line in the block, a name set twice or a missing `set off`, and no
   variable is set. The status bar says what is wrong when a line asks for one.
+  Ctrl+Enter on a line of the block itself checks it: "4 variables set", or
+  what is wrong.
 - In a `use` line every `{name}` has to be set, or the line stops and says
   which is not. A line without `use` that holds a set variable stops too, and
   asks for the word.

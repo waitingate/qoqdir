@@ -2058,6 +2058,14 @@ void App::openNoteLine() {
     size_t start = at ? text.rfind(L'\r', at - 1) + 1 : 0;   // after the line end before the caret (none: 0)
     std::wstring line = text.substr(start, text.find(L'\r', at) - start);
     if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
+    // A line of the block that sets the variables is nothing to go to or to run: there the status bar says how the
+    // block stands.
+    bool wrong = false;
+    if (std::optional<std::wstring> stands = setsLine(text, line, wrong)) {
+        if (wrong) warn(*stands);
+        else setMessage(*stands);
+        return;
+    }
     SetWindowTextW(address_, line.c_str());
     goToTyped(true);
 }

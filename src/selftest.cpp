@@ -3759,6 +3759,21 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and a folder's path opens, with nothing asked (5.12)", [=] { noteLine(L"use {here}\\sub" + sets, 1); },
         [=, this] { return at(path(L"sub")) && asked->empty(); });
     backHome(L"(back to the test folder)");
+    add(L"Ctrl+Enter on a line of the block that sets the variables runs nothing: the status bar says how many are set "
+        L"(5.12)",
+        [=] { noteLine(sets.substr(2), 1); },
+        [=, this] {
+            return quiet() && asked->empty() && message() == L"5 variables set" &&
+                   windowText(address_) == locationText(tab().path);
+        });
+    add(L"...or what is wrong in the block, on any of its lines (5.12)",
+        [=, this] {
+            notesHold(L"set on\r\nnumber n = 3x\r\nname m = x\r\nset off", 1);
+            SetFocus(notes_);
+            SendMessageW(notes_, EM_SETSEL, 22, 22);   // in the block's third line
+            selfTestKey(VK_RETURN, true);
+        },
+        [=, this] { return quiet() && asked->empty() && message() == L"Not a number: 3x"; });
     add(L"(the PATH as it was, and the notes empty)",
         [=, this] {
             SetEnvironmentVariableW(L"PATH", pathBefore->c_str());
