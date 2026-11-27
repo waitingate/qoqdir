@@ -3740,18 +3740,30 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return commandsDone_ == commands_ && asked->size() == 1 &&
                    message() == L"Not run: a shell gets a variable only as one plain word";
         });
+    // With a no, what was typed stays in the address bar, selected, to be put right (5.3).
+    auto typedStays = [this](const std::wstring& typed) {
+        DWORD from = 1, to = 0;
+        SendMessageW(address_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
+        return windowText(address_) == typed && GetFocus() == address_ && from == 0 && to == typed.size();
+    };
     add(L"typed in the address bar, a line with variables asks as a line of the notes does (5.12)",
         [=, this] {
             notesHold(sets, 0);
             goTo(L"use " + probe + L" {n}");
         },
-        [=, this] { return quiet() && askedOf(runIt, probe + L" 3") && message() == L"Not run"; });
+        [=, this] {
+            return quiet() && askedOf(runIt, probe + L" 3") && message() == L"Not run" &&
+                   typedStays(L"use " + probe + L" {n}");
+        });
     add(L"...and so does a file's path made with one, before the file is opened (5.12)",
         [=, this] {
             notesHold(sets, 0);
             goTo(L"use {here}\\{tool}");
         },
-        [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });
+        [=, this] {
+            return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened" &&
+                   typedStays(L"use {here}\\{tool}");
+        });
     add(L"a variable in a line's first word makes the line a path, never a command: a program's name there is not run "
         L"(5.12)",
         [=] { noteLine(L"use {tool}" + sets, 1); },

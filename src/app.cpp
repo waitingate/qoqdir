@@ -1393,8 +1393,9 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
         // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail).
         openFile(wnd_, p.origin.shortcut);
     } else if (p.origin.typed && listing.isFile) {   // a file or shortcut typed in the address bar
-        if (p.origin.notes && !mayRun(true, listing.path)) {
-            showLocation(true);
+        if (p.origin.asks && !mayRun(true, listing.path)) {
+            if (p.origin.notes) showLocation(true);   // the notes' line goes: Enter there would open it unasked
+            else if (GetFocus() == list_.hwnd()) focusEdit(address_);   // what was typed stays, to be put right (5.3)
         } else if (isShortcut(listing.path)) {
             openShortcut(listing.path, false);   // a folder opens here; a program or web link is Windows' (4.4)
         } else {
@@ -1465,18 +1466,22 @@ void App::goToTyped(bool notes) {
         return;
     }
     std::wstring typed = expandVars(text);   // only what the user typed has its %VARS% expanded (a command's too)
+    // A line that goes no further: typed by hand, it stays, selected, to be put right (5.3); a line of the notes goes
+    // from the address bar again, as Enter there would run it unasked.
+    auto stop = [&] {
+        if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
+        else focusEdit(address_);
+    };
     // A line that starts with "use" has the notes' variables filled in (5.12). Their values were not typed just now
-    // either: it asks as a line of the notes does. One that can't be filled in is left to be put right.
+    // either: it asks as a line of the notes does.
     Filled fill{typed};
     if (typed.find(L'{') != std::wstring::npos)
         fill = fillIn(typed, notes_ ? windowText(notes_) : L"", knownFolder(FOLDERID_Profile));
     if (!fill.error.empty()) {
         warn(fill.error);
-        if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
-        else focusEdit(address_);
-        return;
+        return stop();
     }
-    notes = notes || fill.used;
+    bool asks = notes || fill.used;
     typed = fill.text;
     std::wstring path = normalizePath(typed);
     // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4).
@@ -1486,7 +1491,7 @@ void App::goToTyped(bool notes) {
         path = normalizePath(joinPath(tab().path, path));   // GetFullPathName folds "." and ".." away
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
-        open(path, Nav::New, {}, Origin::addressBar(notes));
+        open(path, Nav::New, {}, Origin::addressBar(asks, notes));
         focusList();
         return;
     }
@@ -1498,10 +1503,7 @@ void App::goToTyped(bool notes) {
         focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
         return;
     }
-    if (notes && !mayRun(false, typed, fill.whole)) {   // not typed by hand: not without a yes (5.12)
-        SetWindowTextW(address_, locationText(tab().path).c_str());
-        return;
-    }
+    if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
     // puts the path back and goes to the list (WM_APP_COMMAND).

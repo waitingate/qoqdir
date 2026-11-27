@@ -799,7 +799,11 @@ that is on a monitor.
     in a way of its own, the question is the check.
   - Such a line asks as a line of the notes does, typed in the address bar
     too: its values were not typed just now either. The question shows the
-    line with the values in.
+    line with the values in. Typed by hand, a line that goes no further (a
+    no, or a line that can't be filled in or shown) stays in the address
+    bar, selected, to be put right, as a path that doesn't work does (5.3).
+    A line of the notes goes from the address bar again: Enter there would
+    run it unasked.
   - When a word of the command with a value in it names all of a drive, a
     share or the home folder, as Windows reads it (`E:\`, `E:`, `E:\*`,
     `E:\x\..`, `--out=E:\`), the question is "This line works on all of E:\.
@@ -1219,7 +1223,7 @@ result:
     question showed it. Without `use` it does not run, a wrong line in the
     block stops it, and with a value that has a blank in it cmd is not
     started. Typed in the address bar, a `use` line asks as well, for a
-    command and for a file's path. A variable that holds the copy's name,
+    command and for a file's path, and with a no it stays there, selected. A variable that holds the copy's name,
     alone in a line, runs nothing, and a line that makes a folder's path
     opens it unasked. Ctrl+Enter on a line of the block asks nothing and
     says how many variables are set, or, on any line of a block with a wrong
