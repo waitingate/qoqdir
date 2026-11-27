@@ -2058,10 +2058,8 @@ void App::readNotes() {
     // A CR, an LF or both end a line, as the box takes them; but it drops CR CR LF, line ends and all (once a soft
     // line break). As LFs alone none goes.
     size_t kept = 0;
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n') continue;   // its LF stays
-        text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
-    }
+    for (size_t i = 0; i < text.size(); ++i)   // text[text.size()] is its terminating zero
+        if (text[i] != L'\r' || text[i + 1] != L'\n') text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
     text.resize(kept);
     SetWindowTextW(notes_, text.c_str());
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
@@ -2081,11 +2079,8 @@ void App::openNoteLine() {
     // A line of the block that sets the variables is nothing to go to or to run: there the status bar says how the
     // block stands.
     bool wrong = false;
-    if (std::optional<std::wstring> stands = setsLine(text, line, wrong)) {
-        if (wrong) warn(*stands);
-        else setMessage(*stands);
-        return;
-    }
+    if (std::optional<std::wstring> stands = setsLine(text, line, wrong))
+        return wrong ? warn(*stands) : setMessage(*stands);
     SetWindowTextW(address_, line.c_str());
     goToTyped(true);
 }
