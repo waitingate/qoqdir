@@ -329,15 +329,16 @@ int main(int argc, char** argv) {
         CHECK_EQ(names(v), L"z.cfg,x.zip,y.bat");
     }
 
-    // qoqdir.ini's [Window] section, read in one go: keys in lower case, the first of one there twice, no spaces or
-    // quotes round them, and a line that is no key left out
+    // qoqdir.ini's [Window] section, read in one go: keys in lower case, the first of one there twice, no spaces, tabs,
+    // carriage returns or quotes round them, and a line that is no key left out
     {
-        const wchar_t text[] = L"X=10\0 Width = 300 \0x=99\0Quoted=\"5\"\0junk\0";
+        const wchar_t text[] = L"X=10\0 Width = 300 \0x=99\0Quoted=\"5\"\0junk\0\tTab\r=\t7\r\0";
         std::map<std::wstring, std::wstring> v = parseIniSection(std::wstring_view(text, std::size(text) - 1));
-        CHECK(v.size() == 3 && !v.count(L"junk"));
+        CHECK(v.size() == 4 && !v.count(L"junk"));
         CHECK_EQ(v[L"x"], L"10");
         CHECK_EQ(v[L"width"], L"300");
         CHECK_EQ(v[L"quoted"], L"5");
+        CHECK_EQ(v[L"tab"], L"7");
     }
 
     // sortItems orders names exactly as Windows' StrCmpLogicalW (Explorer) does, tricky names included
@@ -541,6 +542,9 @@ int main(int argc, char** argv) {
         CHECK_EQ(block(L"number a = 3\r\nname a = x").error, L"Set twice: a");
         CHECK_EQ(block(L"number a = 3\r\nset on").error, L"The notes have a second \"set on\"");
         CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nnumber a = 3", home).error, L"\"set on\" has no \"set off\"");
+        // That before what the notes' lines after it would be as settings.
+        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nnumber a = 3\r\nsome text", home).error,
+                 L"\"set on\" has no \"set off\"");
         CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nset off\r\nset on\r\nnumber a = 3\r\nset off", home).error,
                  L"The notes have a second \"set on\"");
         CHECK_EQ(fillIn(L"use tool {a}", L"Set on\r\nnumber a = 3\r\nset off", home).error, L"{a} is not set");   // not "set on"

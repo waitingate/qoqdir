@@ -766,8 +766,9 @@ that is on a monitor.
   `set off` or a second `set on`, and no variable is set at all: a value
   never comes from half a block. The status bar says what is wrong when a
   line asks for a variable: "Not a setting: nubmer tries = 3", "Not a number:
-  3x" (or "name", "path"), "Set twice: proj", "\"set on\" has no \"set off\"",
-  "The notes have a second \"set on\"".
+  3x" (or "name", "path"), "Set twice: proj", "\"set on\" has no \"set off\""
+  (said before any other: the lines after the block are no settings), "The
+  notes have a second \"set on\"".
   A line of the block itself, `set on` and `set off` among them, is nothing to
   go to or to run: Ctrl+Enter on it asks nothing, and the status bar says how
   the block stands, "4 variables set" or what is wrong in it.

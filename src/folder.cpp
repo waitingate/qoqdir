@@ -337,7 +337,7 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
                 wrong(L"Set twice: " + name);
         }
     }
-    if (block == 1) wrong(L"\"set on\" has no \"set off\"");
+    if (block == 1) sets.error = L"\"set on\" has no \"set off\"";   // the first: the lines after it are no settings
     if (!sets.error.empty()) sets.values.clear();
     return sets;
 }
