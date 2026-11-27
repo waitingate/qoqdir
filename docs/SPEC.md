@@ -333,6 +333,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     found as no program: Windows gets it with its scheme in front
     (`http://www.example.com`), as the Run box reads it.
   - A path that doesn't work stays selected in the box, so it can be fixed.
+  - Nothing, or only blanks and quotes: Enter goes nowhere, and the path comes
+    back as on Esc.
 - Folder names autocomplete as you type (Windows' own autocomplete).
 - Esc in the address bar puts the current path back and returns to the list.
 - What is typed there stays while folders load: the address bar changes only
@@ -871,7 +873,8 @@ result:
     back, and F5 shows it again without the message.
 12. Ctrl+T opens a second tab; Ctrl+W goes back to one tab on the same folder.
 13. Typing a missing path and Enter gives an error in the status bar, and the tab
-    stays where it was.
+    stays where it was. Enter on only blanks and quotes goes nowhere: the path
+    is back in the address bar and the list has the focus.
 14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
     front, which the address bar then shows the plain way.
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another

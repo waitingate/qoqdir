@@ -1455,6 +1455,12 @@ bool App::refresh(ViewState view) {
 
 void App::goToTyped() {
     std::wstring text = windowText(address_);
+    // Nothing typed, or only blanks and quotes: nowhere to go. The path comes back, as on Esc.
+    if (text.find_first_not_of(L" \t\"") == std::wstring::npos) {
+        SetWindowTextW(address_, locationText(tab().path).c_str());
+        focusList();
+        return;
+    }
     std::wstring typed = expandVars(text);   // only what the user typed has its %VARS% expanded (a command's too)
     std::wstring path = normalizePath(typed);
     // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4).

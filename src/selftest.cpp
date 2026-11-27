@@ -1729,6 +1729,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(L"") && statusHas(L"Can't find");
         });
     backHome(L"(back to the test folder from This PC)");
+    add(L"Enter in an address bar left with only blanks and quotes goes nowhere: the path comes back, as on Esc (5.3)",
+        [=, this] { goTo(L" \"\" "); },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 300 && at(dir) &&
+                   windowText(address_) == locationText(tab().path) && GetFocus() == list_.hwnd();
+        });
+    backHome(L"(back to the test folder)");
 
     add(L"typing a folder path opens it", [=, this] { goTo(path(L"sub")); }, [=, this] { return at(path(L"sub")); });
     add(L"typing an unreachable network path does not freeze the window",
