@@ -2023,8 +2023,11 @@ void App::readNotes() {
     if (file != notesFile_) CloseHandle(file);
     bytes.resize(n);
     if (!read || bytes == notesRead_) return;
-    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), nullptr, 0)), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, bytes.data(), int(n), text.data(), int(text.size()));
+    // Not a byte order mark, which some editors put in front: unseen, it would be the start of the first line.
+    int mark = bytes.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    const char* from = bytes.data() + mark;
+    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, from, int(n) - mark, nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, from, int(n) - mark, text.data(), int(text.size()));
     SetWindowTextW(notes_, text.c_str());
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);

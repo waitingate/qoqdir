@@ -733,7 +733,9 @@ that is on a monitor.
   to run from the notes". Going to a folder asks nothing. "Don't ask again"
   in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
   (5.11), and `AskNotes=1` there brings the question back.
-- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
+- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. A byte
+  order mark at its start, which some editors write, is no part of the notes:
+  unseen, it would be the start of their first line. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down. A file that can't be written any more (its share or
   stick went and came back) is opened afresh once; a save that still fails
@@ -1139,7 +1141,8 @@ result:
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
     left as it is. Saved as UTF-8 again, the focus takes them over and the
-    status bar says so. With their file swapped for one that can't be
+    status bar says so. A byte order mark at the start of the file is no part
+    of them. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
     that it can't be opened, a close leaves the window standing and says that
     the notes can't be saved.

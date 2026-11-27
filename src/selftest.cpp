@@ -3781,6 +3781,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notesFile_ != INVALID_HANDLE_VALUE && !readOnly() && windowText(notes_) == L"tea" &&
                    message() == L"The notes are this window's to write now";
         });
+    // Some editors put one in front of UTF-8 text: unseen, it would be the start of the first line.
+    add(L"a byte order mark at the start of their file is no part of the notes (5.12)",
+        [=, this] {
+            CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+            writeFile(notesAt, "\xEF\xBB\xBFmilk");
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] { return notesFile_ != INVALID_HANDLE_VALUE && windowText(notes_) == L"milk"; });
     // Their file can't be written any more, as a share's that went and came back: it is swapped for one that only reads.
     auto unwritable = [=, this] {
         CloseHandle(notesFile_);
