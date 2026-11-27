@@ -342,10 +342,11 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
     return sets;
 }
 
-// The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:\*", "E:\x\.."), or "".
+// The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:/*", "E:\x\..", "//srv/share"),
+// or "".
 std::wstring wholeOf(const std::wstring& word, const std::wstring& home) {
-    if (!isAbsolutePath(word) && !(word.size() == 2 && word[1] == L':')) return L"";
-    std::wstring path = normalizePath(word);   // as Windows reads it: ".." and periods at its end are gone
+    // As Windows reads it: "/" is "\", and ".." and the periods at its end are gone.
+    std::wstring path = normalizePath(word);
     if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
     return isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
 }
@@ -374,10 +375,10 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
             if (sets.values.contains(name)) f.error = L"Put \"use\" in front to fill in {" + std::wstring(name) + L"}";
         return f;
     }
-    // `text` with each variable's value in its place, added to `to`. `paths`: where in `to` a full path's value starts.
-    // Whether a value went in. The values are not read again: what one holds is never a mark, a quote or a blank to
-    // split at.
-    auto fill = [&](std::wstring_view text, std::wstring& to, std::vector<size_t>* paths) {
+    // `text` with each variable's value in its place, added to `to`. `starts`: where in `to` a value starts, or the two
+    // slashes before it, from where a word may name all of a drive or share with it (wholeOf). Whether a value went in.
+    // The values are not read again: what one holds is never a mark, a quote or a blank to split at.
+    auto fill = [&](std::wstring_view text, std::wstring& to, std::vector<size_t>* starts) {
         size_t at = 0;
         for (size_t mark; f.error.empty() && (mark = nextMark(text, at, name)) != text.npos;) {
             auto set = sets.values.find(name);
@@ -386,7 +387,8 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
                 break;
             }
             to.append(text, at, mark - at);
-            if (paths && isAbsolutePath(set->second)) paths->push_back(to.size());
+            bool server = to.size() >= 2 && isSep(to[to.size() - 1]) && isSep(to[to.size() - 2]);   // "\\{host}"
+            if (starts) starts->push_back(to.size() - (server ? 2 : 0));
             to += set->second;
             f.plain = std::min(f.plain, plainness(set->second));
             at = mark + name.size() + 2;
@@ -418,9 +420,9 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
             break;
         }
         std::wstring word;
-        std::vector<size_t> paths{0};
-        if (fill(inside, word, &paths))
-            for (size_t start : paths)
+        std::vector<size_t> starts{0};
+        if (fill(inside, word, &starts))
+            for (size_t start : starts)
                 if (f.whole.empty()) f.whole = wholeOf(word.substr(start), home);
         out += (out.empty() ? L"" : L" ") + (wrapped || word.find_first_of(kBlanks) != word.npos ? quoted(word) : word);
     }

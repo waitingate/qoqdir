@@ -805,10 +805,13 @@ that is on a monitor.
     A line of the notes goes from the address bar again: Enter there would
     run it unasked.
   - When a word of the command with a value in it names all of a drive, a
-    share or the home folder, as Windows reads it (`E:\`, `E:`, `E:\*`,
-    `E:\x\..`, `--out=E:\`), the question is "This line works on all of E:\.
-    Run it?". It is asked after "Don't ask again" too, which that box does
-    not offer, and there Cancel is what Enter presses.
+    share or the home folder, as Windows reads it, from its start or from
+    where a value in it starts (the two slashes before a server's name with
+    it): `E:\`, `E:`, `E:/*`, `E:\x\..`, `--out=E:\`, and with `d` set to `E`
+    and `host` to a server, `-o{d}:\` and `--to=//{host}/share`. The question
+    is then "This line works on all of E:\. Run it?". It is asked after
+    "Don't ask again" too, which that box does not offer, and there Cancel
+    is what Enter presses.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. A byte
   order mark at its start, which some editors write, is no part of the notes:
   unseen, it would be the start of their first line. A CR, an LF or both end
@@ -914,7 +917,8 @@ At least these, with concrete examples:
   back whole through Windows' rules for a command line) and as a path; a name
   that is not set; quotes that are not round a whole word; a line without
   `use`; how plain the values are, and which programs are shells; a word that
-  names a whole drive, share or home folder; characters an older program
+  names a whole drive, share or home folder, from its start or from where a
+  value in it starts, with forward slashes too; characters an older program
   would get as another (under code pages 1252, 932 and 950); characters that
   do not show.
 

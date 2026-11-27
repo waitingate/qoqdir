@@ -516,6 +516,16 @@ int main(int argc, char** argv) {
         CHECK_EQ(fill(L"use format {d}:").whole, L"E:\\");
         CHECK_EQ(fill(L"use tool {me}\\*").whole, L"C:\\Users\\me");
         CHECK_EQ(fill(L"use tool \\\\{host}\\share").whole, L"\\\\server01\\share");
+        // ...also where a value is a drive's letter or a server's name after something else in the word, and written
+        // with forward slashes.
+        CHECK_EQ(fill(L"use tool --out={d}:\\").whole, L"E:\\");
+        CHECK_EQ(fill(L"use 7z x a.zip -o{d}:\\").whole, L"E:\\");
+        CHECK_EQ(fill(L"use tool --out={d}:").whole, L"E:\\");
+        CHECK_EQ(fill(L"use del {d}:/*").whole, L"E:\\");
+        CHECK_EQ(fill(L"use tool --to=\\\\{host}\\share").whole, L"\\\\server01\\share");
+        CHECK_EQ(fill(L"use robocopy //{host}/share D:\\x /MIR").whole, L"\\\\server01\\share");
+        CHECK(fill(L"use scp a.txt {host}:").whole.empty() && fill(L"use tool {usb}\\\\x").whole.empty() &&
+              fill(L"use tool /R:{tries}").whole.empty());
         CHECK(fill(L"use robocopy {proj} {usb}\\backup /MIR").whole.empty() && fill(L"use tool {me}\\Documents").whole.empty() &&
               fill(L"use tool {tries} E:\\").whole.empty());   // E:\ typed in the line itself is there to be seen
         // The block: one wrong line, and no variable is set. Lines that can mean one say what is wrong.
