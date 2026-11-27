@@ -158,7 +158,8 @@ instead of corrupting data, and the crash log says where.
   (`keepsText`) is let go again at once and never written: read as UTF-8 and
   saved back, its text would be lost. Before a line of the notes runs a
   command or opens a file, `mayRun` asks (a task dialog; in the self-test
-  `answers_` answers in the user's place).
+  `answers_` answers in the user's place). While it is up, a message filter
+  (`heldEnter`) keeps a held key's repeated Enter from pressing Run.
   The notes' variables are text handling only, in `folder.cpp` (`fillIn`):
   `goToTyped` hands it the line and the notes' text, and gets back the line
   with the values in, or why not. A command made that way is started by

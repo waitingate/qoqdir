@@ -730,7 +730,9 @@ that is on a monitor.
   shown whole, in rows of 80 characters. The user did not type it just now:
   any program can write the notes' file, and text comes into the notes by
   drag and by paste. Run (or Open), which Enter presses, goes on. Cancel or
-  Esc does not, and the status bar says "Not run" (or "Not opened"). A line of
+  Esc does not, and the status bar says "Not run" (or "Not opened"). A held
+  key's repeat is no answer: the Ctrl+Enter or Enter that asked, held a
+  moment longer than the keyboard's repeat delay, does not answer too. A line of
   over 500 characters, more than the box shows whole, is not run: "Too long
   to run from the notes". Nor is one with a character that does not show,
   which the box could not show as it is: a control character other than a

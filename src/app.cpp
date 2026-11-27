@@ -196,6 +196,14 @@ LRESULT CALLBACK hintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
     return r;
 }
 
+// While the question before a notes line runs is up (mayRun): an Enter that is a held key's repeat (bit 30, the key was
+// down already) is no answer, so the key that asked can't answer as well.
+LRESULT CALLBACK heldEnter(int code, WPARAM wp, LPARAM lp) {
+    auto* m = reinterpret_cast<const MSG*>(lp);
+    bool held = code >= 0 && m->message == WM_KEYDOWN && m->wParam == VK_RETURN && (m->lParam & (1 << 30));
+    return held ? TRUE : CallNextHookEx(nullptr, code, wp, lp);
+}
+
 // qoqdir.ini's [Window] section in one read: each GetPrivateProfileStringW opens and reads the whole file again, and
 // each WritePrivateProfileStringW writes it all again, which on a USB stick or a share adds up.
 std::map<std::wstring, std::wstring> readIniSection(const std::wstring& ini) {
@@ -2118,7 +2126,9 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
         if (whole.empty()) ask.pszVerificationText = L"Don't ask again";
         int button = 0;
         BOOL never = FALSE;
+        HHOOK held = SetWindowsHookExW(WH_MSGFILTER, heldEnter, nullptr, GetCurrentThreadId());
         TaskDialogIndirect(&ask, &button, nullptr, &never);
+        if (held) UnhookWindowsHookEx(held);
         answer = button != IDOK ? 0 : never ? 2 : 1;
     }
     if (answer == 2) askNotes_ = false;
