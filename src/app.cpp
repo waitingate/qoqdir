@@ -1392,7 +1392,9 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
         // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail).
         openFile(wnd_, p.origin.shortcut);
     } else if (p.origin.typed && listing.isFile) {   // a file or shortcut typed in the address bar
-        if (isShortcut(listing.path)) {
+        if (p.origin.notes && !mayRun(true, listing.path)) {
+            showLocation(true);
+        } else if (isShortcut(listing.path)) {
             openShortcut(listing.path, false);   // a folder opens here; a program or web link is Windows' (4.4)
         } else {
             openFile(wnd_, listing.path);
@@ -1453,7 +1455,7 @@ bool App::refresh(ViewState view) {
     return true;
 }
 
-void App::goToTyped() {
+void App::goToTyped(bool notes) {
     std::wstring text = windowText(address_);
     // Nothing typed, or only blanks and quotes: nowhere to go. The path comes back, as on Esc.
     if (text.find_first_not_of(L" \t\"") == std::wstring::npos) {
@@ -1470,7 +1472,7 @@ void App::goToTyped() {
         path = normalizePath(joinPath(tab().path, path));   // GetFullPathName folds "." and ".." away
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
-        open(path, Nav::New, {}, Origin::addressBar());
+        open(path, Nav::New, {}, Origin::addressBar(notes));
         focusList();
         return;
     }
@@ -1479,6 +1481,10 @@ void App::goToTyped() {
     if (relative && tab().path.empty()) {
         warn(L"Can't find \"" + text + L"\"");
         focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
+        return;
+    }
+    if (notes && !mayRun(false, typed)) {   // not typed by hand: not without a yes (5.12)
+        SetWindowTextW(address_, locationText(tab().path).c_str());
         return;
     }
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
@@ -1911,6 +1917,7 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     treeWidth_ = iniNumber(L"TreeWidth", 220);
     notesShown_ = iniNumber(L"NotesShown", 1) != 0;
     notesHeight_ = iniNumber(L"NotesHeight", 190);
+    askNotes_ = iniNumber(L"AskNotes", 1) != 0;
     showTree(iniNumber(L"TreeShown", 1) != 0);
     list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
     int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11), as in Rust
@@ -1960,6 +1967,7 @@ void App::saveSettings() {
     number(L"TreeShown", treeShown_ ? 1 : 0);
     number(L"NotesShown", notesShown_ ? 1 : 0);
     number(L"NotesHeight", notesHeight_);
+    number(L"AskNotes", askNotes_ ? 1 : 0);
     number(L"ShowHidden", list_.showHidden() ? 1 : 0);
     number(L"SortColumn", int(list_.sortKey()));
     number(L"SortAscending", list_.sortAscending() ? 1 : 0);
@@ -2033,7 +2041,47 @@ void App::openNoteLine() {
     std::wstring line = text.substr(start, text.find(L'\r', at) - start);
     if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
     SetWindowTextW(address_, line.c_str());
-    goToTyped();
+    goToTyped(true);
+}
+
+// A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can
+// write the notes' file, and text comes into them by drag and by paste. So it is shown, whole, and goes on only on a
+// yes: Enter says yes, Esc no. "Don't ask again" ends the asking (AskNotes in qoqdir.ini, 5.11). Whether to go on:
+// the status bar says when not.
+bool App::mayRun(bool file, const std::wstring& what) {
+    if (!askNotes_) return true;
+    if (what.size() > 500) {   // more than the question shows whole
+        warn(L"Too long to run from the notes");
+        return false;
+    }
+    int answer = 0;
+    if (answers_) {
+        answer = answers_(what);
+    } else {
+        std::wstring rows;   // of 80: a long path has no blank for the box to break it at, and would run off its edge
+        for (size_t at = 0; at < what.size(); at += 80) rows += (at ? L"\n" : L"") + what.substr(at, 80);
+        TASKDIALOG_BUTTON yes{IDOK, file ? L"Open" : L"Run"};
+        TASKDIALOGCONFIG ask{};
+        ask.cbSize = sizeof ask;
+        ask.hwndParent = wnd_;
+        ask.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
+        ask.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+        ask.pszWindowTitle = kAppName;
+        ask.pszMainIcon = TD_WARNING_ICON;
+        ask.pszMainInstruction = file ? L"Open this file from the notes?" : L"Run this line from the notes?";
+        ask.pszContent = rows.c_str();
+        ask.pButtons = &yes;
+        ask.cButtons = 1;
+        ask.nDefaultButton = IDOK;
+        ask.pszVerificationText = L"Don't ask again";
+        int button = 0;
+        BOOL never = FALSE;
+        TaskDialogIndirect(&ask, &button, nullptr, &never);
+        answer = button != IDOK ? 0 : never ? 2 : 1;
+    }
+    if (answer == 2) askNotes_ = false;
+    if (!answer) setMessage(file ? L"Not opened" : L"Not run");
+    return answer != 0;
 }
 
 // Two seconds after the last change (kNotesTimer), and when the window goes (5.12).

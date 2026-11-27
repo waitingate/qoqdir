@@ -216,6 +216,12 @@ writes over another's text; when the first is closed, another takes them over.
 A notes file that another editor saved in an encoding other than UTF-8 is shown
 to read only and left as it is, and a window whose notes can't be saved stays
 open once when you close it, and says so.
+
+The notes can hold text you did not type yourself: something dragged or pasted
+in, or written into the file by another program. So before Ctrl+Enter runs a
+command or opens a file, Qoqdir asks and shows the line; going to a folder asks
+nothing. "Don't ask again" in that box turns the question off, and `AskNotes=1`
+in `qoqdir.ini` turns it back on.
 Ctrl+M hides the notes and shows them again, and
 dragging the line above them changes their height.
 

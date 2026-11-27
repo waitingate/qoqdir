@@ -252,7 +252,8 @@ Check ($place -eq "120,90,$(120 + $sw),$(90 + $sh)") `
 
 # The folder tree (control 107), hidden with Ctrl+B, is remembered (5.5).
 $savedShown = Select-String -Path $ini -Pattern '^TreeShown=1$' -Quiet
-Set-Content -Path $ini -Value "[Window]`r`nTreeShown=0"
+$asks = Select-String -Path $ini -Pattern '^AskNotes=1$' -Quiet   # a line of the notes asks before it runs anything (5.12)
+Set-Content -Path $ini -Value "[Window]`r`nTreeShown=0`r`nAskNotes=0"
 $p = StartOnPublic
 $tree = if ($p.HasExited) { [IntPtr]::Zero } else { [QoqdirHelp]::GetDlgItem($p.MainWindowHandle, 107) }
 $hidden = $tree -ne [IntPtr]::Zero -and -not [QoqdirHelp]::IsWindowVisible($tree)   # no tree found is not a hidden one
@@ -261,6 +262,8 @@ CloseIt $p
 $stays = (Select-String -Path $ini -Pattern '^TreeShown=0$' -Quiet) -and (Select-String -Path $ini -Pattern '^TreeWidth=' -Quiet)
 Check ($savedShown -and $hidden -and $stays) `
   "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
+Check ($asks -and (Select-String -Path $ini -Pattern '^AskNotes=0$' -Quiet)) `
+  "qoqdir.ini says AskNotes=1 to start with, and an AskNotes=0 (Don't ask again) is kept (to start with: $asks)"
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.

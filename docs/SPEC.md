@@ -159,8 +159,9 @@ These describe what the user sees. Each must hold in every situation.
 - Qoqdir shows no message boxes of its own in normal use. Errors go to the status
   bar with a short beep. The only dialogs are the ones Windows shows for file
   operations the user started (progress, overwrite questions, confirming a
-  permanent delete, Properties, Open With), the command-line help, and the
-  question before opening many files (5.4).
+  permanent delete, Properties, Open With), the command-line help, the
+  question before opening many files (5.4), and the question before a line of
+  the notes runs a command or opens a file (5.12).
 - An unreachable place never causes a Windows "can't access" window. A shortcut to
   a folder on a server that is off, for example, gives the status message; it is
   not handed to Windows.
@@ -688,7 +689,9 @@ Saved when the window closes and loaded at start:
 - tree width, the notes' height, and whether the tree and the notes are shown;
 - column widths (stored independent of DPI);
 - sort column and direction;
-- show hidden files.
+- show hidden files;
+- whether a line of the notes asks before it runs a command or opens a file
+  (`AskNotes`, 5.12).
 
 Nothing else: no tabs and no paths. A saved network path could be unavailable at
 the next start, and a predictable start is better. Missing or broken values fall
@@ -720,6 +723,16 @@ that is on a monitor.
 - Ctrl+Enter takes the line the caret is in to the address bar and goes on
   from there, as if it had been typed (5.3): a folder opens, a command runs. An
   empty line, or one of only blanks and quotes, does nothing.
+- Before such a line runs a command or opens a file, Qoqdir asks: "Run this
+  line from the notes?" or "Open this file from the notes?", with the line
+  shown whole, in rows of 80 characters. The user did not type it just now:
+  any program can write the notes' file, and text comes into the notes by
+  drag and by paste. Run (or Open), which Enter presses, goes on. Cancel or
+  Esc does not, and the status bar says "Not run" (or "Not opened"). A line of
+  over 500 characters, more than the box shows whole, is not run: "Too long
+  to run from the notes". Going to a folder asks nothing. "Don't ask again"
+  in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
+  (5.11), and `AskNotes=1` there brings the question back.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down. A file that can't be written any more (its share or
@@ -758,8 +771,9 @@ that is on a monitor.
   Copy, Paste, Delete, Select All). Esc goes to the file list, Tab moves the
   focus on (5.9), and the keys that work anywhere in the window work here too,
   Ctrl+S apart.
-- What a drag out of the notes does, and the menu, are checked by hand: the
-  self-test moves no mouse and opens no menu (7.2).
+- What a drag out of the notes does, the menu, and the box of the question
+  above are checked by hand: the self-test moves no mouse and opens no menu
+  or box (7.2). There a test answers the question in the user's place.
 
 ## 6. Out of scope
 
@@ -1109,7 +1123,11 @@ result:
     typed in quotes, or with a space, a period or both after it, starts nothing
     from the folder shown; a shortcut to it named with two words, typed with a
     space after it, starts it, and so does that name in quotes with blanks
-    around them. Open in
+    around them. Ctrl+Enter on a notes line that names the shortcut asks first
+    (a test answers): with a no nothing runs and the status bar says so, with
+    a yes it runs. A line of over 500 characters is not run. A line that is
+    the program's path asks before the file is opened; a yes with "Don't ask
+    again" opens it, and the next line runs unasked. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
@@ -1157,7 +1175,8 @@ asked is ended, which is a failed check:
   Open in new window starts a window), it opens there and not at the place
   saved in `qoqdir.ini`.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
-  in `qoqdir.ini` it starts with the tree hidden and saves that again.
+  in `qoqdir.ini` it starts with the tree hidden and saves that again. It
+  saves `AskNotes=1` to start with, and keeps an `AskNotes=0`.
 - The first window has the notes to write (5.12), and a second one started
   while it is open only to read, showing what their file holds. Brought to
   the front (by the message a window gets then: nothing takes the focus)

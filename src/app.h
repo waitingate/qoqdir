@@ -26,8 +26,9 @@ struct ViewState {                  // what to select and scroll to after a fold
 struct Origin {
     bool typed = false;      // typed in the address bar: a file is opened instead
     std::wstring shortcut;   // opened from this shortcut: if it leads to a file, Windows opens the shortcut
+    bool notes = false;      // a line of the notes, not typed by hand: the user is asked before a file is opened
 
-    static Origin addressBar() { return {true, {}}; }
+    static Origin addressBar(bool notes = false) { return {true, {}, notes}; }
     static Origin fromShortcut(std::wstring lnk) { return {false, std::move(lnk)}; }
 };
 
@@ -127,7 +128,7 @@ private:
     void showTab() { open(tab().path, Nav::Switch, tab().view); }   // the current tab's folder into the list
     void showUnavailable(const std::wstring& path, DWORD error);   // the tab's folder can't be read (4.3)
     std::vector<std::wstring> tabFolders() const;
-    void goToTyped();
+    void goToTyped(bool notes = false);   // what the address bar holds; `notes`: a line of the notes put it there
     void activate(bool inNewTab);   // Enter / double-click on the selection
     void openShortcut(const std::wstring& path, bool inNewTab);
     void openTargetLocation(const std::wstring& lnk);   // a shortcut's Open file location: its target's folder, here
@@ -185,6 +186,7 @@ private:
     void readNotes();   // from their file
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
+    bool mayRun(bool file, const std::wstring& what);   // asks before a line of the notes runs or opens that
 
     // Self-test (selftest.cpp)
     struct SelfTest;
@@ -227,6 +229,8 @@ private:
     std::string notesRead_;         // the file as last read: the same again leaves the box as it is (readNotes)
     bool notesEmpty_ = true;        // so they show their name (hintProc)
     bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
+    bool askNotes_ = true;          // a line of them asks before it runs a command or opens a file (5.12)
+    std::function<int(const std::wstring&)> answers_;   // a test's answer to that question, in the user's place
     int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it
     bool notesVisible() const { return notes_ && treeShown_ && notesShown_; }
     bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)

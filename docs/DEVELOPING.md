@@ -155,7 +155,9 @@ instead of corrupting data, and the crash log says where.
   closing. That window lets the file go in `WM_CLOSE`, before it is destroyed
   and before a copy it started is done. A file that is not UTF-8 text
   (`keepsText`) is let go again at once and never written: read as UTF-8 and
-  saved back, its text would be lost.
+  saved back, its text would be lost. Before a line of the notes runs a
+  command or opens a file, `mayRun` asks (a task dialog; in the self-test
+  `answers_` answers in the user's place).
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.

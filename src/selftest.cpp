@@ -3644,6 +3644,50 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *strayRan = runCommand(wnd_, L" \"my probe.lnk\" ", dir);
         },
         [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    // A line of the notes asks before it runs a command or opens a file (5.12). A test answers in the user's place:
+    // 0 no, 1 yes, 2 yes with "Don't ask again".
+    auto asked = std::make_shared<std::vector<std::wstring>>();
+    auto noteLine = [=, this](const std::wstring& line, int answer) {   // Ctrl+Enter on it, with that answer ready
+        asked->clear();
+        answers_ = [=](const std::wstring& what) {
+            asked->push_back(what);
+            return answer;
+        };
+        DeleteFileW(said.c_str());
+        SetWindowTextW(notes_, line.c_str());
+        SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+        SetFocus(notes_);
+        SendMessageW(notes_, EM_SETSEL, 0, 0);
+        selfTestKey(VK_RETURN, true);
+    };
+    auto quiet = [=, this] { return GetTickCount64() - selfTest_->startTick >= 1500 && fileText(said).empty(); };
+    add(L"Ctrl+Enter on a notes line that is a command asks first, and with a no nothing runs (5.12)",
+        [=] { noteLine(L"my probe.lnk", 0); },
+        [=, this] {
+            return quiet() && *asked == std::vector<std::wstring>{L"my probe.lnk"} && message() == L"Not run" &&
+                   windowText(address_) == locationText(tab().path);
+        });
+    add(L"...and with a yes it runs", [=] { noteLine(L"my probe.lnk", 1); },
+        [=, this] { return asked->size() == 1 && !fileText(said).empty(); }, 20000);
+    add(L"a line too long for the question to show whole is not run (5.12)",
+        [=] { noteLine(L"my probe.lnk " + std::wstring(500, L'x'), 1); },
+        [=, this] { return quiet() && asked->empty() && message() == L"Too long to run from the notes"; });
+    add(L"a line that is a file's path asks before the file is opened, and with a no it is not (5.12)",
+        [=, this] { noteLine(path(kProbe), 0); },
+        [=, this] { return quiet() && *asked == std::vector<std::wstring>{path(kProbe)} && message() == L"Not opened"; });
+    add(L"a yes with \"Don't ask again\" opens it, and the next line runs unasked (5.12)",
+        [=, this] { noteLine(path(kProbe), 2); },
+        [=, this] { return asked->size() == 1 && !askNotes_ && !fileText(said).empty(); }, 20000);
+    add(L"(that next line)", [=] { noteLine(L"my probe.lnk", 0); },
+        [=, this] { return asked->empty() && !fileText(said).empty(); }, 20000);
+    add(L"(the notes ask again, and are empty)",
+        [=, this] {
+            askNotes_ = true;
+            answers_ = nullptr;
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+        },
+        [=, this] { return at(dir); });
     removeListed(L"(remove the shortcut)", L"my probe.lnk");
     removeListed(L"(remove what it said)", std::wstring(kProbe) + L".said");
     removeListed(L"(remove the program)", kProbe);
