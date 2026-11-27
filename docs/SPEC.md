@@ -1162,9 +1162,10 @@ asked is ended, which is a failed check:
   while it is open only to read, showing what their file holds. Brought to
   the front (by the message a window gets then: nothing takes the focus)
   before the first has saved a change, the second shows the change once it is
-  saved, and the keyboard stays where it was. The first then closed while the
-  second comes to the front, the second takes the notes over to write without
-  coming to the front again. A notes file saved as UTF-16 is shown to read
+  saved, and that message has not made it the active window (its own thread
+  is asked at once: later, a click or another window closing could have). The
+  first then closed while the second comes to the front, the second takes the
+  notes over to write without coming to the front again. A notes file saved as UTF-16 is shown to read
   only, and is still as it was after a change tried by a message and the
   window's close.
 - From a folder it can't write to (as Program Files is for most users), it runs,

@@ -38,6 +38,15 @@ public class QoqdirHelp {
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct GUITHREADINFO { public int cbSize, flags; public IntPtr hwndActive, hwndFocus, hwndCapture, hwndMenuOwner, hwndMoveSize, hwndCaret; public RECT rcCaret; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GUITHREADINFO info);
+  // Whether a window has made itself the active one, or is in front. Its own thread says so, whether or not Windows
+  // would let it come to the front at this moment.
+  public static bool Active(IntPtr h) {
+    uint pid; var info = new GUITHREADINFO(); info.cbSize = Marshal.SizeOf(info);
+    GetGUIThreadInfo(GetWindowThreadProcessId(h, out pid), ref info);
+    return info.hwndActive == h || GetForegroundWindow() == h;
+  }
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
   [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
@@ -274,11 +283,16 @@ Check ($first.Has -eq 'write' -and $second.Has -eq 'read' -and $second.Text -eq 
 if ($both) {
   [QoqdirHelp]::SetItemText($p.MainWindowHandle, 111, 'kept, and more')
   [void][QoqdirHelp]::Ask($p.MainWindowHandle, 111, 0xB9, 1)   # EM_SETMODIFY: changed, as by typing
+  # The message alone must not make the window the active one. Read at once: later, anything on the PC may have made
+  # it so (a click on it, another window closing). A window that was active already tells nothing.
+  $was = [QoqdirHelp]::Active($q.MainWindowHandle)
   ToFront $q
+  Start-Sleep -Milliseconds 300
+  $stays = $was -or -not [QoqdirHelp]::Active($q.MainWindowHandle)
 }
 $shown = WaitFor { (Notes $q).Text -eq 'kept, and more' } 6000
 Check $shown "a second window brought to the front before the first has saved shows the change once it is saved"
-Check ($both -and [QoqdirHelp]::GetForegroundWindow() -ne $q.MainWindowHandle) 'told so by that message alone, it does not take the keyboard'
+Check ($both -and $stays) 'told so by that message alone, it does not make itself the active window'
 # With the first window gone, the notes are the second's to write. It comes to the front while the first is still
 # going, as Windows brings it there, and not again.
 if ($both) { [void]$p.CloseMainWindow(); ToFront $q }
