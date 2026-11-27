@@ -3895,6 +3895,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(notes_);
         },
         [=, this] { return notesFile_ != INVALID_HANDLE_VALUE && windowText(notes_) == L"milk"; });
+    // A program that sends "\r\n" through a text-mode stream writes CR CR LF: the box would drop such a line end.
+    add(L"a line end of CR CR LF in their file is no less a line end in the notes (5.12)",
+        [=, this] {
+            CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+            writeFile(notesAt, "milk\r\r\ntea\rcoffee\njuice");
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] {
+            return notesFile_ != INVALID_HANDLE_VALUE && windowText(notes_) == L"milk\r\n\r\ntea\r\ncoffee\r\njuice";
+        });
     // Their file can't be written any more, as a share's that went and came back: it is swapped for one that only reads.
     auto unwritable = [=, this] {
         CloseHandle(notesFile_);

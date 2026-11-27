@@ -811,7 +811,10 @@ that is on a monitor.
     not offer, and there Cancel is what Enter presses.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. A byte
   order mark at its start, which some editors write, is no part of the notes:
-  unseen, it would be the start of their first line. It is saved
+  unseen, it would be the start of their first line. A CR, an LF or both end
+  a line there, and a CR CR LF is two line ends, as other editors show it: a
+  program that sends "\r\n" through a text-mode stream writes it, and the box
+  would drop it, line ends and all. It is saved
   by itself two seconds after the last change, and when the window closes or
   Windows shuts down. A file that can't be written any more (its share or
   stick went and came back) is opened afresh once; a save that still fails
@@ -1240,7 +1243,8 @@ result:
     write when they get the focus, the status bar says why, and the file is
     left as it is. Saved as UTF-8 again, the focus takes them over and the
     status bar says so. A byte order mark at the start of the file is no part
-    of them. With their file swapped for one that can't be
+    of them, and a line end of CR CR LF there is a line end in them, as a
+    CR alone and an LF alone are. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
     that it can't be opened, a close leaves the window standing and says that
     the notes can't be saved.

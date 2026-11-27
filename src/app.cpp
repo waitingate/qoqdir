@@ -2041,10 +2041,18 @@ void App::readNotes() {
     bytes.resize(n);
     if (!read || bytes == notesRead_) return;
     // Not a byte order mark, which some editors put in front: unseen, it would be the start of the first line.
-    int mark = bytes.starts_with("\xEF\xBB\xBF") ? 3 : 0;
-    const char* from = bytes.data() + mark;
-    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, from, int(n) - mark, nullptr, 0)), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, from, int(n) - mark, text.data(), int(text.size()));
+    std::string_view utf8 = bytes;
+    if (utf8.starts_with("\xEF\xBB\xBF")) utf8.remove_prefix(3);
+    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), text.data(), int(text.size()));
+    // A CR, an LF or both end a line, as the box takes them; but it drops CR CR LF, line ends and all (once a soft
+    // line break). As LFs alone none goes.
+    size_t kept = 0;
+    for (size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n') continue;   // its LF stays
+        text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
+    }
+    text.resize(kept);
     SetWindowTextW(notes_, text.c_str());
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);
