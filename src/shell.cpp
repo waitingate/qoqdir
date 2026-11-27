@@ -492,7 +492,15 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
 }
 
 bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workDir) {
-    std::wstring command = typed.substr(0, typed.find_last_not_of(L' ') + 1);   // spaces after it are no part of it
+    // Blanks around what was typed are no part of it, and nor is one pair of quotes around all of it, as around a
+    // path. Quotes anywhere else stay: commandProgram finds such a name nowhere.
+    auto bare = [](std::wstring_view text) {
+        size_t from = text.find_first_not_of(L" \t"), to = text.find_last_not_of(L" \t");
+        return from == text.npos ? std::wstring_view{} : text.substr(from, to - from + 1);
+    };
+    std::wstring_view all = bare(typed);
+    if (all.size() > 1 && all.front() == L'"' && all.find(L'"', 1) == all.size() - 1) all = bare(all.substr(1, all.size() - 2));
+    std::wstring command(all);
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
     auto run = [&](std::optional<std::wstring> file, const wchar_t* args) {
         if (!file) return false;   // a program name on neither PATH nor App Paths: never run from the folder (5.3)

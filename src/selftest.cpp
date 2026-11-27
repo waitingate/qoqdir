@@ -3638,6 +3638,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *strayRan = runCommand(wnd_, L"my probe.lnk ", dir);
         },
         [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    add(L"...and in quotes, with blanks around them, as a path is taken (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            *strayRan = runCommand(wnd_, L" \"my probe.lnk\" ", dir);
+        },
+        [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
     removeListed(L"(remove the shortcut)", L"my probe.lnk");
     removeListed(L"(remove what it said)", std::wstring(kProbe) + L".said");
     removeListed(L"(remove the program)", kProbe);

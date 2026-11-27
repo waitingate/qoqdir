@@ -324,11 +324,13 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     the Run box finds it, never a file of that name in the current folder, where
     Windows would look first (a stranger's `cmd.exe` in Downloads would run). A
     document's name (`notes.txt`) still opens the current folder's own.
-    Windows reads a name without its quotes and without a period after it, so
-    spelled that way (`"cmd.exe"`, `cmd.exe.`) a name would get to that file
-    all the same: it is run from nowhere, and counts as not found. Spaces
-    after what is typed are no part of it: `cmd.exe ` is `cmd.exe`, and a
-    document's name of several words still opens with a space after it.
+    Blanks around what is typed are no part of it, and nor is one pair of
+    quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and a
+    document's name of several words opens in quotes or with a space after
+    it. Windows also reads a name without quotes inside it and without a
+    period after it, so spelled that way (`"cmd" /k`, `cmd.exe.`) a name would
+    get to the folder's file all the same: it is run from nowhere, and counts
+    as not found.
     A web address that ends as a program's name does (`www.example.com`) is
     found as no program: Windows gets it with its scheme in front
     (`http://www.example.com`), as the Run box reads it.
@@ -1106,7 +1108,8 @@ result:
     behind Ctrl+` passes on the arguments and the folder asked for. Its name
     typed in quotes, or with a space, a period or both after it, starts nothing
     from the folder shown; a shortcut to it named with two words, typed with a
-    space after it, starts it. Open in
+    space after it, starts it, and so does that name in quotes with blanks
+    around them. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
