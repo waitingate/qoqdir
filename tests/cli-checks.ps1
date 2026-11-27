@@ -264,6 +264,20 @@ Check ($savedShown -and $hidden -and $stays) `
   "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
 Check ($asks -and (Select-String -Path $ini -Pattern '^AskNotes=0$' -Quiet)) `
   "qoqdir.ini says AskNotes=1 to start with, and an AskNotes=0 (Don't ask again) is kept (to start with: $asks)"
+# AskNotes is written when "Don't ask again" is chosen: a window that closes later writes none over one that another
+# window, or the user, wrote meanwhile (5.11).
+Set-Content -Path $ini -Value "[Window]`r`nAskNotes=1"
+$p = StartOnPublic
+Set-Content -Path $ini -Value "[Window]`r`nAskNotes=0"   # "Don't ask again" in another window
+CloseIt $p
+$kept0 = Select-String -Path $ini -Pattern '^AskNotes=0$' -Quiet
+Set-Content -Path $ini -Value "[Window]`r`nAskNotes=0"
+$p = StartOnPublic
+Set-Content -Path $ini -Value "[Window]`r`nAskNotes=1"   # the user brings the question back
+CloseIt $p
+$kept1 = Select-String -Path $ini -Pattern '^AskNotes=1$' -Quiet
+Check ($kept0 -and $kept1) `
+  "a window that closes leaves an AskNotes written while it was open (0 kept: $kept0, 1 kept: $kept1)"
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.

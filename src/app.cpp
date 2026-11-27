@@ -1992,7 +1992,9 @@ void App::saveSettings() {
     number(L"TreeShown", treeShown_ ? 1 : 0);
     number(L"NotesShown", notesShown_ ? 1 : 0);
     number(L"NotesHeight", notesHeight_);
-    number(L"AskNotes", askNotes_ ? 1 : 0);
+    // Written when it is chosen (mayRun), and here only into a file that has none: a window that still asks would undo
+    // another's "Don't ask again" as it closes, and one that no longer asks the AskNotes=1 the user wrote (5.11).
+    if (!onDisk.contains(L"asknotes")) number(L"AskNotes", 1);
     number(L"ShowHidden", list_.showHidden() ? 1 : 0);
     number(L"SortColumn", int(list_.sortKey()));
     number(L"SortAscending", list_.sortAscending() ? 1 : 0);
@@ -2131,7 +2133,10 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
         if (held) UnhookWindowsHookEx(held);
         answer = button != IDOK ? 0 : never ? 2 : 1;
     }
-    if (answer == 2) askNotes_ = false;
+    if (answer == 2) {   // kept at once, as only this window knows of it (saveSettings)
+        askNotes_ = false;
+        if (!selfTest_) WritePrivateProfileStringW(L"Window", L"AskNotes", L"0", ini_.c_str());
+    }
     if (!answer) setMessage(file ? L"Not opened" : L"Not run");
     return answer != 0;
 }

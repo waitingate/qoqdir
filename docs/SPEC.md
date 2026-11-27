@@ -693,7 +693,10 @@ Saved when the window closes and loaded at start:
 - sort column and direction;
 - show hidden files;
 - whether a line of the notes asks before it runs a command or opens a file
-  (`AskNotes`, 5.12).
+  (`AskNotes`, 5.12). This one is written when "Don't ask again" is chosen,
+  and as a window closes only into a file that has none (as `AskNotes=1`):
+  else a window that still asks would undo another one's choice as it
+  closes, and one that no longer asks an `AskNotes=1` the user wrote.
 
 Nothing else: no tabs and no paths. A saved network path could be unavailable at
 the next start, and a predictable start is better. Missing or broken values fall
@@ -1287,7 +1290,9 @@ asked is ended, which is a failed check:
   saved in `qoqdir.ini`.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
   in `qoqdir.ini` it starts with the tree hidden and saves that again. It
-  saves `AskNotes=1` to start with, and keeps an `AskNotes=0`.
+  saves `AskNotes=1` to start with, and keeps an `AskNotes=0`. A window that
+  closes writes no `AskNotes` over one written while it was open: neither
+  an `AskNotes=0` (another window's "Don't ask again") nor an `AskNotes=1`.
 - The first window has the notes to write (5.12), and a second one started
   while it is open only to read, showing what their file holds. Brought to
   the front (by the message a window gets then: nothing takes the focus)
