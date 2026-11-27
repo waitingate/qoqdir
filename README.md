@@ -221,9 +221,54 @@ The notes can hold text you did not type yourself: something dragged or pasted
 in, or written into the file by another program. So before Ctrl+Enter runs a
 command or opens a file, Qoqdir asks and shows the line; going to a folder asks
 nothing. "Don't ask again" in that box turns the question off, and `AskNotes=1`
-in `qoqdir.ini` turns it back on.
+in `qoqdir.ini` turns it back on. A line that the box can't show as it is does
+not run: one of over 500 characters, or one with a character that does not show.
 Ctrl+M hides the notes and shows them again, and
 dragging the line above them changes their height.
+
+### Variables in the notes
+
+A path or a number that many lines use can be set once and filled in where it
+is needed. Variables are set in one block, a line each, between a line `set on`
+and a line `set off`:
+
+    set on
+    path proj = D:\my work
+    path backup = E:\backup
+    number tries = 3
+    name host = server01
+    set off
+
+A line that starts with the word `use` has every `{name}` in it filled in:
+
+    use {proj}\src
+    use robocopy {proj} {backup} /MIR /R:{tries}
+    use ping -n {tries} {host}
+
+Ctrl+Enter on the first opens `D:\my work\src`, and on the second it runs
+`robocopy "D:\my work" E:\backup /MIR /R:3`. Typed in the address bar, such a
+line does the same. The rules are strict, so that a value is never more than it
+says:
+
+- A `number` is digits, with one period at most. A `name` is letters, digits
+  and `_ - .`. A `path` is a full path as Windows writes it: `D:\my work`,
+  `\\server\share\dir`, `E:\`. No value is empty or holds a quote.
+- One wrong line in the block, a name set twice or a missing `set off`, and no
+  variable is set. The status bar says what is wrong when a line asks for one.
+- In a `use` line every `{name}` has to be set, or the line stops and says
+  which is not. A line without `use` that holds a set variable stops too, and
+  asks for the word.
+- A value stays one word of the command: a word with a blank in it gets quotes.
+  Quotes of your own go round a whole word, `"{proj}\my file.txt"`.
+- A variable never names the program. When the first word holds one, the line
+  is a path: it opens a folder or a file, and runs no command.
+- A shell reads its arguments as commands. So cmd, PowerShell, Windows Terminal
+  and `.bat`, `.cmd` and `.ps1` files get a value only when it is letters,
+  digits and `\ . _ - :`, and bash, sh and wsl only without the `\`.
+- The question before a line runs shows it with the values in. When a value
+  makes the command work on a whole drive, a whole share or your whole home
+  folder (`use robocopy {proj} {usb} /MIR`, with `usb` set to `E:\`), Qoqdir
+  asks even after "Don't ask again", and Enter there means no.
 
 ## Keys
 

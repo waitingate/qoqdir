@@ -26,7 +26,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 - `util.h`: owners for Windows resources (`Com<T>`, `Pidl`, `Menu`, `Font`)
   and `kAppName`. Nothing is freed by hand.
-- `folder.cpp` (library `core`): paths, command line, `listFolder`, sorting,
+- `folder.cpp` (library `core`): paths, command line, the notes' variables,
+  `listFolder`, sorting,
   filtering, and the small helpers everything else shares (`fileInfo` around
   `SHGetFileInfoW`, `toUtf8`). No UI and no COM, so it is all unit-tested. `""`
   means This PC. Only typed text gets its `%VARS%` expanded, since a folder may
@@ -158,6 +159,11 @@ instead of corrupting data, and the crash log says where.
   saved back, its text would be lost. Before a line of the notes runs a
   command or opens a file, `mayRun` asks (a task dialog; in the self-test
   `answers_` answers in the user's place).
+  The notes' variables are text handling only, in `folder.cpp` (`fillIn`):
+  `goToTyped` hands it the line and the notes' text, and gets back the line
+  with the values in, or why not. A command made that way is started by
+  `runFilled`, which knows the program once it is found and gives a shell
+  none but plain values.
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.

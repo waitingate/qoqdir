@@ -32,7 +32,7 @@ constexpr LPARAM kFromTabBar = 0x716F71;
 
 struct CommandDone {   // a typed command's reply from its worker (goToTyped)
     UINT seq;
-    bool ran;
+    Ran ran;
     std::wstring text;   // as typed
 };
 
@@ -686,8 +686,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         ++commandsDone_;
         if (c->seq != commands_) return 0;   // one typed since decides what the address bar shows
         bool untouched = windowText(address_) == c->text;
-        if (!c->ran) {
-            warn(L"Can't find \"" + c->text + L"\"");
+        if (c->ran != Ran::yes) {
+            warn(c->ran == Ran::shell ? L"Not run: a shell gets a variable only as one plain word"
+                                      : L"Can't find \"" + c->text + L"\"");
             if (untouched) focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
         } else if (untouched) {
             SetWindowTextW(address_, locationText(tab().path).c_str());
@@ -1464,6 +1465,19 @@ void App::goToTyped(bool notes) {
         return;
     }
     std::wstring typed = expandVars(text);   // only what the user typed has its %VARS% expanded (a command's too)
+    // A line that starts with "use" has the notes' variables filled in (5.12). Their values were not typed just now
+    // either: it asks as a line of the notes does. One that can't be filled in is left to be put right.
+    Filled fill{typed};
+    if (typed.find(L'{') != std::wstring::npos)
+        fill = fillIn(typed, notes_ ? windowText(notes_) : L"", knownFolder(FOLDERID_Profile));
+    if (!fill.error.empty()) {
+        warn(fill.error);
+        if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
+        else focusEdit(address_);
+        return;
+    }
+    notes = notes || fill.used;
+    typed = fill.text;
     std::wstring path = normalizePath(typed);
     // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4).
     bool relative = isRelativePath(path);
@@ -1477,21 +1491,22 @@ void App::goToTyped(bool notes) {
         return;
     }
     // A command ("cmd", a web address...), run in the folder shown: a dead tab folder would hold up its start.
-    // On This PC a relative place has no folder (Windows would open its own start folder in Explorer).
-    if (relative && tab().path.empty()) {
-        warn(L"Can't find \"" + text + L"\"");
+    // On This PC a relative place has no folder (Windows would open its own start folder in Explorer). And a line
+    // whose first word a variable filled in is a path or nothing (5.12).
+    if ((relative && tab().path.empty()) || fill.path) {
+        warn(L"Can't find \"" + (fill.path ? typed : text) + L"\"");
         focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
         return;
     }
-    if (notes && !mayRun(false, typed)) {   // not typed by hand: not without a yes (5.12)
+    if (notes && !mayRun(false, typed, fill.whole)) {   // not typed by hand: not without a yes (5.12)
         SetWindowTextW(address_, locationText(tab().path).c_str());
         return;
     }
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
     // puts the path back and goes to the list (WM_APP_COMMAND).
-    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir = list_.dir()] {
-        bool ran = runCommand(wnd, typed, dir);
+    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir = list_.dir(), used = fill.used, plain = fill.plain] {
+        Ran ran = used ? runFilled(wnd, typed, dir, plain) : runCommand(wnd, typed, dir) ? Ran::yes : Ran::no;
         post(wnd, WM_APP_COMMAND, 0, std::make_unique<CommandDone>(CommandDone{seq, ran, text}));
     });
 }
@@ -2050,16 +2065,22 @@ void App::openNoteLine() {
 // A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can
 // write the notes' file, and text comes into them by drag and by paste. So it is shown, whole, and goes on only on a
 // yes: Enter says yes, Esc no. "Don't ask again" ends the asking (AskNotes in qoqdir.ini, 5.11). Whether to go on:
-// the status bar says when not.
-bool App::mayRun(bool file, const std::wstring& what) {
-    if (!askNotes_) return true;
-    if (what.size() > 500) {   // more than the question shows whole
-        warn(L"Too long to run from the notes");
+// the status bar says when not. With `whole`, a variable makes the line work on all of that drive, share or home
+// folder: asked whatever the setting, and there Enter says no.
+bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole) {
+    if (!askNotes_ && whole.empty()) return true;
+    // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show.
+    if (what.size() > 500 || hasUnseen(what)) {
+        warn(what.size() > 500 ? L"Too long to run from the notes"
+                               : L"A character in it does not show: not run from the notes");
         return false;
     }
+    std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
+                            : file         ? L"Open this file from the notes?"
+                                           : L"Run this line from the notes?";
     int answer = 0;
     if (answers_) {
-        answer = answers_(what);
+        answer = answers_(question + L"\n" + what);
     } else {
         std::wstring rows;   // of 80: a long path has no blank for the box to break it at, and would run off its edge
         for (size_t at = 0; at < what.size(); at += 80) rows += (at ? L"\n" : L"") + what.substr(at, 80);
@@ -2071,12 +2092,12 @@ bool App::mayRun(bool file, const std::wstring& what) {
         ask.dwCommonButtons = TDCBF_CANCEL_BUTTON;
         ask.pszWindowTitle = kAppName;
         ask.pszMainIcon = TD_WARNING_ICON;
-        ask.pszMainInstruction = file ? L"Open this file from the notes?" : L"Run this line from the notes?";
+        ask.pszMainInstruction = question.c_str();
         ask.pszContent = rows.c_str();
         ask.pButtons = &yes;
         ask.cButtons = 1;
-        ask.nDefaultButton = IDOK;
-        ask.pszVerificationText = L"Don't ask again";
+        ask.nDefaultButton = whole.empty() ? IDOK : IDCANCEL;
+        if (whole.empty()) ask.pszVerificationText = L"Don't ask again";
         int button = 0;
         BOOL never = FALSE;
         TaskDialogIndirect(&ask, &button, nullptr, &never);

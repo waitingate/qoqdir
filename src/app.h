@@ -186,7 +186,8 @@ private:
     void readNotes();   // from their file
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
-    bool mayRun(bool file, const std::wstring& what);   // asks before a line of the notes runs or opens that
+    // Asks before a line of the notes runs or opens that; `whole`: what a variable makes it work on all of (5.12).
+    bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {});
 
     // Self-test (selftest.cpp)
     struct SelfTest;

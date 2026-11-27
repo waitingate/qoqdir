@@ -3647,24 +3647,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // A line of the notes asks before it runs a command or opens a file (5.12). A test answers in the user's place:
     // 0 no, 1 yes, 2 yes with "Don't ask again".
     auto asked = std::make_shared<std::vector<std::wstring>>();
-    auto noteLine = [=, this](const std::wstring& line, int answer) {   // Ctrl+Enter on it, with that answer ready
+    auto notesHold = [=, this](const std::wstring& text, int answer) {   // with that answer ready for the next question
         asked->clear();
         answers_ = [=](const std::wstring& what) {
             asked->push_back(what);
             return answer;
         };
         DeleteFileW(said.c_str());
-        SetWindowTextW(notes_, line.c_str());
+        SetWindowTextW(notes_, text.c_str());
         SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+    };
+    auto noteLine = [=, this](const std::wstring& line, int answer) {   // Ctrl+Enter on it, the notes' first line
+        notesHold(line, answer);
         SetFocus(notes_);
         SendMessageW(notes_, EM_SETSEL, 0, 0);
         selfTestKey(VK_RETURN, true);
     };
     auto quiet = [=, this] { return GetTickCount64() - selfTest_->startTick >= 1500 && fileText(said).empty(); };
+    // Asked once: that question, about that line.
+    auto askedOf = [=](const std::wstring& question, const std::wstring& line) {
+        return *asked == std::vector<std::wstring>{question + L"\n" + line};
+    };
+    const std::wstring runIt = L"Run this line from the notes?", openIt = L"Open this file from the notes?";
     add(L"Ctrl+Enter on a notes line that is a command asks first, and with a no nothing runs (5.12)",
         [=] { noteLine(L"my probe.lnk", 0); },
         [=, this] {
-            return quiet() && *asked == std::vector<std::wstring>{L"my probe.lnk"} && message() == L"Not run" &&
+            return quiet() && askedOf(runIt, L"my probe.lnk") && message() == L"Not run" &&
                    windowText(address_) == locationText(tab().path);
         });
     add(L"...and with a yes it runs", [=] { noteLine(L"my probe.lnk", 1); },
@@ -3672,20 +3680,90 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a line too long for the question to show whole is not run (5.12)",
         [=] { noteLine(L"my probe.lnk " + std::wstring(500, L'x'), 1); },
         [=, this] { return quiet() && asked->empty() && message() == L"Too long to run from the notes"; });
+    // U+202E turns the writing round from there on: the question would show "my probe.lnk exe.txt".
+    add(L"nor is a line with a character that does not show, which the question could not show either (5.12)",
+        [=] { noteLine(std::wstring(L"my probe.lnk ") + wchar_t(0x202E) + L"txt.exe", 1); },
+        [=, this] {
+            return quiet() && asked->empty() && message() == L"A character in it does not show: not run from the notes";
+        });
     add(L"a line that is a file's path asks before the file is opened, and with a no it is not (5.12)",
         [=, this] { noteLine(path(kProbe), 0); },
-        [=, this] { return quiet() && *asked == std::vector<std::wstring>{path(kProbe)} && message() == L"Not opened"; });
+        [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });
     add(L"a yes with \"Don't ask again\" opens it, and the next line runs unasked (5.12)",
         [=, this] { noteLine(path(kProbe), 2); },
         [=, this] { return asked->size() == 1 && !askNotes_ && !fileText(said).empty(); }, 20000);
     add(L"(that next line)", [=] { noteLine(L"my probe.lnk", 0); },
         [=, this] { return asked->empty() && !fileText(said).empty(); }, 20000);
+    // The notes' variables (5.12). The line to run is the notes' first, and the block that sets them comes after it.
+    const std::wstring probe = kProbe, src = path(L"my dir");
+    const std::wstring sets = L"\r\nset on\r\npath top = C:\\\r\npath here = " + dir + L"\r\npath src = " + src +
+                              L"\r\nnumber n = 3\r\nname tool = " + probe + L"\r\nset off";
+    add(L"a line whose variable makes it work on a whole drive asks, also after \"Don't ask again\" (5.12)",
+        [=] { noteLine(L"use " + probe + L" {top}\\*" + sets, 0); },
+        [=, this] {
+            return quiet() && !askNotes_ && askedOf(L"This line works on all of C:\\. Run it?", probe + L" C:\\*") &&
+                   message() == L"Not run";
+        });
     add(L"(the notes ask again, and are empty)",
         [=, this] {
             askNotes_ = true;
+            notesHold(L"", 0);
+        },
+        [=, this] { return at(dir); });
+    // A program is named without its folder, and found on the PATH: for these steps the test folder is on it.
+    auto pathBefore = std::make_shared<std::wstring>();
+    add(L"(the test folder on the PATH, where a program is found by its name)",
+        [=] {
+            pathBefore->resize(GetEnvironmentVariableW(L"PATH", nullptr, 0));
+            pathBefore->resize(GetEnvironmentVariableW(L"PATH", pathBefore->data(), DWORD(pathBefore->size())));
+            SetEnvironmentVariableW(L"PATH", (dir + L";" + *pathBefore).c_str());
+        },
+        [=] { return commandProgram(probe).has_value(); });
+    add(L"a notes line that starts with \"use\" runs with its variables filled in, a value with a blank in quotes (5.12)",
+        [=] { noteLine(L"use " + probe + L" {src} /n:{n} \"{src}\\a b\"" + sets, 1); },
+        [=, this] {
+            std::wstring args = L"\"" + src + L"\" /n:3 \"" + src + L"\\a b\"";
+            return askedOf(runIt, probe + L" " + args) && fileText(said).ends_with(toUtf8(L" " + args));
+        }, 20000);
+    add(L"...and without \"use\" a line that holds a variable does not run: the status bar asks for the word (5.12)",
+        [=] { noteLine(probe + L" {n}" + sets, 1); },
+        [=, this] {
+            return quiet() && asked->empty() && message() == L"Put \"use\" in front to fill in {n}" &&
+                   windowText(address_) == locationText(tab().path);
+        });
+    add(L"a wrong line in the block stops every line that uses a variable, and the status bar says which (5.12)",
+        [=] { noteLine(L"use " + probe + L" {n}\r\nset on\r\nnumber n = 3x\r\nset off", 1); },
+        [=, this] { return quiet() && asked->empty() && message() == L"Not a number: 3x"; });
+    add(L"a value that is more than a plain word is not given to a shell (5.12)",
+        [=] { noteLine(L"use cmd /c rem {src}" + sets, 1); },
+        [=, this] {
+            return commandsDone_ == commands_ && asked->size() == 1 &&
+                   message() == L"Not run: a shell gets a variable only as one plain word";
+        });
+    add(L"typed in the address bar, a line with variables asks as a line of the notes does (5.12)",
+        [=, this] {
+            notesHold(sets, 0);
+            goTo(L"use " + probe + L" {n}");
+        },
+        [=, this] { return quiet() && askedOf(runIt, probe + L" 3") && message() == L"Not run"; });
+    add(L"...and so does a file's path made with one, before the file is opened (5.12)",
+        [=, this] {
+            notesHold(sets, 0);
+            goTo(L"use {here}\\{tool}");
+        },
+        [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });
+    add(L"a variable in a line's first word makes the line a path, never a command: a program's name there is not run "
+        L"(5.12)",
+        [=] { noteLine(L"use {tool}" + sets, 1); },
+        [=, this] { return quiet() && asked->empty() && message() == L"Can't find \"" + probe + L"\""; });
+    add(L"...and a folder's path opens, with nothing asked (5.12)", [=] { noteLine(L"use {here}\\sub" + sets, 1); },
+        [=, this] { return at(path(L"sub")) && asked->empty(); });
+    backHome(L"(back to the test folder)");
+    add(L"(the PATH as it was, and the notes empty)",
+        [=, this] {
+            SetEnvironmentVariableW(L"PATH", pathBefore->c_str());
+            notesHold(L"", 0);
             answers_ = nullptr;
-            SetWindowTextW(notes_, L"");
-            SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
         },
         [=, this] { return at(dir); });
     removeListed(L"(remove the shortcut)", L"my probe.lnk");

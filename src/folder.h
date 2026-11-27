@@ -49,6 +49,32 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args);
 std::wstring tabArgument(const std::wstring& folder);
 std::vector<std::wstring> commandLineWords(const std::wstring& line);   // as Windows splits it (CommandLineToArgvW)
 
+// ---------------------------------------------------------------- the notes' variables
+
+// The notes set variables between a line "set on" and a line "set off", a line each: "path proj = D:\my work",
+// "number tries = 3", "name host = server01". A line that starts with the word "use" has each {name} in it filled in
+// with its value (5.12). What that makes of a line, typed or the notes' own:
+struct Filled {
+    std::wstring text;    // the line to go on with: as it came, or with the values in
+    std::wstring error{};   // why it can't go on, for the status bar
+    bool used = false;      // values went in
+    bool path = false;      // ...the first word's among them: the line is a path then, never a command
+    int plain = 2;          // the least plain of them: 2 letters, digits and . _ - : alone, 1 with \ too, 0 more
+    std::wstring whole{};   // the drive, share or home folder that a word with a value in it names all of
+};
+Filled fillIn(const std::wstring& line, std::wstring_view notes, const std::wstring& home);
+// How much of a shell a program is, which reads its arguments as commands: 0 none, 1 one that takes a "\" as it is (cmd,
+// PowerShell, Windows Terminal, a .bat, .cmd or .ps1 file), 2 one that does not (bash, sh, wsl). A value less plain
+// than that is not for it (Filled::plain).
+int shellOf(const std::wstring& program);
+// Whether a program that reads its command line in a code page (CP_ACP: the system's) gets the character as itself.
+// Windows hands it the nearest one there is, which for a full-width quote is a plain one, and in Japan a backslash for
+// the yen sign: an argument would end where the text shows no end.
+bool fitsCodePage(wchar_t c, UINT codePage);
+// Whether a text holds a character that does not show where it is asked about: a control character other than a tab,
+// or one that turns the writing round (U+202E: "exe.txt" for "txt.exe").
+bool hasUnseen(const std::wstring& text);
+
 // ---------------------------------------------------------------- reading a folder
 
 inline const std::wstring kNoTypeName;   // Item::typeText's ""; a local static would need a guard (winpthreads)

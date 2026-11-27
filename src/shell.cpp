@@ -514,6 +514,16 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
     return run(commandProgram(command.substr(0, space)), args.c_str());
 }
 
+Ran runFilled(HWND owner, const std::wstring& line, const std::wstring& workDir, int plain) {
+    size_t space = line.find(L' ');   // fillIn puts one between the words
+    std::optional<std::wstring> program = commandProgram(line.substr(0, space));
+    if (!program) return Ran::no;
+    if (plain < shellOf(*program)) return Ran::shell;
+    const wchar_t* args = space == line.npos ? nullptr : line.c_str() + space + 1;
+    const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
+    return shellExecute(owner, kFromWorker, nullptr, program->c_str(), args, dir) ? Ran::yes : Ran::no;
+}
+
 std::optional<Terminal> terminalProgram() {
     if (std::optional<std::wstring> wt = commandProgram(L"wt")) return Terminal{*wt, L"-d ."};   // "." is its folder
     if (std::optional<std::wstring> cmd = commandProgram(L"cmd")) return Terminal{*cmd, L""};

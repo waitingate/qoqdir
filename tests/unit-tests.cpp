@@ -455,6 +455,127 @@ int main(int argc, char** argv) {
         CHECK(dropBack(L"\\\\srv\\share\\d\\e", {L"\\\\srv\\share\\d"}) == DropBack::itself);
     }
 
+    // The notes' variables (5.12): set in a block, filled in where a line starts with "use".
+    {
+        const std::wstring home = L"C:\\Users\\me";
+        const std::wstring notes = L"some text\r\n  set on  \r\npath proj = D:\\my work\r\npath usb = e:\\\r\n\r\n"
+                                   L"number tries = 3\r\n\tname host=server01\r\nname d = E\r\npath me = C:\\Users\\me\\\r\n"
+                                   L"set off\r\npath later = D:\\x\r\n";
+        auto fill = [&](const wchar_t* line) { return fillIn(line, notes, home); };
+        // A command: the first word is the program, and a value stays in the word its mark is in.
+        Filled f = fill(L" use robocopy {proj} E:\\backup /MIR /R:{tries} ");
+        CHECK_EQ(f.text, L"robocopy \"D:\\my work\" E:\\backup /MIR /R:3");
+        CHECK(f.error.empty() && f.used && !f.path && f.plain == 0 && f.whole.empty());
+        CHECK_EQ(fill(L"use tool --out={proj}\\a {host}:{tries}").text, L"tool \"--out=D:\\my work\\a\" server01:3");
+        // Quotes typed round a word stay one pair round it, and a backslash before the closing one is doubled: it would
+        // make the quote a part of the word.
+        CHECK_EQ(fill(L"use tool \"{proj}\\a b\" \"{usb}\" {usb} \"\"").text, L"tool \"D:\\my work\\a b\" \"E:\\\\\" E:\\ \"\"");
+        CHECK_EQ(fill(L"use tool \"C:\\dir\\\" {tries}").text, L"tool \"C:\\dir\\\\\" 3");
+        CHECK_EQ(fill(L"use tool {usb}\\x {usb}\\\\x").text, L"tool E:\\x E:\\\\x");   // E:\ and \x: one backslash
+        // Windows' own rules give each word back whole.
+        f = fill(L"use tool \"{proj}\\a b\" {usb} \"{usb}\" {proj}\\ /x:{tries}");
+        std::vector<std::wstring> whole{L"tool", L"D:\\my work\\a b", L"E:\\", L"E:\\", L"D:\\my work\\", L"/x:3"};
+        CHECK(commandLineWords(f.text) == whole);
+        // Quotes anywhere else are refused, and a quote after a backslash, which does not end a word.
+        const wchar_t* quotes = L"In a \"use\" line, quotes go round a whole word";
+        CHECK_EQ(fill(L"use tool /D:\"{proj}\"").error, quotes);
+        CHECK_EQ(fill(L"use tool \"a\\\"b\" {tries}").error, quotes);
+        CHECK_EQ(fill(L"use tool \"a\\\" {tries}\"").error, quotes);
+        CHECK_EQ(fill(L"use tool {tries} \"open").error, quotes);
+        CHECK_EQ(fill(L"use tool \"a\"\"b\" {tries}").error, quotes);
+        CHECK_EQ(fill(L"use tool /D:\"{proj}\"").text, L"use tool /D:\"{proj}\"");   // and the line stays as typed
+        // A variable in the first word: a path, with the values in as they are, and never a command.
+        f = fill(L"use {proj}\\sub dir\\a {tries}.txt");
+        CHECK_EQ(f.text, L"D:\\my work\\sub dir\\a 3.txt");
+        CHECK(f.used && f.path && f.error.empty() && f.whole.empty());
+        CHECK_EQ(fill(L"use \\\\{host}\\share").text, L"\\\\server01\\share");
+        CHECK(fill(L"use \"{proj}\\a.exe\" {usb}").path && fill(L"use {usb}").whole.empty());
+        // Every {name} in a "use" line has to be set, and the names are told apart by letter case.
+        CHECK_EQ(fill(L"use tool {tries} {porj}").error, L"{porj} is not set");
+        CHECK_EQ(fill(L"use tool {Proj}").error, L"{Proj} is not set");
+        CHECK_EQ(fill(L"use tool {later}").error, L"{later} is not set");   // set after the block: not set
+        CHECK_EQ(fillIn(L"use tool {a}", L"", home).error, L"{a} is not set");
+        // Braces that hold no name are text, and so is a line with no variable in it, "use" and all.
+        CHECK_EQ(fill(L"use tool {} {a b} {a-b} { {tries}").text, L"tool {} {a b} {a-b} { 3");
+        CHECK_EQ(fill(L"use cases").text, L"use cases");
+        CHECK(!fill(L"use cases").used && !fill(L"used {tries}").used);
+        // Without "use" a line is as typed, unless it holds a variable that is set: the word was forgotten.
+        f = fill(L"git log @{upstream}");
+        CHECK(f.text == L"git log @{upstream}" && f.error.empty() && !f.used);
+        CHECK_EQ(fill(L"robocopy {proj} E:\\x").error, L"Put \"use\" in front to fill in {proj}");
+        CHECK_EQ(fill(L"Use tool {tries}").error, L"Put \"use\" in front to fill in {tries}");
+        // How plain the values are that went in: the least of them counts.
+        CHECK(fill(L"use tool {tries} {host}").plain == 2 && fill(L"use tool {usb} {tries}").plain == 1 &&
+              fill(L"use tool {usb} {proj}").plain == 0);
+        // A word that names a whole drive, share or home folder, whatever stands round the value.
+        CHECK_EQ(fill(L"use del {usb}\\*").whole, L"E:\\");
+        CHECK_EQ(fill(L"use robocopy {proj} {usb} /MIR").whole, L"E:\\");
+        CHECK_EQ(fill(L"use tool --out={usb}\\*.txt").whole, L"E:\\");
+        CHECK_EQ(fill(L"use tool \"{proj}\\..\\..\"").whole, L"D:\\");
+        CHECK_EQ(fill(L"use tool {usb}\\...").whole, L"E:\\");   // read as Windows reads it: periods at the end are no name
+        CHECK_EQ(fill(L"use format {d}:").whole, L"E:\\");
+        CHECK_EQ(fill(L"use tool {me}\\*").whole, L"C:\\Users\\me");
+        CHECK_EQ(fill(L"use tool \\\\{host}\\share").whole, L"\\\\server01\\share");
+        CHECK(fill(L"use robocopy {proj} {usb}\\backup /MIR").whole.empty() && fill(L"use tool {me}\\Documents").whole.empty() &&
+              fill(L"use tool {tries} E:\\").whole.empty());   // E:\ typed in the line itself is there to be seen
+        // The block: one wrong line, and no variable is set. Lines that can mean one say what is wrong.
+        auto block = [&](const wchar_t* lines) {
+            return fillIn(L"use tool {a}", L"set on\r\n" + std::wstring(lines) + L"\r\nset off", home);
+        };
+        CHECK_EQ(block(L"number a = 3").text, L"tool 3");
+        CHECK_EQ(block(L"number a = 3\r\nnubmer b = 4").error, L"Not a setting: nubmer b = 4");
+        CHECK_EQ(block(L"number a b = 3").error, L"Not a setting: number a b = 3");
+        CHECK_EQ(block(L"number a").error, L"Not a setting: number a");
+        CHECK_EQ(block(L"number=3").error, L"Not a setting: number=3");
+        CHECK_EQ(block(L"number a-b = 3").error, L"Not a setting: number a-b = 3");
+        CHECK_EQ(block(L"number a = 3\r\nname a = x").error, L"Set twice: a");
+        CHECK_EQ(block(L"number a = 3\r\nset on").error, L"The notes have a second \"set on\"");
+        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nnumber a = 3", home).error, L"\"set on\" has no \"set off\"");
+        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nset off\r\nset on\r\nnumber a = 3\r\nset off", home).error,
+                 L"The notes have a second \"set on\"");
+        CHECK_EQ(fillIn(L"use tool {a}", L"Set on\r\nnumber a = 3\r\nset off", home).error, L"{a} is not set");   // not "set on"
+        CHECK_EQ(fillIn(L"git log @{upstream}", L"set on\r\nnumber a = 3x\r\nset off", home).error, L"Not a number: 3x");
+        CHECK(fillIn(L"git log upstream", L"set on\r\nnumber a = 3x\r\nset off", home).error.empty());
+        // What each kind of variable may hold.
+        for (const wchar_t* ok : {L"number a = 0", L"number a = 1.25", L"name a = server01", L"name a = _a-b.c",
+                                  L"name a = \u5831\u544A", L"path a = D:\\", L"path a = d:\\my work\\",
+                                  L"path a = \\\\nas\\share\\x",
+                                  L"path a = D:\\a (b) & c's, [d] {e} =f; %g%!"})
+            CHECK(block(ok).error.empty());
+        for (const wchar_t* bad : {L"number a =", L"number a = .5", L"number a = 5.", L"number a = 1.2.3", L"number a = -1",
+                                   L"number a = 1e3", L"name a = a b", L"name a = -x", L"name a = ..", L"name a = a/b",
+                                   L"name a = a\"b", L"path a = work\\x", L"path a = D:", L"path a = D:\\a\\..\\b",
+                                   L"path a = D:\\a\\.", L"path a = D:/a", L"path a = D:\\a\"b", L"path a = \"D:\\a\"",
+                                   L"path a = D:\\a*", L"path a = D:\\a:b", L"path a = D:\\a\\\\", L"path a = D:\\a.",
+                                   L"path a = \\\\?\\D:\\a", L"path a = D:\\a\tb"})
+            CHECK(!block(bad).error.empty());
+        CHECK_EQ(block(L"path a = d:\\my work\\").text, L"tool \"D:\\my work\"");   // kept as Windows writes it
+        CHECK_EQ(block(L"number a = 3x").error, L"Not a number: 3x");
+        CHECK_EQ(block(L"name a = a b").error, L"Not a name: a b");
+        CHECK_EQ(block(L"path a = work").error, L"Not a path: work");
+
+        // Which programs read their arguments as commands, and how much of a value they take.
+        CHECK(shellOf(L"C:\\Windows\\System32\\cmd.exe") == 1 && shellOf(L"CMD") == 1 && shellOf(L"pwsh.EXE") == 1 &&
+              shellOf(L"powershell") == 1 && shellOf(L"C:\\x\\wt.exe") == 1 && shellOf(L"D:\\tools\\backup.BAT") == 1 &&
+              shellOf(L"run.cmd") == 1 && shellOf(L"a.ps1") == 1);
+        CHECK(shellOf(L"C:\\Windows\\System32\\bash.exe") == 2 && shellOf(L"sh") == 2 && shellOf(L"wsl.exe") == 2);
+        CHECK(shellOf(L"robocopy.exe") == 0 && shellOf(L"C:\\cmd\\notepad.exe") == 0 && shellOf(L"cmdx") == 0 &&
+              shellOf(L"my cmd.exe") == 0 && shellOf(L"notes.txt") == 0 && shellOf(L"") == 0);
+
+        // Characters an older program would get as another: under the western code page a full-width quote, a double
+        // prime and a full-width backslash, in Japan the yen sign. A letter with no place there arrives as "?".
+        CHECK(!fitsCodePage(0xFF02, 1252) && !fitsCodePage(0x02BA, 1252) && !fitsCodePage(0xFF3C, 1252) &&
+              !fitsCodePage(0x00A5, 932));
+        CHECK(fitsCodePage(L'"', 1252) && fitsCodePage(0x00E9, 1252) && fitsCodePage(0x5831, 1252) &&
+              fitsCodePage(0x201C, 1252) && fitsCodePage(0x00E9, 950) && fitsCodePage(0x5831, 950) &&
+              fitsCodePage(0xFF02, 950) && fitsCodePage(0xFF02, CP_UTF8));
+
+        // Characters that would not show in the question about a line.
+        for (int unseen : {0x202E, 0x2066, 0x200B, 0x001B, 0xFEFF, 0x061C})
+            CHECK(hasUnseen(std::wstring(L"a") + wchar_t(unseen) + L"b"));
+        CHECK(!hasUnseen(L"") && !hasUnseen(L"notepad\t\"C:\\a b\\\u5831\u544A (1).txt\" \u00e9 \U0001F600"));
+    }
+
     // An exception nothing catches stops the program with exit code 3, and the crash log names it (4.10).
     {
         wchar_t temp[MAX_PATH] = {};

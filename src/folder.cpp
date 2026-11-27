@@ -39,6 +39,13 @@ std::wstring plainPath(const std::wstring& p) {
     return isAbsolutePath(plain) || (plain.size() == 2 && plain[1] == L':') ? plain : p;
 }
 
+const wchar_t kBlanks[] = L" \t\r";   // "\r": a line of the notes, as their box gives them, ends in one
+
+std::wstring_view trimmed(std::wstring_view s) {
+    size_t from = s.find_first_not_of(kBlanks);
+    return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(kBlanks) - from + 1);
+}
+
 // Pointer to the extension inside name (".txt"), or to the terminating zero.
 const wchar_t* extPtr(const std::wstring& name) {
     size_t dot = name.find_last_of(L'.');
@@ -196,13 +203,18 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args) {
     return cmd;
 }
 
-std::wstring tabArgument(const std::wstring& folder) {
-    // Backslashes before a quote escape it (CommandLineToArgvW and Rust's std read them alike), so the ones the
-    // folder ends in are doubled: "D:\\" comes back as D:\, where "D:\" would end in a quote.
-    std::wstring arg = L"--tab=\"" + folder;
-    for (size_t i = folder.size(); i > 0 && folder[i - 1] == L'\\'; --i) arg += L'\\';
+namespace {
+// A text with no quote in it as one argument, in quotes. Backslashes before a quote escape it (CommandLineToArgvW and
+// Rust's std read them alike), so the ones the text ends in are doubled: "D:\\" comes back as D:\, where "D:\" would
+// end in a quote.
+std::wstring quoted(const std::wstring& text) {
+    std::wstring arg = L'"' + text;
+    for (size_t i = text.size(); i > 0 && text[i - 1] == L'\\'; --i) arg += L'\\';
     return arg + L'"';
 }
+}  // namespace
+
+std::wstring tabArgument(const std::wstring& folder) { return L"--tab=" + quoted(folder); }
 
 std::vector<std::wstring> commandLineWords(const std::wstring& line) {
     std::vector<std::wstring> words;
@@ -212,6 +224,196 @@ std::vector<std::wstring> commandLineWords(const std::wstring& line) {
         LocalFree(list);
     }
     return words;
+}
+
+// ---------------------------------------------------------------- the notes' variables
+
+bool fitsCodePage(wchar_t c, UINT codePage) {
+    char to[8];
+    BOOL none = FALSE;   // no such character there at all: it arrives as "?", which is nothing's start or end
+    return c < 128 || WideCharToMultiByte(codePage, 0, &c, 1, to, sizeof to, nullptr, &none) != 1 || none ||
+           (to[0] & 0x80) || isalnum(static_cast<unsigned char>(to[0]));
+}
+
+bool hasUnseen(const std::wstring& text) {
+    std::vector<WORD> types(text.size());
+    GetStringTypeW(CT_CTYPE1, text.c_str(), int(text.size()), types.data());
+    for (size_t i = 0; i < text.size(); ++i) {
+        wchar_t c = text[i];   // Windows' table has the older ones that turn the writing round, not U+061C and U+2066 on
+        if (((types[i] & C1_CNTRL) && c != L'\t') || c == 0x061C || (c >= 0x2066 && c <= 0x2069)) return true;
+    }
+    return false;
+}
+
+int shellOf(const std::wstring& program) {
+    std::wstring name = toLower(program.substr(program.find_last_of(L"\\/") + 1)), ext = extensionOf(name);
+    if (ext == L".exe" || ext == L".com") name.resize(name.size() - 4);
+    if (name == L"bash" || name == L"sh" || name == L"wsl") return 2;
+    bool script = ext == L".bat" || ext == L".cmd" || ext == L".ps1";
+    return script || name == L"cmd" || name == L"powershell" || name == L"pwsh" || name == L"wt" ? 1 : 0;
+}
+
+namespace {
+
+bool isNameChar(wchar_t c) { return c < 128 && (isalnum(c) || c == L'_'); }
+
+// Where the next "{name}" starts in `text`, from `at` on, and its name; npos when there is none. Other braces are text.
+size_t nextMark(std::wstring_view text, size_t at, std::wstring_view& name) {
+    for (size_t open; (open = text.find(L'{', at)) != text.npos; at = open + 1) {
+        size_t close = open + 1;
+        while (close < text.size() && isNameChar(text[close])) ++close;
+        name = text.substr(open + 1, close - open - 1);
+        if (!name.empty() && close < text.size() && text[close] == L'}') return open;
+    }
+    return text.npos;
+}
+
+// How plain a value is to a shell (shellOf): 2 letters, digits and . _ - : alone, 1 with "\" among them, 0 with more.
+int plainness(const std::wstring& value) {
+    int plain = 2;
+    for (wchar_t c : value) plain = std::min(plain, IsCharAlphaNumericW(c) || wcschr(L"._-:", c) ? 2 : c == L'\\' ? 1 : 0);
+    return plain;
+}
+
+// Whether a variable of that kind may hold the value. A number is digits, with one period among them at most. A name is
+// letters and digits of any language and _ - . after a first that is neither - nor a period. A path is a full one as
+// Windows itself writes it: normalizePath changes nothing in it but the case of a letter or a backslash at its end, so
+// it has no ".." to climb with, and it has none of the characters that no file's name has. No kind lets in an empty
+// value, a quote, or the "-" or "/" in front that makes an option of a word; and none a character that an older
+// program would get as another (fitsCodePage).
+bool isValue(std::wstring_view kind, const std::wstring& value) {
+    auto all = [&](auto&& ok) { return !value.empty() && std::all_of(value.begin(), value.end(), ok); };
+    if (!all([](wchar_t c) { return fitsCodePage(c, CP_ACP); })) return false;
+    if (kind == L"number") {
+        size_t dot = value.find(L'.');
+        return all([](wchar_t c) { return (c >= L'0' && c <= L'9') || c == L'.'; }) && dot != 0 &&
+               dot != value.size() - 1 && value.find(L'.', dot + 1) == value.npos;
+    }
+    if (kind == L"name")
+        return all([](wchar_t c) { return IsCharAlphaNumericW(c) || (c && wcschr(L"_-.", c)); }) && value[0] != L'-' &&
+               value[0] != L'.';
+    std::wstring clean = normalizePath(value);
+    return all([](wchar_t c) { return c >= 32 && !wcschr(L"\"<>|?*", c); }) && value.find(L':', 2) == value.npos &&
+           isAbsolutePath(clean) && (samePath(clean, value) || samePath(clean + L'\\', value));
+}
+
+// The variables the notes set: what stands between a line "set on" and the next line "set off", a line each as
+// "path proj = D:\my work". One wrong line, and none is set: `error` says which. A value never comes from half a block.
+struct Sets {
+    std::map<std::wstring, std::wstring, std::less<>> values;
+    std::wstring error;
+};
+
+Sets readSets(std::wstring_view notes) {
+    Sets sets;
+    int block = 0;   // before the block, in it, after it
+    for (size_t at = 0; at <= notes.size() && sets.error.empty();) {
+        size_t end = std::min(notes.find(L'\n', at), notes.size());
+        std::wstring_view line = trimmed(notes.substr(at, end - at));
+        at = end + 1;
+        if (line == L"set on") {
+            if (block++) sets.error = L"The notes have a second \"set on\"";
+        } else if (block == 1 && line == L"set off") {
+            block = 2;
+        } else if (block == 1 && !line.empty()) {   // a kind, a name, "=", a value
+            size_t blank = line.find_first_of(kBlanks), eq = line.find(L'=');
+            std::wstring_view kind = line.substr(0, blank);
+            std::wstring name(blank < eq ? trimmed(line.substr(blank, eq - blank)) : std::wstring_view());
+            std::wstring value(trimmed(line.substr(eq + 1)));
+            bool named = !name.empty() && std::all_of(name.begin(), name.end(), isNameChar);
+            // The status bar shows 60 characters of what is wrong: a line can be any length.
+            if (eq == line.npos || !named || (kind != L"path" && kind != L"number" && kind != L"name"))
+                sets.error = L"Not a setting: " + std::wstring(line.substr(0, 60));
+            else if (!isValue(kind, value))
+                sets.error = L"Not a " + std::wstring(kind) + L": " + value.substr(0, 60);
+            else if (!sets.values.emplace(name, kind == L"path" ? normalizePath(value) : value).second)
+                sets.error = L"Set twice: " + name;
+        }
+    }
+    if (block == 1 && sets.error.empty()) sets.error = L"\"set on\" has no \"set off\"";
+    if (!sets.error.empty()) sets.values.clear();
+    return sets;
+}
+
+// The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:\*", "E:\x\.."), or "".
+std::wstring wholeOf(const std::wstring& word, const std::wstring& home) {
+    if (!isAbsolutePath(word) && !(word.size() == 2 && word[1] == L':')) return L"";
+    std::wstring path = normalizePath(word);   // as Windows reads it: ".." and periods at its end are gone
+    if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
+    return isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
+}
+
+}  // namespace
+
+Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wstring& home) {
+    Filled f{typed};
+    std::wstring_view line = trimmed(typed), name;
+    bool use = line.starts_with(L"use") && line.size() > 3 && wcschr(kBlanks, line[3]);
+    std::wstring_view rest = use ? trimmed(line.substr(3)) : line;
+    if (nextMark(rest, 0, name) == rest.npos) return f;   // no variable is asked for: as typed, "use" and all
+    Sets sets = readSets(notes);
+    f.error = sets.error;   // a block that is wrong stops every line that could mean a variable
+    if (!use || !f.error.empty()) {
+        // Without "use" as typed too, unless it would go on with a variable not filled in: the word was forgotten.
+        for (size_t at = 0; f.error.empty() && (at = nextMark(rest, at, name)) != rest.npos; ++at)
+            if (sets.values.contains(name)) f.error = L"Put \"use\" in front to fill in {" + std::wstring(name) + L"}";
+        return f;
+    }
+    // `text` with each variable's value in its place, added to `to`. `paths`: where in `to` a full path's value starts.
+    // Whether a value went in. The values are not read again: what one holds is never a mark, a quote or a blank to
+    // split at.
+    auto fill = [&](std::wstring_view text, std::wstring& to, std::vector<size_t>* paths) {
+        size_t at = 0;
+        for (size_t mark; f.error.empty() && (mark = nextMark(text, at, name)) != text.npos;) {
+            auto set = sets.values.find(name);
+            if (set == sets.values.end()) {
+                f.error = L"{" + std::wstring(name) + L"} is not set";
+                break;
+            }
+            to.append(text, at, mark - at);
+            if (paths && isAbsolutePath(set->second)) paths->push_back(to.size());
+            to += set->second;
+            f.plain = std::min(f.plain, plainness(set->second));
+            at = mark + name.size() + 2;
+            if (to.back() == L'\\' && at < text.size() && text[at] == L'\\') ++at;   // "{usb}\x" of E:\ is E:\x
+        }
+        to.append(text.substr(at));
+        return at > 0;
+    };
+    std::wstring out;
+    if (nextMark(rest.substr(0, rest.find_first_of(kBlanks)), 0, name) != rest.npos) {
+        // A variable in the first word: the line is a path, with the values in as they are. The program is never a
+        // variable's to name.
+        fill(rest, out, nullptr);
+        f.path = true;
+    }
+    // Else a command: the first word is its program, as typed, and the others its arguments. A word ends at a blank,
+    // or is all that one pair of quotes holds, and a value stays in the word its mark is in: with a blank in it the
+    // word gets quotes. Quotes anywhere else are refused, as is a quote after a backslash: where a word then ends is
+    // not the same to every program, and a value could end up outside the quotes it was put in.
+    for (size_t at = 0; !f.path && f.error.empty() && (at = rest.find_first_not_of(kBlanks, at)) != rest.npos;) {
+        bool wrapped = rest[at] == L'"';
+        size_t from = at + wrapped;
+        size_t to = wrapped ? rest.find(L'"', from) : std::min(rest.find_first_of(kBlanks, at), rest.size());
+        std::wstring_view inside = rest.substr(from, to == rest.npos ? 0 : to - from);
+        at = to == rest.npos ? to : to + wrapped;
+        bool split = wrapped ? at < rest.size() && !wcschr(kBlanks, rest[at]) : inside.find(L'"') != inside.npos;
+        if (to == rest.npos || split) {
+            f.error = L"In a \"use\" line, quotes go round a whole word";
+            break;
+        }
+        std::wstring word;
+        std::vector<size_t> paths{0};
+        if (fill(inside, word, &paths))
+            for (size_t start : paths)
+                if (f.whole.empty()) f.whole = wholeOf(word.substr(start), home);
+        out += (out.empty() ? L"" : L" ") + (wrapped || word.find_first_of(kBlanks) != word.npos ? quoted(word) : word);
+    }
+    if (f.error.empty()) {
+        f.text = out;
+        f.used = true;
+    }
+    return f;
 }
 
 // ---------------------------------------------------------------- reading a folder
@@ -484,10 +686,6 @@ std::wstring errorText(DWORD error) {
 }
 
 std::map<std::wstring, std::wstring> parseIniSection(std::wstring_view text) {
-    auto trim = [](std::wstring_view s) {
-        size_t from = s.find_first_not_of(L" \t");
-        return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(L" \t") - from + 1);
-    };
     std::map<std::wstring, std::wstring> values;
     for (size_t at = 0; at < text.size();) {
         size_t end = std::min(text.find(L'\0', at), text.size());
@@ -495,10 +693,10 @@ std::map<std::wstring, std::wstring> parseIniSection(std::wstring_view text) {
         at = end + 1;
         size_t eq = line.find(L'=');
         if (eq == line.npos) continue;
-        std::wstring_view value = trim(line.substr(eq + 1));
+        std::wstring_view value = trimmed(line.substr(eq + 1));
         if (value.size() >= 2 && (value[0] == L'"' || value[0] == L'\'') && value.back() == value[0])
             value = value.substr(1, value.size() - 2);
-        values.emplace(toLower(std::wstring(trim(line.substr(0, eq)))), value);
+        values.emplace(toLower(std::wstring(trimmed(line.substr(0, eq)))), value);
     }
     return values;
 }

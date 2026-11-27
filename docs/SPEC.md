@@ -335,6 +335,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     A web address that ends as a program's name does (`www.example.com`) is
     found as no program: Windows gets it with its scheme in front
     (`http://www.example.com`), as the Run box reads it.
+  - A line that starts with `use` and holds a `{name}` has the notes'
+    variables filled in first (5.12).
   - A path that doesn't work stays selected in the box, so it can be fixed.
   - Nothing, or only blanks and quotes: Enter goes nowhere, and the path comes
     back as on Esc.
@@ -730,9 +732,76 @@ that is on a monitor.
   drag and by paste. Run (or Open), which Enter presses, goes on. Cancel or
   Esc does not, and the status bar says "Not run" (or "Not opened"). A line of
   over 500 characters, more than the box shows whole, is not run: "Too long
-  to run from the notes". Going to a folder asks nothing. "Don't ask again"
+  to run from the notes". Nor is one with a character that does not show,
+  which the box could not show as it is: a control character other than a
+  tab, or one that turns the writing round, as U+202E makes `txt.exe` read
+  `exe.txt` ("A character in it does not show: not run from the notes").
+  Going to a folder asks nothing. "Don't ask again"
   in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
   (5.11), and `AskNotes=1` there brings the question back.
+- Variables. The notes set them in one block: the lines between a line
+  `set on` and the next line `set off` (each alone on its line, blanks around
+  it aside), a line each as `kind name = value`, with empty lines allowed
+  between them. A name is English letters, digits and `_`, told apart by
+  letter case, and set once. The kind says what the value may be:
+  - `number`: digits, with one period among them at most (`3`, `1.25`);
+  - `name`: letters and digits of any language and `_ - .`, the first neither
+    `-` nor a period (`server01`);
+  - `path`: a full path as Windows itself writes it, on a drive or a share
+    (`D:\my work`, `\\server\share\dir`, `E:\`): no `..`, no `/`, and none of
+    the characters that no file's name has (`" < > | ? *`, a second `:`). A
+    backslash at its end is dropped, and the drive's letter is a capital.
+
+  No value is empty, holds a quote, or starts with the `-` or `/` that makes
+  an option of a word. Nor does one hold a character that Windows would hand
+  an older program as another: such a program reads its command line in the
+  system's code page, where a full-width quote becomes a plain one and the
+  word would end there.
+  One line that is none of these, a name set twice, a `set on` with no
+  `set off` or a second `set on`, and no variable is set at all: a value
+  never comes from half a block. The status bar says what is wrong when a
+  line asks for a variable: "Not a setting: nubmer tries = 3", "Not a number:
+  3x" (or "name", "path"), "Set twice: proj", "\"set on\" has no \"set off\"",
+  "The notes have a second \"set on\"".
+- A line that starts with the word `use` and has a `{name}` in it has each
+  `{name}` filled in with its value: a line of the notes (Ctrl+Enter), and
+  one typed or dropped in the address bar alike, after its `%VARIABLES%`
+  (5.3). A `{name}` is a name between braces; other braces are text, and so
+  is a line with `use` but no `{name}`. Every one has to be set: "{porj} is
+  not set". A line without `use` is as typed, but with the `{name}` of a set
+  variable in it it stops, as the word was forgotten: "Put "use" in front to
+  fill in {proj}". While the block is wrong, every line with a `{name}` in it
+  stops, and says what is wrong there.
+  - A variable in the line's first word makes the line a path: the values go
+    in as they are, and it opens the folder or the file, or says "Can't
+    find". It is never run as a command, so a program's name never comes from
+    a variable.
+  - Else the line is a command. Its first word is the program, as typed, and
+    the others are its arguments. A word ends at a blank, or is what one pair
+    of quotes holds. A value stays in the word its `{name}` is in: a word with
+    a blank in it gets quotes, with the backslashes it ends in doubled, so
+    that Windows' rules for a command line give it back whole (`"{usb}"` of
+    `E:\` is `"E:\\"`). Quotes anywhere but round a whole word are refused
+    ("In a "use" line, quotes go round a whole word"), and with them a quote
+    after a backslash: where a word then ends is not the same to every
+    program. A value is not read again: nothing in it is a `{name}`, a quote
+    or a blank to split at. `{usb}\x` of `E:\` is `E:\x`.
+  - A shell reads its arguments as commands, so a program that is one gets a
+    value only as one plain word: cmd, powershell, pwsh, wt and a `.bat`,
+    `.cmd` or `.ps1` file when every value is letters, digits and
+    `\ . _ - :`; bash, sh and wsl when it is that without the `\`. Else
+    nothing runs: "Not run: a shell gets a variable only as one plain word".
+    The program is known once it is found (5.3), so this comes after the
+    question. No such list is complete: for a program that runs its arguments
+    in a way of its own, the question is the check.
+  - Such a line asks as a line of the notes does, typed in the address bar
+    too: its values were not typed just now either. The question shows the
+    line with the values in.
+  - When a word of the command with a value in it names all of a drive, a
+    share or the home folder, as Windows reads it (`E:\`, `E:`, `E:\*`,
+    `E:\x\..`, `--out=E:\`), the question is "This line works on all of E:\.
+    Run it?". It is asked after "Don't ask again" too, which that box does
+    not offer, and there Cancel is what Enter presses.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. A byte
   order mark at its start, which some editors write, is no part of the notes:
   unseen, it would be the start of their first line. It is saved
@@ -828,6 +897,15 @@ At least these, with concrete examples:
   failed check: the build's own checks are in the code that runs.
 - The parent process: a program this one started names it (its exe file name,
   lower case).
+- The notes' variables (5.12): the block's lines, each way it can be wrong,
+  and what each kind may hold; a `use` line as a command (a value with a
+  blank in quotes, a backslash before the closing quote doubled, every word
+  back whole through Windows' rules for a command line) and as a path; a name
+  that is not set; quotes that are not round a whole word; a line without
+  `use`; how plain the values are, and which programs are shells; a word that
+  names a whole drive, share or home folder; characters an older program
+  would get as another (under code pages 1252, 932 and 950); characters that
+  do not show.
 
 ### 7.2 Self-test (`qoqdir-test --selftest`)
 `qoqdir-test.exe` is the same compiled app as `qoqdir.exe` plus the self-test,
@@ -1127,9 +1205,19 @@ result:
     space after it, starts it, and so does that name in quotes with blanks
     around them. Ctrl+Enter on a notes line that names the shortcut asks first
     (a test answers): with a no nothing runs and the status bar says so, with
-    a yes it runs. A line of over 500 characters is not run. A line that is
+    a yes it runs. A line of over 500 characters is not run, nor one with
+    U+202E in it. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
-    again" opens it, and the next line runs unasked. Open in
+    again" opens it, and the next line runs unasked. A `use` line whose
+    variable makes it work on all of `C:\` asks all the same, and with a no
+    nothing runs. With the test folder on the PATH, a `use` line runs the copy
+    with its variables filled in, the value with a blank in quotes, as the
+    question showed it. Without `use` it does not run, a wrong line in the
+    block stops it, and with a value that has a blank in it cmd is not
+    started. Typed in the address bar, a `use` line asks as well, for a
+    command and for a file's path. A variable that holds the copy's name,
+    alone in a line, runs nothing, and a line that makes a folder's path
+    opens it unasked. Open in
     Explorer and Search in Explorer, whose windows are Windows' own, are checked
     by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
