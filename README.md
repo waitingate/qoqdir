@@ -104,7 +104,7 @@ keep working when the drive gets another letter.
 On the PC it is built on, a folder of 10,000 files loads in about 50 ms and
 sorts in about 5 ms. System32's 5,000 items are on screen 0.1 to 0.2 s after the
 start, with about 30 MB of memory in use. Every change has to pass a self-test
-of about 370 steps that drives the real program from inside, with speed limits
+of about 470 steps that drives the real program from inside, with speed limits
 among them, and the C++ and Rust versions must pass the same steps.
 
 Thumbnails, previews, search across subfolders, dark mode, archive browsing,
