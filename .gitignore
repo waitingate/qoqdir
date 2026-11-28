@@ -1,8 +1,9 @@
 # Build output (rebuilt from source), also from a build with g++ alone (README.md)
 /build/
 /build-*/
-/cmake-build-*/   # CLion's default CMake folders
-/out/             # Visual Studio's default CMake folder
+# CLion's and Visual Studio's default CMake folders (a comment after a rule would be part of it)
+/cmake-build-*/
+/out/
 /rust/target/
 /release/
 *.o

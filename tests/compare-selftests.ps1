@@ -12,5 +12,5 @@ foreach ($log in $CppLog, $RustLog) {
 $cpp, $rust = $CppLog, $RustLog | ForEach-Object {
   ((Get-Content -LiteralPath $_ -Encoding UTF8) -replace '   \(slow step: \d+ ms\)$' -replace '   \[.*\]$') -join "`n"
 }
-if ($cpp -ne $rust) { 'The two versions did not take the same self-test steps.'; exit 1 }
+if ($cpp -cne $rust) { 'The two versions did not take the same self-test steps.'; exit 1 }   # -ne ignores case
 'both versions took the same self-test steps'
