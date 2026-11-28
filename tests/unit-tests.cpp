@@ -376,6 +376,8 @@ int main(int argc, char** argv) {
     CHECK(matchesFilter(file(L"資料.txt"), L"資*"));
     CHECK(matchesFilter(file(L"ÄBC.txt"), L"äbc*"));
     CHECK(matchesFilter(file(L"a.png"), L"*.jpg; *.png") && !matchesFilter(file(L"a.gif"), L"*.jpg;*.png"));
+    // Spaces round a pattern are no part of it.
+    CHECK(matchesFilter(file(L"a.jpg"), L"*.jpg ; *.png") && matchesFilter(file(L"a.pdf"), L"*.pdf "));
     CHECK(matchesFilter(file(L"abc"), L"a?c") && !matchesFilter(file(L"ac"), L"a?c"));
     // '?' is one character, and one like an emoji is two UTF-16 units. Half of one, in a broken name, is one.
     CHECK(matchesFilter(file(L"\U0001F600.txt"), L"?.txt") && !matchesFilter(file(L"\U0001F600.txt"), L"??.txt"));

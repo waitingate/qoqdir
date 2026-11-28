@@ -380,12 +380,13 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   filter box, which filters at once; a word from an input method goes in whole. It
   matches anywhere in the name, ignoring case; with `*` or `?` it is a wildcard
   pattern (`*.pdf`: `*` is any run of characters, `?` one), and `;` separates
-  several (`*.jpg; *.png`). Matches show from the top, except that a highlighted
-  item that matches stays highlighted and in view. Esc clears the filter, Down
-  moves to the list, and Enter opens the focused item. Going to another folder
-  clears the filter; refreshing the same folder keeps it. A folder that fails
-  to open leaves the filter of the folder still shown, also when that move took
-  over from another that was still loading.
+  several (`*.jpg; *.png`), the blanks round each no part of it. Matches show
+  from the top, except that a highlighted item that matches stays highlighted
+  and in view. Esc clears the filter, Down moves to the list, and Enter opens
+  the focused item. Going to another folder clears the filter; refreshing the
+  same folder keeps it. A folder that fails to open leaves the filter of the
+  folder still shown, also when that move took over from another that was
+  still loading.
 - The two things Explorer users don't expect are said once per run, in the
   status bar: the first time typing moves to the filter box, "Typing filters the
   list; Esc shows all again"; the first Backspace that goes up, "Up (Alt+Left
@@ -921,8 +922,9 @@ At least these, with concrete examples:
 - Filtering: substring, ignoring case, wildcards (`*.pdf` must not match
   `x.pdf.txt`; `a?c` needs one character in the middle, and an emoji, two UTF-16
   units, is one), an empty filter, letters beyond English (`資*` finds `資料.txt`,
-  `äbc*` finds `ÄBC.txt`), several patterns (`*.jpg; *.png`), and many stars
-  without a slow-down (`*a*a*a*a*a*a*a*b` on a name of 40 a's).
+  `äbc*` finds `ÄBC.txt`), several patterns (`*.jpg; *.png`, blanks round them
+  too), and many stars without a slow-down (`*a*a*a*a*a*a*a*b` on a name of 40
+  a's).
 - Listing a real folder: no `.` or `..`, a missing folder gives an error, This PC
   lists at least one drive, and a path that is a file is reported as one.
 - Spotting shortcuts by extension (`.lnk`, `.url`, any letter case).

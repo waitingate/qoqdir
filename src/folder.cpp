@@ -629,8 +629,10 @@ ItemFilter::ItemFilter(const std::wstring& text) : text_(text) {
     if (text.find_first_of(L"*?") == std::wstring::npos) return;
     std::wstring lower = toLower(text) + L';';
     for (size_t at = 0, end; (end = lower.find(L';', at)) != std::wstring::npos; at = end + 1) {
-        size_t start = lower.find_first_not_of(L' ', at);   // never past the ';'
-        patterns_.push_back(lower.substr(start, end - start));
+        // Spaces round a pattern ("*.jpg ; *.png") are no part of it: no name ends in one.
+        size_t start = lower.find_first_not_of(L' ', at), stop = end;   // never past the ';'
+        while (stop > start && lower[stop - 1] == L' ') --stop;
+        patterns_.push_back(lower.substr(start, stop - start));
     }
 }
 
