@@ -156,10 +156,12 @@ instead of corrupting data, and the crash log says where.
   closing. That window lets the file go in `WM_CLOSE`, before it is destroyed
   and before a copy it started is done. A file that is not UTF-8 text
   (`keepsText`) is let go again at once and never written: read as UTF-8 and
-  saved back, its text would be lost. Before a line of the notes runs a
-  command or opens a file, `mayRun` asks (a task dialog; in the self-test
-  `answers_` answers in the user's place). While it is up, a message filter
-  (`heldEnter`) keeps a held key's repeated Enter from pressing Run.
+  saved back, its text would be lost. So is one that opens but can't be read
+  (`readNotes` says so): a save would write the box's text over it. Before a
+  line of the notes runs a command or opens a file, `mayRun` asks (a task
+  dialog; in the self-test `answers_` answers in the user's place). While it is
+  up, a message filter (`heldEnter`) keeps a held key's repeated Enter from
+  pressing Run.
   The notes' variables are text handling only, in `folder.cpp` (`fillIn`):
   `goToTyped` hands it the line and the notes' text, and gets back the line
   with the values in, or why not. A command made that way is started by

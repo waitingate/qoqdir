@@ -2029,38 +2029,40 @@ static bool keepsText(const std::string& bytes) {
 
 // The notes are read from their file, and are this window's to write when no other window has the file and it holds
 // text that can be kept: else the file is let go, for another window, or for the editor that will save it as UTF-8,
-// and the box only shows them. `tell` says in the status bar why they can only be read. Whether they are this
-// window's now.
+// and the box only shows them. So it is too when the file opens but can't be read (another program locked it, a stick
+// failed): the box would not hold what the file does, and a save would write over it. `tell` says in the status bar why
+// they can only be read. Whether they are this window's now.
 bool App::followNotes(bool tell) {
     bool had = notesFile_ != INVALID_HANDLE_VALUE;
     if (!had) takeNotes();
-    readNotes();
-    bool kept = keepsText(notesRead_);
-    if (!kept && notesFile_ != INVALID_HANDLE_VALUE) CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+    bool read = readNotes(), kept = keepsText(notesRead_);
+    if (!(read && kept) && notesFile_ != INVALID_HANDLE_VALUE)
+        CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
     bool mine = notesFile_ != INVALID_HANDLE_VALUE;
     SendMessageW(notes_, EM_SETREADONLY, !mine, 0);
     if (mine && !had) setMessage(L"The notes are this window's to write now");
     else if (!mine && tell)
-        setMessage(kept ? L"These notes are another Qoqdir window's: here they can only be read"
-                        : L"The notes' file is not UTF-8 text: here it can only be read");
+        setMessage(!read ? L"The notes' file can't be read: here they can't be changed"
+                   : kept ? L"These notes are another Qoqdir window's: here they can only be read"
+                          : L"The notes' file is not UTF-8 text: here it can only be read");
     return mine;
 }
 
 // The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,
 // each time it comes to the front. A file that can't be read, or reads the same as the last time, changes nothing:
-// the place read to stays.
-void App::readNotes() {
+// the place read to stays. Whether it could be read.
+bool App::readNotes() {
     HANDLE file = notesFile_;
     if (file == INVALID_HANDLE_VALUE)
         file = CreateFileW(notesPath_.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
                            nullptr);
-    if (file == INVALID_HANDLE_VALUE) return;
+    if (file == INVALID_HANDLE_VALUE) return false;
     DWORD size = GetFileSize(file, nullptr), n = 0;
     std::string bytes(size == INVALID_FILE_SIZE ? 0 : size, '\0');
     bool read = size != INVALID_FILE_SIZE && ReadFile(file, bytes.data(), size, &n, nullptr);
     if (file != notesFile_) CloseHandle(file);
     bytes.resize(n);
-    if (!read || bytes == notesRead_) return;
+    if (!read || bytes == notesRead_) return read;
     // Not a byte order mark, which some editors put in front: unseen, it would be the start of the first line.
     std::string_view utf8 = bytes;
     if (utf8.starts_with("\xEF\xBB\xBF")) utf8.remove_prefix(3);
@@ -2075,6 +2077,7 @@ void App::readNotes() {
     SetWindowTextW(notes_, text.c_str());
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);
+    return true;
 }
 
 // Ctrl+Enter in the notes (5.12): the line the caret is in goes into the address bar and on from there, as if typed.

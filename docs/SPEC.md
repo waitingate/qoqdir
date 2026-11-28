@@ -813,7 +813,8 @@ that is on a monitor.
   - A variable in the line's first word makes the line a path: the values go
     in as they are, and it opens the folder or the file, or says "Can't
     find". It is never run as a command, so a program's name never comes from
-    a variable.
+    a variable. The first word is taken as the words below are, so one in
+    quotes is all they hold (`use "my {x}" y`).
   - Else the line is a command. Its first word is the program, as typed, and
     the others are its arguments. A word ends at a blank, or is what one pair
     of quotes holds. A value stays in the word its `{name}` is in: a word with
@@ -867,7 +868,11 @@ that is on a monitor.
   read as UTF-8 and saved back, its text would be lost. Given the focus, the
   notes say "The notes' file is not UTF-8 text: here it can only be read". The
   file is not kept open then, so the editor can save it as UTF-8, and the
-  notes are taken to write as a second window takes them (below).
+  notes are taken to write as a second window takes them (below). So it is
+  with a file that opens but can't be read (another program locked it, a stick
+  failed): the box would not hold what the file does, and a save would write
+  over it. Given the focus, the notes say "The notes' file can't be read: here
+  they can't be changed".
 - One window has the notes to write: the first one started. It keeps the file
   open, so that no second window can write over its text (another program can
   read the file meanwhile, not write it). A later window shows them to read
@@ -953,7 +958,8 @@ At least these, with concrete examples:
   what each kind may hold, and what a line of the block says of it; a `use`
   line as a command (a value with a
   blank in quotes, a backslash before the closing quote doubled, every word
-  back whole through Windows' rules for a command line) and as a path; a name
+  back whole through Windows' rules for a command line) and as a path (a first
+  word in quotes too); a name
   that is not set; quotes that are not round a whole word; a line without
   `use`; how plain the values are, and which programs are shells; a word that
   names a whole drive, share or home folder, from its start or from where a
@@ -1294,7 +1300,9 @@ result:
     left as it is. Saved as UTF-8 again, the focus takes them over and the
     status bar says so. A byte order mark at the start of the file is no part
     of them, and a line end of CR CR LF there is a line end in them, as a
-    CR alone and an LF alone are. With their file swapped for one that can't be
+    CR alone and an LF alone are. Locked by that handle, so that it opens but
+    can't be read, the file is not taken to write, and the status bar says
+    why. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
     that it can't be opened, a close leaves the window standing and says that
     the notes can't be saved.

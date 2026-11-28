@@ -409,7 +409,10 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
         return at > 0;
     };
     std::wstring out;
-    if (nextMark(rest.substr(0, rest.find_first_of(kBlanks)), 0, name) != rest.npos) {
+    // The first word as the words below are taken: all that one pair of quotes holds, or up to a blank.
+    size_t closing = rest.starts_with(L'"') ? rest.find(L'"', 1) : rest.npos;
+    size_t firstEnd = closing != rest.npos ? closing : rest.find_first_of(kBlanks);
+    if (nextMark(rest.substr(0, firstEnd), 0, name) != rest.npos) {
         // A variable in the first word: the line is a path, with the values in as they are. The program is never a
         // variable's to name.
         fill(rest, out, nullptr);

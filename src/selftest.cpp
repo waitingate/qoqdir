@@ -3980,6 +3980,28 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return notesFile_ != INVALID_HANDLE_VALUE && windowText(notes_) == L"milk\r\n\r\ntea\r\ncoffee\r\njuice";
         });
+    // Their file opens, but can't be read: another program locked all of it, or a stick failed.
+    add(L"notes whose file opens but can't be read are not taken to write, and the status bar says why (5.12)",
+        [=, this] {
+            CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+            *other = CreateFileW(notesAt.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                                 OPEN_EXISTING, 0, nullptr);
+            OVERLAPPED all{};
+            LockFileEx(*other, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, MAXDWORD, MAXDWORD, &all);
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] {
+            return notesFile_ == INVALID_HANDLE_VALUE && readOnly() &&
+                   message() == L"The notes' file can't be read: here they can't be changed";
+        });
+    add(L"(their file unlocked, and taken again)",
+        [=, this] {
+            CloseHandle(std::exchange(*other, INVALID_HANDLE_VALUE));
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] { return notesFile_ != INVALID_HANDLE_VALUE && !readOnly(); });
     // Their file can't be written any more, as a share's that went and came back: it is swapped for one that only reads.
     auto unwritable = [=, this] {
         CloseHandle(notesFile_);

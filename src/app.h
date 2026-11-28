@@ -185,7 +185,7 @@ private:
     void saveSettings();
     bool takeNotes();   // their file to write, unless another window has it
     bool followNotes(bool tell);   // reads them, and takes them to write if this window may
-    void readNotes();   // from their file
+    bool readNotes();   // from their file: whether it could be read
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
     // Asks before a line of the notes runs or opens that; `whole`: what a variable makes it work on all of (5.12).

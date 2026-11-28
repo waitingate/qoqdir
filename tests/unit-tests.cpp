@@ -497,6 +497,9 @@ int main(int argc, char** argv) {
         CHECK(f.used && f.path && f.error.empty() && f.whole.empty());
         CHECK_EQ(fill(L"use \\\\{host}\\share").text, L"\\\\server01\\share");
         CHECK(fill(L"use \"{proj}\\a.exe\" {usb}").path && fill(L"use {usb}").whole.empty());
+        // A first word in quotes is all they hold, a blank in it and all.
+        f = fill(L"use \"my {tries}\" {usb}");
+        CHECK(f.path && f.error.empty() && f.whole.empty());
         // Every {name} in a "use" line has to be set, and the names are told apart by letter case.
         CHECK_EQ(fill(L"use tool {tries} {porj}").error, L"{porj} is not set");
         CHECK_EQ(fill(L"use tool {Proj}").error, L"{Proj} is not set");
