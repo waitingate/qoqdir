@@ -34,11 +34,13 @@ public class QoqdirWindows {
 '@
 
 # A run empties its log as it starts, which fails while something else has the file open: the last run's lines would
-# stay in it and spoil the comparison of the two logs. So the old log goes first, with time for that to let go.
+# stay in it and spoil the comparison of the two logs. So the old log goes first, with time for that to let go; one
+# that stays stops the run, or its lines would pass for this run's.
 for ($i = 0; $i -lt 50 -and (Test-Path -LiteralPath $Log); $i++) {
   Remove-Item -LiteralPath $Log -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $Log) { Start-Sleep -Milliseconds 100 }
 }
+if (Test-Path -LiteralPath $Log) { "FAIL  the last run's $Log can't be removed: another program has it open"; exit 1 }
 $before = [QoqdirWindows]::Visible()
 $p = Start-Process $Exe -ArgumentList '--selftest' -PassThru
 if (-not $p) { "could not start $Exe"; exit 1 }   # a bad path or a quarantined exe: fail, don't spin on a null
