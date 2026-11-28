@@ -3692,6 +3692,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return quiet() && asked->empty() && windowText(address_) == locationText(tab().path) && GetFocus() != address_;
         });
+    // Each repeat of a held key is a key-down of its own. After a folder's line the list has the focus, where Ctrl+Enter
+    // opens the first row; a command's line would start again.
+    add(L"a held Ctrl+Enter does what it does once: its repeats go nowhere (5.9)",
+        [=, this] {
+            notesHold(path(L"sub"), 1);
+            SetFocus(notes_);
+            SendMessageW(notes_, EM_SETSEL, 0, 0);
+            onKey({WM_KEYDOWN, VK_RETURN, notes_, true, false, false, true});   // a repeat, as Windows sends one
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 1000 && at(dir) && asked->empty(); });
     add(L"a line that is a file's path asks before the file is opened, and with a no it is not (5.12)",
         [=, this] { noteLine(path(kProbe), 0); },
         [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });

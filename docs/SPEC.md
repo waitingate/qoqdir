@@ -620,6 +620,12 @@ In the file list:
 Keys are handled only for Qoqdir's own window. Dialogs opened from it
 (Properties, copy progress) keep their own keys.
 
+A held Enter repeats, and Enter (with Ctrl or Alt too) does what it does once,
+at the first press: the repeats go on into nothing that takes the focus then,
+such as the list after a folder opened from the address bar or the notes, or
+the question before a line of the notes runs (5.12). In the notes, Enter
+alone types new lines as ever.
+
 ### 5.10 Command line
 Options start with `-`, and the folder options take their folder after `=`.
 No console window appears.
@@ -1234,7 +1240,7 @@ result:
     (a test answers): with a no nothing runs and the status bar says so, with
     a yes it runs. A line of over 500 characters is not run, nor one with
     U+202E in it, and a path that can't be read leaves no line in the address
-    bar. A line that is
+    bar. A held Ctrl+Enter's repeat goes nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked. A `use` line whose
     variable makes it work on all of `C:\` asks all the same, and with a no

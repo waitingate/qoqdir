@@ -1043,7 +1043,7 @@ bool App::handleKey(const MSG& m) {
     // A key counts where it was typed: an input method's word arrives as several characters at once, and the first
     // moves the focus to the filter box before the others are read.
     return onKey({m.message, m.wParam, m.hwnd, GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0,
-                  GetKeyState(VK_MENU) < 0});
+                  GetKeyState(VK_MENU) < 0, (m.lParam & (1 << 30)) != 0});
 }
 
 bool App::onKey(const Key& key) {
@@ -1067,6 +1067,9 @@ bool App::onKey(const Key& key) {
 
     WPARAM k = key.code;
     int tabCount = int(tabs_.size());
+    // A held Enter repeats: what it does is done once, at the first press, and goes on into nothing that takes the focus
+    // then (the list after a folder's line, the question before a line runs). In the notes Enter alone types lines (5.9).
+    if (key.repeat && k == VK_RETURN && (focus != notes_ || ctrl)) return true;
 
     // Anywhere in the window.
     if (ctrl && k == 'T') { newTab(tab().path, true); return true; }

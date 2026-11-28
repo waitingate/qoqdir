@@ -106,6 +106,7 @@ private:
         WPARAM code;    // virtual key, or the character
         HWND focus;
         bool ctrl, shift, alt;
+        bool repeat = false;   // a held key's repeat: the key was down already
     };
     bool onKey(const Key& key);
     void focusList();
