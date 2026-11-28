@@ -55,6 +55,7 @@ public:
     void ensureVisible(int row);
     void rename(int row);
     bool renaming() const;
+    void dropRename();   // closes the rename box as Esc does: the name typed so far is not given to the file
 
     std::vector<int> columnWidths() const;
     void setColumnWidths(const std::vector<int>& widths);

@@ -274,6 +274,10 @@ void FileList::rename(int row) {
 
 bool FileList::renaming() const { return ListView_GetEditControl(lv_) != nullptr; }
 
+void FileList::dropRename() {
+    if (HWND box = ListView_GetEditControl(lv_)) SendMessageW(box, WM_KEYDOWN, VK_ESCAPE, 0);
+}
+
 std::vector<int> FileList::columnWidths() const {
     std::vector<int> w;
     for (int i = 0; i < kColumnCount; ++i) w.push_back(ListView_GetColumnWidth(lv_, i));

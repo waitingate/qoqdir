@@ -1591,10 +1591,42 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"half.txt");
         },
         [=, this] {
-            bool dropped = exists(path(L"file1.txt")) && !exists(path(L"half.txt"));
-            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(path(L"sub")) && !list_.renaming() && dropped;
+            bool dropped = !list_.renaming() && exists(path(L"file1.txt")) && !exists(path(L"half.txt"));
+            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(path(L"sub")) && dropped;
         });
     backHome(L"(back to the test folder)");
+    // So does a reply that moves the list on later: the saved tabs Ctrl+O read (from Bookmarks on a slow stick).
+    add(L"...and so does one open when the saved tabs come in after Ctrl+O (4.2)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"file1.txt"}, L"file1.txt");
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+            if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"half.txt");
+            addSavedTabs({path(L"sub")});
+        },
+        [=, this] {
+            bool dropped = !list_.renaming() && exists(path(L"file1.txt")) && !exists(path(L"half.txt"));
+            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(path(L"sub")) && dropped;
+        });
+    add(L"(close that tab)", [=, this] { closeTab(active_); }, [=, this] { return at(dir); });
+    // A rename the read makes wait (a new folder on a slow share) opens only where the user still is.
+    add(L"a rename that waits for the folder's read does not open once the user has gone on to type elsewhere (4.6)",
+        [=, this] {
+            ViewState v = ViewState::selecting(L"file1.txt");
+            v.rename = true;
+            refresh(v);   // the read goes out, and the rename waits for it
+            SetFocus(address_);
+        },
+        [=, this] {
+            return idle() && !list_.renaming() && GetFocus() == address_ && list_.focusedName() == L"file1.txt";
+        });
+    add(L"(back to the list)",
+        [=, this] {
+            cancelRename();
+            SetFocus(list_.hwnd());
+        },
+        [=, this] { return !list_.renaming() && GetFocus() == list_.hwnd(); });
     // A refresh asked for while a move is out is about the folder it was asked in, and the move may land elsewhere.
     // These steps go on in quieter folders than the test folder, whose earlier changes are still being reported.
     auto readsBefore = std::make_shared<UINT>(0);
@@ -1669,6 +1701,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (*answeredAtOnce) selfTest_->note = L"answered before the key press returned";
             return !*answeredAtOnce && statusHas(L"Can't find");
         });
+    // A late reply (a folder on the PATH that doesn't answer) must not take the focus back from where the user went:
+    // keys typed there, or a rename box, would end up in the address bar.
+    add(L"...and its Can't find leaves the focus where it went meanwhile (5.3)",
+        [=, this] {
+            setMessage(L"");
+            goTo(L"no-such-program-qoqdir");
+            SetFocus(list_.hwnd());
+        },
+        [=, this] { return commandsDone_ == commands_ && statusHas(L"Can't find") && GetFocus() == list_.hwnd(); });
     add(L"a program typed by name is Windows' own, not a file of that name in the folder shown",
         [=, this] {
             writeFile(path(L"rundll32.exe"));   // not a program: run from here, it would fail

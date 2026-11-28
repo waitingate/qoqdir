@@ -706,7 +706,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (c->ran != Ran::yes) {
             warn(c->ran == Ran::shell ? L"Not run: a shell gets a variable only as one plain word"
                                       : L"Can't find \"" + c->text + L"\"");
-            if (untouched) focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
+            // Left selected, like a bad path, so it can be corrected (5.3), unless the user went on meanwhile: a folder
+            // on the PATH that doesn't answer makes the reply late.
+            if (untouched && GetFocus() == address_) focusEdit(address_);
         } else if (untouched) {
             SetWindowTextW(address_, locationText(tab().path).c_str());
             if (GetFocus() == address_) focusList();
@@ -1353,7 +1355,7 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     std::vector<std::wstring> treeNames = inTree ? list_.treeNames() : std::vector<std::wstring>{};
     // A rename box still open is on a row that leaves: closed as Esc closes it, so the name typed so far is dropped.
     // Closed with the rows, as below, it would be given to the file (4.2).
-    if (HWND box = ListView_GetEditControl(list_.hwnd())) SendMessageW(box, WM_KEYDOWN, VK_ESCAPE, 0);
+    list_.dropRename();
     list_.setListing(std::move(listing));
     if (inTree && treeNames != list_.treeNames()) tree_.refreshFolder(t.path);
     int row = list_.select(view.select, view.focus);
@@ -1361,7 +1363,11 @@ void App::onLoaded(Listing&& listing, UINT generation) {
         row = list_.focusRow(std::min(view.focusRow, list_.count() - 1));   // the item in its place takes the focus
     if (view.top >= 0) list_.scrollToRow(view.top);   // a refresh keeps the scroll position (4.5)...
     if (view.top < 0 || requested) list_.ensureVisible(row);   // ...but what the user just made or renamed shows
-    if (view.rename && row >= 0) list_.rename(row);
+    // A rename the read made wait (a slow share) opens unless the user went on to type in a box meanwhile: what they
+    // typed there would go into the name, and their Enter rename the item.
+    HWND focus = GetFocus();
+    bool typing = focus && (focus == address_ || focus == filter_ || focus == notes_);
+    if (view.rename && row >= 0 && !typing) list_.rename(row);
 
     // A move shows where the tab is now. A tab switch showed it when it began, and the address bar may hold what the
     // user typed since (5.3), unless it landed elsewhere: a tab made on a file shows the file's folder (5.10).
@@ -1409,6 +1415,9 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
     if (GetWindowTextLengthW(filter_) == 0) SetWindowTextW(filter_, p.filter.c_str());
     // A tab switch this move took over reads on: the tab waits for what it finds (onLoaded, 4.2).
     if (kept_.generation) SetTimer(wnd_, kLoadingTimer, 250, nullptr);   // "Loading..." if it is slow (4.1)
+    // A file to open (a question first, a program that takes the focus, a shortcut's folder): a rename box opened
+    // meanwhile is closed by that, not by the user, so what was typed in it is not given to the file (4.2).
+    if (listing.isFile) list_.dropRename();
     if (!p.origin.shortcut.empty() && listing.isFile) {
         // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail).
         openFile(wnd_, p.origin.shortcut);
@@ -1779,8 +1788,13 @@ void App::addSavedTabs(const std::vector<std::wstring>& folders) {
     for (const std::wstring& f : folders)
         if (std::none_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return samePath(t.path, f); }))
             tabs_.push_back(makeTab(f));
-    if (first < int(tabs_.size())) switchTab(first);
-    else setMessage(folders.empty() ? L"No saved tabs in Bookmarks\\Tabs" : L"The saved tabs are open already");
+    if (first < int(tabs_.size())) {
+        // The reply moves the list on, not the user: what was typed in a rename box is not given to the file (4.2).
+        list_.dropRename();
+        switchTab(first);
+    } else {
+        setMessage(folders.empty() ? L"No saved tabs in Bookmarks\\Tabs" : L"The saved tabs are open already");
+    }
 }
 
 // ---------------------------------------------------------------- file commands

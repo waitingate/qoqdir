@@ -138,7 +138,9 @@ These describe what the user sees. Each must hold in every situation.
   interrupts a rename. It waits until they are done.
 - A rename box open when a move lands goes with the rows of the folder that
   leaves, and the name typed so far is dropped, as by Esc: the move closed the
-  box, not the user, so the file keeps its name.
+  box, not the user, so the file keeps its name. So it is when the saved tabs
+  that Ctrl+O reads come in, and when a path typed before turns out to be a
+  file to open.
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself. If the folder is unavailable
@@ -188,7 +190,9 @@ These describe what the user sees. Each must hold in every situation.
 - After a delete, the item that followed the deleted ones is selected, if the
   list has stayed on their folder; a folder shown since, even that one again,
   keeps its own selection.
-- After creating or renaming an item, that item is selected.
+- After creating or renaming an item, that item is selected. A new folder's
+  name box that waits for the folder's read (on a slow share) opens only if
+  the user has not gone on to type in a box meanwhile.
 - Something in the list always has the keyboard focus, so arrow keys work at once.
 - Switching tabs brings back each tab's selection, focus and scroll position.
 - When the window is activated again, the focus goes back where it was.
@@ -349,7 +353,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     (`http://www.example.com`), as the Run box reads it.
   - A line that starts with `use` and holds a `{name}` has the notes'
     variables filled in first (5.12).
-  - A path that doesn't work stays selected in the box, so it can be fixed.
+  - A path that doesn't work stays selected in the box, so it can be fixed, and
+    so does a command that can't run, unless the focus went elsewhere before
+    Windows answered (a folder on the PATH that doesn't answer makes it late).
   - Nothing, or only blanks and quotes: Enter goes nowhere, and the path comes
     back as on Esc.
 - Folder names autocomplete as you type (Windows' own autocomplete).
@@ -1159,7 +1165,8 @@ result:
     after taking over from another that was still loading.
 54. With a broken `rundll32.exe` in the shown folder, typing `rundll32` runs
     Windows' own program: no `Can't find`. A typed command's program is looked
-    up and started on a worker: the key press returns before its reply. A name
+    up and started on a worker: the key press returns before its reply, and its
+    `Can't find` leaves the focus where it went meanwhile. A name
     that ends as a program's does and starts with `www.` is found as a web
     address, with `http://` in front; without the `www.` it is no program. A
     name with a blank after its period is no document's name.
@@ -1247,7 +1254,9 @@ result:
     an item; one a move replaced, or that a rename asks for while a move is
     loading, is not read again where the move lands, even on that same folder. A
     rename box opened while a move is out is gone when the move lands, and the
-    name typed in it is not given to the file. A
+    name typed in it is not given to the file; so it is when the saved tabs come
+    in after Ctrl+O. A rename that waits for a read opens no box once the
+    address bar has the focus. A
     notice the old watch sent before it went reads nothing, and one from the
     watch it has now reads the folder again. A move to the folder shown
     leaves what the user types into the address bar meanwhile; a Back to that
