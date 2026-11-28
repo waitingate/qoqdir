@@ -813,8 +813,10 @@ that is on a monitor.
   - When a word of the command with a value in it names all of a drive, a
     share or the home folder, as Windows reads it, from its start or from
     where a value in it starts (the two slashes before a server's name with
-    it): `E:\`, `E:`, `E:/*`, `E:\x\..`, `--out=E:\`, and with `d` set to `E`
-    and `host` to a server, `-o{d}:\` and `--to=//{host}/share`. The question
+    it, but not the `//` of a web address's `http://`): `E:\`, `E:`, `E:/*`,
+    `E:\x\..`, `--out=E:\`, `E:.` and `E:*.*` (from E:'s root), and with `d`
+    set to `E` and `host` to a server, `-o{d}:\` and `--to=//{host}/share`. A
+    drive is a letter: `3:` is none. The question
     is then "This line works on all of E:\. Run it?". It is asked after
     "Don't ask again" too, which that box does not offer, and there Cancel
     is what Enter presses.

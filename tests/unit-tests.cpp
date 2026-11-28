@@ -527,6 +527,12 @@ int main(int argc, char** argv) {
         CHECK_EQ(fill(L"use robocopy //{host}/share D:\\x /MIR").whole, L"\\\\server01\\share");
         CHECK(fill(L"use scp a.txt {host}:").whole.empty() && fill(L"use tool {usb}\\\\x").whole.empty() &&
               fill(L"use tool /R:{tries}").whole.empty());
+        // A web address's "//" starts no share, a drive's letter is no digit, and "E:." and "E:*.*" are of E:'s root.
+        CHECK(fill(L"use curl http://{host}/status").whole.empty() && fill(L"use tool \\\\{host}\\*").whole.empty() &&
+              fill(L"use tool --keep={tries}:").whole.empty() && fill(L"use del {tries}:\\*").whole.empty());
+        CHECK_EQ(fill(L"use tool file:///{me}").whole, L"C:\\Users\\me");
+        CHECK_EQ(fill(L"use robocopy D:\\empty {d}:. /MIR").whole, L"E:\\");
+        CHECK_EQ(fill(L"use cmd /c del /q {d}:*.*").whole, L"E:\\");
         CHECK(fill(L"use robocopy {proj} {usb}\\backup /MIR").whole.empty() && fill(L"use tool {me}\\Documents").whole.empty() &&
               fill(L"use tool {tries} E:\\").whole.empty());   // E:\ typed in the line itself is there to be seen
         // The block: one wrong line, and no variable is set. Lines that can mean one say what is wrong.

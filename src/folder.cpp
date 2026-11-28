@@ -344,11 +344,13 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
 
 // The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:/*", "E:\x\..", "//srv/share"),
 // or "".
-std::wstring wholeOf(const std::wstring& word, const std::wstring& home) {
+std::wstring wholeOf(std::wstring word, const std::wstring& home) {
+    if (word.size() > 2 && word[1] == L':' && !isSep(word[2])) word.insert(2, 1, L'\\');   // "E:." and "E:*.*": from E:\ too
     // As Windows reads it: "/" is "\", and ".." and the periods at its end are gone.
     std::wstring path = normalizePath(word);
     if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
-    return isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
+    bool letter = path.size() < 2 || path[1] != L':' || (towupper(path[0]) >= L'A' && towupper(path[0]) <= L'Z');   // no "3:"
+    return letter && isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
 }
 
 }  // namespace
@@ -387,8 +389,9 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
                 break;
             }
             to.append(text, at, mark - at);
-            bool server = to.size() >= 2 && isSep(to[to.size() - 1]) && isSep(to[to.size() - 2]);   // "\\{host}"
-            if (starts) starts->push_back(to.size() - (server ? 2 : 0));
+            bool server = to.size() >= 2 && isSep(to[to.size() - 1]) && isSep(to[to.size() - 2]) && !to.ends_with(L"://");
+            if (starts) starts->push_back(to.size());
+            if (starts && server) starts->push_back(to.size() - 2);   // "\\{host}", not "http://{host}"
             to += set->second;
             f.plain = std::min(f.plain, plainness(set->second));
             at = mark + name.size() + 2;
