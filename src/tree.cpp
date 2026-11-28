@@ -395,6 +395,10 @@ bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut) {
             return chose(node);
         return false;
     }
+    case NM_RETURN: {   // Enter opens the selected node as a click does: a program or a web link too (5.5)
+        HTREEITEM node = TreeView_GetSelection(tv_);
+        return node && chose(node);
+    }
     }
     return false;
 }

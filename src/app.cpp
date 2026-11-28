@@ -352,8 +352,9 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     tabDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto&) { return tabDropTarget(pt); });
     // And on a folder in the tree, in that folder. A node that refuses says why in the status bar (5.5).
     // dropBack walks all the paths dragged: worked out once for each node, not at every move of the mouse.
-    treeDrop_ = newDropTarget(wnd_, [this, seen = std::optional<std::wstring>(), back = std::optional<DropBack>()](
-                                        const POINT* pt, const auto& dragged) mutable -> std::optional<std::wstring> {
+    treeDrop_ = newDropTarget(wnd_, [this, seen = std::optional<std::wstring>(), back = std::optional<DropBack>(),
+                                     told = false](const POINT* pt, const auto& dragged) mutable
+                                        -> std::optional<std::wstring> {
         std::optional<std::wstring> dir = tree_.dropTarget(pt);
         if (!pt) {   // the drag is over: the next one carries other paths
             seen.reset();
@@ -364,10 +365,14 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
             back = dir ? dropBack(*dir, dragged) : std::nullopt;
         }
         std::wstring over;
-        if ((!dir || back) && pt && tree_.pathAt(*pt, &over))
+        if ((!dir || back) && pt && tree_.pathAt(*pt, &over)) {
             setMessage(back == DropBack::source ? L"The files come from there"
                        : back                    ? L"A folder can't go into itself"
                                                  : L"Only a folder on this PC takes a drop");
+            told = true;
+        } else if (dir && !back && std::exchange(told, false)) {
+            setMessage(L"");   // over a node that takes the drop: the why of one before goes
+        }
         return dir;
     });
 

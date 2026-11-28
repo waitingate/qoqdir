@@ -2765,6 +2765,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return dragEffect == DROPEFFECT_NONE && !TreeView_GetDropHilight(tree_.hwnd()) &&
                    statusMessage() == L"Only a folder on this PC takes a drop";
         });
+    add(L"...and that goes from the status bar when the drag moves on to a folder that takes it (5.5)",
+        [=, this] {
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            if (!data) return noData();
+            DWORD effect = DROPEFFECT_COPY;
+            treeDrop_->DragEnter(data.get(), MK_LBUTTON, nodePoint(tree_.lastRoot()), &effect);
+            effect = DROPEFFECT_COPY;
+            treeDrop_->DragOver(MK_LBUTTON, nodePoint(two()), &effect);
+            selfTest_->note = L"status: " + statusMessage();
+            treeDrop_->DragLeave();
+        },
+        [=, this] { return selfTest_->note == L"status: "; });
     add(L"(the folder two opened first, as by its arrow)",
         [=, this] {
             CreateDirectoryW(path(L"Bookmarks\\two\\inner").c_str(), nullptr);
@@ -3658,6 +3670,20 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] { return fileText(said).starts_with(toUtf8(dir) + "\n"); }, 20000);
+    // A program's bookmark: arrowing onto it in the tree starts nothing, so Enter has to (5.5).
+    add(L"(a bookmark of that program)", [=, this] { makeShortcut(path(L"Bookmarks\\probe.lnk"), path(kProbe)); },
+        [=] { return bookmarkNodes() == L"one,two,probe,sub"; });
+    add(L"Enter on a program's bookmark in the tree starts it (5.5)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            HWND tv = tree_.hwnd();
+            TreeView_SelectItem(tv, TreeView_GetNextSibling(tv, TreeView_GetNextSibling(tv, one())));
+            SetFocus(tv);
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] { return !fileText(said).empty(); }, 20000);
+    add(L"(remove that bookmark)", [=, this] { DeleteFileW(path(L"Bookmarks\\probe.lnk").c_str()); },
+        [=] { return bookmarkNodes() == L"one,two,sub"; });
     add(L"a terminal starts with its arguments, in the folder asked for (5.3)",
         [=, this] {
             DeleteFileW(said.c_str());

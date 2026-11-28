@@ -462,7 +462,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   the network (a server that is off would freeze the drag), and not a folder
   the files would go back to (4.8). While the drag is over a node that refuses,
   the status bar says why: "Only a folder on this PC takes a drop", "The files
-  come from there" or "A folder can't go into itself".
+  come from there" or "A folder can't go into itself". Over a node that takes
+  the drop, that goes.
 - Backspace in the tree goes up.
 - The splitter sets the tree's width, which is remembered; a drag past the
   window's edge keeps the width shown, not one past it.
@@ -1141,10 +1142,11 @@ result:
     With one tab left, a double-click on it opens no tab; a double-click on the
     empty bar right of it opens one, as "+" does (the bar must claim that spot
     as its own in the hit test, or Windows hands the click to the window behind).
-47. In the tree (a drag simulated inside the process): This PC refuses a file; a
-    closed folder in Bookmarks, one opened and closed before, lights up, opens
-    after a moment while the drag is held over it, and a drop copies the file
-    into it.
+47. In the tree (a drag simulated inside the process): This PC refuses a file,
+    and the status bar's why goes when the drag moves on to a folder that takes
+    it; a closed folder in Bookmarks, one opened and closed before, lights up,
+    opens after a moment while the drag is held over it, and a drop copies the
+    file into it.
 48. A drop on the bookmark shortcut to `sub` in the tree copies the file into `sub`.
     A drag of the file now in `two` is refused on `two`, and one of `sub` on
     that bookmark, and the status bar says why each time.
@@ -1268,7 +1270,8 @@ result:
     The same for Ctrl+`: Windows Terminal (or cmd) in the folder shown, and in
     the home folder on This PC; the key itself is checked by hand. Windows really
     starts a copy of this exe under another name, which shows no window and says
-    how it was started: Enter on it runs it in its own folder, and the call
+    how it was started: Enter on it runs it in its own folder, and so does
+    Enter on a bookmark of it in the tree; the call
     behind Ctrl+` passes on the arguments and the folder asked for. Its name
     typed in quotes, or with a space, a period or both after it, starts nothing
     from the folder shown; a shortcut to it named with two words, typed with a
