@@ -296,7 +296,8 @@ bool isValue(std::wstring_view kind, const std::wstring& value) {
     size_t server = clean.find(L'\\', 2);   // on a share by its server's name: no device ("\\.\pipe"), no server alone
     bool shared = server != clean.npos && server > 2 && server + 1 < clean.size() && clean[2] != L'.' && clean[2] != L'?';
     return all([](wchar_t c) { return c >= 32 && !wcschr(L"\"<>|?*", c); }) && value.find(L':', 2) == value.npos &&
-           isAbsolutePath(clean) && (clean[1] == L':' || shared) && (samePath(clean, value) || samePath(clean + L'\\', value));
+           isAbsolutePath(clean) && (clean[1] == L':' || shared) &&
+           (samePath(clean, value) || samePath(clean + L'\\', value));
 }
 
 // The variables the notes set: what stands between a line "set on" and the next line "set off", a line each as
@@ -349,11 +350,12 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
 // The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:/*", "E:\x\..", "//srv/share"),
 // or "".
 std::wstring wholeOf(std::wstring word, const std::wstring& home) {
-    if (word.size() > 2 && word[1] == L':' && !isSep(word[2])) word.insert(2, 1, L'\\');   // "E:." and "E:*.*": from E:\ too
-    // As Windows reads it: "/" is "\", and ".." and the periods at its end are gone.
+    // "E:." and "E:*.*" are of E:\ too. As Windows reads it: "/" is "\", and ".." and the periods at its end are gone.
+    if (word.size() > 2 && word[1] == L':' && !isSep(word[2])) word.insert(2, 1, L'\\');
     std::wstring path = normalizePath(word);
     if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
-    bool letter = path.size() < 2 || path[1] != L':' || (towupper(path[0]) >= L'A' && towupper(path[0]) <= L'Z');   // no "3:"
+    // A drive is a letter: "3:" is none.
+    bool letter = path.size() < 2 || path[1] != L':' || (towupper(path[0]) >= L'A' && towupper(path[0]) <= L'Z');
     return letter && isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
 }
 

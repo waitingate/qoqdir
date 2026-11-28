@@ -731,7 +731,8 @@ that is on a monitor.
   leave their paths the same way. A path in the notes is text, and dragged out
   it is text, not the file. Dragged onto the address bar, it is put there to
   go to or to run (5.3).
-- Ctrl+Enter takes the line the caret is in to the address bar and goes on
+- Ctrl+Enter takes the line the caret is in (with lines selected, the first of
+  them) to the address bar and goes on
   from there, as if it had been typed (5.3): a folder opens, a command runs. An
   empty line, or one of only blanks and quotes, does nothing. The line is not
   left in the address bar, however it ends (a path that can't be read, a
@@ -769,9 +770,11 @@ that is on a monitor.
 
   No value is empty, holds a quote, or starts with the `-` or `/` that makes
   an option of a word. Nor does one hold a character that Windows would hand
-  an older program as another: such a program reads its command line in the
-  system's code page, where a full-width quote becomes a plain one and the
-  word would end there.
+  an older program as a plain sign: such a program reads its command line in
+  the system's code page, where a full-width quote becomes a plain one and the
+  word would end there. A letter with no place in that code page does pass,
+  and reaches such a program as "?": refused, Chinese folder names could be
+  no values on a PC set to a Western code page.
   One line that is none of these, a name set twice, a `set on` with no
   `set off` or a second `set on`, and no variable is set at all: a value
   never comes from half a block. The status bar says what is wrong when a
