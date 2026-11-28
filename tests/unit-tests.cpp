@@ -260,6 +260,10 @@ int main(int argc, char** argv) {
     CHECK(!samePath(L"C:\\Users", L"C:\\User"));
     CHECK_EQ(extensionOf(L"Photo.JPG"), L".jpg");
     CHECK_EQ(extensionOf(L"README"), L"");
+    // As Windows finds one (PathFindExtensionW): none with a blank or a backslash after the period (5.3).
+    CHECK_EQ(extensionOf(L"Mr. Smith"), L"");
+    CHECK_EQ(extensionOf(L"v1.2\\notes"), L"");
+    CHECK_EQ(extensionOf(L"v1.2 notes.txt"), L".txt");
     CHECK(isShortcut(L"C:\\Bookmarks\\Work.LNK") && isShortcut(L"site.url") && !isShortcut(L"notes.txt"));
 
     // sortItems: folders first, natural number order, ties by name

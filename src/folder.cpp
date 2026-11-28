@@ -46,10 +46,12 @@ std::wstring_view trimmed(std::wstring_view s) {
     return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(kBlanks) - from + 1);
 }
 
-// Pointer to the extension inside name (".txt"), or to the terminating zero.
+// Pointer to the extension inside name (".txt"), or to the terminating zero. As Windows finds one: none with a blank or
+// a backslash after its period ("Mr. Smith"), or a program's name typed so would pass for a document (5.3).
 const wchar_t* extPtr(const std::wstring& name) {
     size_t dot = name.find_last_of(L'.');
-    return dot == std::wstring::npos ? name.c_str() + name.size() : name.c_str() + dot;
+    bool none = dot == std::wstring::npos || name.find_first_of(L" \\", dot) != std::wstring::npos;
+    return name.c_str() + (none ? name.size() : dot);
 }
 
 }  // namespace

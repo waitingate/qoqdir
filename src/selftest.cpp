@@ -1720,6 +1720,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = commandProgram(L"www.qoqdir-test.com").value_or(L"(none)");
             return selfTest_->note == L"http://www.qoqdir-test.com" && !commandProgram(L"qoqdir-test.com");
         });
+    // Windows sees no extension there ("Mr. Smith"), and would run a "Mr. Smith.exe" in the folder shown.
+    add(L"a name with a blank after its period is a program's, not a document's, as Windows reads it (5.3)", nullptr,
+        [=, this] {
+            selfTest_->note = commandProgram(L"qoq. notonpath").value_or(L"(none)");
+            return !commandProgram(L"qoq. notonpath");
+        });
 
     add(L"(open This PC)", [=, this] { open(L"", Nav::New); }, [=, this] { return at(L""); });
     add(L"typing . on This PC says Can't find (not handed to Windows, which opens Explorer)",
@@ -3644,6 +3650,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *strayRan = runCommand(wnd_, L" \"my probe.lnk\" ", dir);
         },
         [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    // Its first word looks like a document's name, but there is none of that name: all of it is the name then.
+    add(L"...and so does one whose first word has a period in it (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            makeShortcut(path(L"v1.2 probe.lnk"), path(kProbe));
+            *strayRan = runCommand(wnd_, L"v1.2 probe.lnk", dir);
+        },
+        [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    removeListed(L"(remove that shortcut)", L"v1.2 probe.lnk");
+    // Here a file: one, which opens the shortcut, and so the program with no window to show.
+    add(L"a web address with a blank in it goes to Windows whole (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            std::wstring url = L"file:///" + path(L"my probe.lnk");
+            std::replace(url.begin(), url.end(), L'\\', L'/');
+            *strayRan = runCommand(wnd_, url, dir);
+        },
+        [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
     // A line of the notes asks before it runs a command or opens a file (5.12). A test answers in the user's place:
     // 0 no, 1 yes, 2 yes with "Don't ask again".
     auto asked = std::make_shared<std::vector<std::wstring>>();
@@ -3824,6 +3848,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             refresh();
         },
         [=, this] { return !exists(decoyDir) && idle() && !listed(probe + L" sub"); });
+    // A program on the PATH that does not start (here no program at all; a no to Windows' question for one is the same)
+    // ends it there: a file all of the line names in the folder shown would open in its place.
+    add(L"a typed program on the PATH that does not start is not looked for as a file in the folder shown (5.3)",
+        [=, this] {
+            writeFile(path(L"bad.exe"));   // "x": found by its name, and Windows starts nothing of it
+            makeShortcut(path(L"bad.exe probe.lnk"), path(kProbe));
+            DeleteFileW(said.c_str());
+            *strayRan = runCommand(wnd_, L"bad.exe probe.lnk", dir);
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
+    removeListed(L"(remove that program)", L"bad.exe");
+    removeListed(L"(and that shortcut)", L"bad.exe probe.lnk");
     add(L"(the PATH as it was, and the notes empty)",
         [=, this] {
             SetEnvironmentVariableW(L"PATH", pathBefore->c_str());

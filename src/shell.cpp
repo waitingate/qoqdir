@@ -507,14 +507,17 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
         if (!file) return false;   // a program name on neither PATH nor App Paths: never run from the folder (5.3)
         return shellExecute(owner, kFromWorker, nullptr, file->c_str(), args, dir);
     };
-    // "notepad file.txt": a first word that names something is that, with the rest as its arguments. Only else is all
-    // of the line one name in the folder shown ("my notes.txt"), and never one with a folder in it: Windows looks there
-    // first and adds .exe, so "tool sub\x" would run a "<folder>\tool sub\x.exe" put there (5.3).
+    // "notepad file.txt": a first word that names something is that, with the rest as its arguments: a program on the
+    // PATH, or a document that opens. Only else is all of the line one name in the folder shown ("my notes.txt",
+    // "v1.2 notes.txt"), and never one with a folder in it: Windows looks there first and adds .exe, so "tool sub\x"
+    // would run a "<folder>\tool sub\x.exe" put there (5.3). A web address is one, blanks and all ("...?q=a b").
     size_t space = command.find(L' ');
-    if (space != std::wstring::npos && !quoted) {
-        if (std::optional<std::wstring> program = commandProgram(command.substr(0, space)))
-            return run(program, command.c_str() + space + 1);
-        if (command.find_first_of(L"\\/") != std::wstring::npos) return false;
+    if (space != std::wstring::npos && !quoted && !PathIsURLW(command.c_str())) {
+        std::wstring first = command.substr(0, space);
+        std::optional<std::wstring> program = commandProgram(first);
+        if (program && run(program, command.c_str() + space + 1)) return true;
+        // A program found by its name that did not start (a no to Windows' question for it) ends it there too.
+        if ((program && *program != first) || command.find_first_of(L"\\/") != std::wstring::npos) return false;
     }
     return run(commandProgram(command), nullptr);
 }

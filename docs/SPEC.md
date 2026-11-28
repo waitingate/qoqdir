@@ -324,14 +324,19 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     A program named without a folder (`cmd`, `code`) is the one on the PATH, as
     the Run box finds it, never a file of that name in the current folder, where
     Windows would look first (a stranger's `cmd.exe` in Downloads would run). A
-    document's name (`notes.txt`) still opens the current folder's own.
+    document's name (`notes.txt`) still opens the current folder's own. A name
+    has an extension as Windows reads one: none where a blank comes after its
+    period, so `Mr. Smith` is a program's name, never a `Mr. Smith.exe` there.
     With several words, a first word that names something (a program on the
-    PATH, a document) is that, with the rest as its arguments: `notepad my
-    notes.txt`. Only else is all of the line one name in the current folder,
-    a document of several words (`my notes.txt`), and never one with a `\` or
-    `/` in it: Windows looks in the current folder first and adds `.exe`, so
-    `tool sub\x` would run a `tool sub\x.exe` put in a folder named `tool sub`
-    there.
+    PATH, a document that opens) is that, with the rest as its arguments:
+    `notepad my notes.txt`. Only else is all of the line one name in the
+    current folder, a document of several words (`my notes.txt`, `v1.2
+    notes.txt`), and never one with a `\` or `/` in it: Windows looks in the
+    current folder first and adds `.exe`, so `tool sub\x` would run a `tool
+    sub\x.exe` put in a folder named `tool sub` there. A program on the PATH
+    that does not start (a no to Windows' question for it) ends it there too:
+    `regedit import.reg` opens no file of that whole name. A web address is
+    one, blanks and all (`https://example.com/?q=two words`).
     Blanks around what is typed are no part of it, and nor is one pair of
     quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and
     in quotes all of the line is one name, so `"notepad notes.txt"` opens a
@@ -927,7 +932,9 @@ At least these, with concrete examples:
   a's).
 - Listing a real folder: no `.` or `..`, a missing folder gives an error, This PC
   lists at least one drive, and a path that is a file is reported as one.
-- Spotting shortcuts by extension (`.lnk`, `.url`, any letter case).
+- Spotting shortcuts by extension (`.lnk`, `.url`, any letter case), and an
+  extension as Windows reads one (none with a blank or a backslash after the
+  period).
 - Drops: a plain drag that could move files is passed on as a right-button drag
   (Windows then asks); one with Ctrl, Shift or Alt held, one that can only copy,
   a right-drag and the drop itself (no button down) are passed on as they are.
@@ -1148,7 +1155,8 @@ result:
     Windows' own program: no `Can't find`. A typed command's program is looked
     up and started on a worker: the key press returns before its reply. A name
     that ends as a program's does and starts with `www.` is found as a web
-    address, with `http://` in front; without the `www.` it is no program.
+    address, with `http://` in front; without the `www.` it is no program. A
+    name with a blank after its period is no document's name.
 55. Expanding a tree folder with 10,000 subfolders: all are shown, and the window
     never waits half a second.
 56. The colours for a high-contrast theme (applied directly: the test never
@@ -1250,9 +1258,10 @@ result:
     typed in quotes, or with a space, a period or both after it, starts nothing
     from the folder shown; a shortcut to it named with two words, typed with a
     space after it, starts it, and so does that name in quotes with blanks
-    around them. Ctrl+Enter on a notes line that names the shortcut asks first
-    (a test answers): with a no nothing runs and the status bar says so, with
-    a yes it runs. A line of over 500 characters is not run, nor one with
+    around them, one named `v1.2 probe.lnk`, and a `file:///` address of the
+    shortcut with the blank in it. Ctrl+Enter on a notes line that names the
+    shortcut asks first (a test answers): with a no nothing runs and the status
+    bar says so, with a yes it runs. A line of over 500 characters is not run, nor one with
     U+202E in it, and a path that can't be read leaves no line in the address
     bar. A held Ctrl+Enter's repeat goes nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
@@ -1260,7 +1269,9 @@ result:
     variable makes it work on all of `C:\` asks all the same, and with a no
     nothing runs. With the test folder on the PATH, the copy's name typed
     with a later word that holds a folder runs the copy with that word, not a
-    copy put in a folder named after the line's first words. A `use` line runs the copy
+    copy put in a folder named after the line's first words, and a program
+    on the PATH that does not start opens no shortcut that all of the line
+    names. A `use` line runs the copy
     with its variables filled in, the value with a blank in quotes, as the
     question showed it. Without `use` it does not run, a wrong line in the
     block stops it, and with a value that has a blank in it cmd is not
