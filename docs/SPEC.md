@@ -754,7 +754,8 @@ that is on a monitor.
     `-` nor a period (`server01`);
   - `path`: a full path as Windows itself writes it, on a drive or a share
     (`D:\my work`, `\\server\share\dir`, `E:\`): no `..`, no `/`, and none of
-    the characters that no file's name has (`" < > | ? *`, a second `:`). A
+    the characters that no file's name has (`" < > | ? *`, a second `:`); no
+    device either (`\\.\pipe\x`), and no server without a share. A
     backslash at its end is dropped, and the drive's letter is a capital.
 
   No value is empty, holds a quote, or starts with the `-` or `/` that makes
@@ -770,8 +771,9 @@ that is on a monitor.
   (said before any other: the lines after the block are no settings), "The
   notes have a second \"set on\"".
   A line of the block itself, `set on` and `set off` among them, is nothing to
-  go to or to run: Ctrl+Enter on it asks nothing, and the status bar says how
-  the block stands, "4 variables set" or what is wrong in it.
+  go to or to run, and nor is one of a later block: Ctrl+Enter on it asks
+  nothing, and the status bar says how the block stands, "4 variables set" or
+  what is wrong in it.
 - A line that starts with the word `use` and has a `{name}` in it has each
   `{name}` filled in with its value: a line of the notes (Ctrl+Enter), and
   one typed or dropped in the address bar alike, after its `%VARIABLES%`

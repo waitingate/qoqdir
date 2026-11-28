@@ -293,8 +293,10 @@ bool isValue(std::wstring_view kind, const std::wstring& value) {
         return all([](wchar_t c) { return IsCharAlphaNumericW(c) || (c && wcschr(L"_-.", c)); }) && value[0] != L'-' &&
                value[0] != L'.';
     std::wstring clean = normalizePath(value);
+    size_t server = clean.find(L'\\', 2);   // on a share by its server's name: no device ("\\.\pipe"), no server alone
+    bool shared = server != clean.npos && server > 2 && server + 1 < clean.size() && clean[2] != L'.' && clean[2] != L'?';
     return all([](wchar_t c) { return c >= 32 && !wcschr(L"\"<>|?*", c); }) && value.find(L':', 2) == value.npos &&
-           isAbsolutePath(clean) && (samePath(clean, value) || samePath(clean + L'\\', value));
+           isAbsolutePath(clean) && (clean[1] == L':' || shared) && (samePath(clean, value) || samePath(clean + L'\\', value));
 }
 
 // The variables the notes set: what stands between a line "set on" and the next line "set off", a line each as
@@ -309,6 +311,7 @@ struct Sets {
 Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
     Sets sets;
     int block = 0;   // before the block, in it, after it
+    bool inside = false;   // in a block, the first or a later one
     auto wrong = [&](std::wstring why) {
         if (sets.error.empty()) sets.error = std::move(why);
     };
@@ -317,7 +320,8 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
         std::wstring_view line = trimmed(notes.substr(at, end - at));
         at = end + 1;
         bool on = line == L"set on", off = line == L"set off";
-        if (!line.empty() && line == asked && (on || off || block == 1)) sets.asked = true;
+        if (!line.empty() && line == asked && (on || off || inside)) sets.asked = true;
+        inside = (inside || on) && !off;
         if (on) {
             if (block++) wrong(L"The notes have a second \"set on\"");
         } else if (off && block == 1) {

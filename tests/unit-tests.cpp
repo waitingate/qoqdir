@@ -567,7 +567,8 @@ int main(int argc, char** argv) {
                                    L"name a = a\"b", L"path a = work\\x", L"path a = D:", L"path a = D:\\a\\..\\b",
                                    L"path a = D:\\a\\.", L"path a = D:/a", L"path a = D:\\a\"b", L"path a = \"D:\\a\"",
                                    L"path a = D:\\a*", L"path a = D:\\a:b", L"path a = D:\\a\\\\", L"path a = D:\\a.",
-                                   L"path a = \\\\?\\D:\\a", L"path a = D:\\a\tb"})
+                                   L"path a = \\\\?\\D:\\a", L"path a = D:\\a\tb", L"path a = \\\\.\\PhysicalDrive0",
+                                   L"path a = \\\\.\\pipe\\x", L"path a = \\\\x", L"path a = \\\\\\"})
             CHECK(!block(bad).error.empty());
         CHECK_EQ(block(L"path a = d:\\my work\\").text, L"tool \"D:\\my work\"");   // kept as Windows writes it
         CHECK_EQ(block(L"number a = 3x").error, L"Not a number: 3x");
@@ -588,6 +589,8 @@ int main(int argc, char** argv) {
         CHECK_EQ(stands(L"set on\r\nnumber a = 3x\r\nname b = x\r\nset off", L"name b = x"), L"wrong: Not a number: 3x");
         CHECK_EQ(stands(L"set on\r\nnumber a = 3", L"set on"), L"wrong: \"set on\" has no \"set off\"");
         CHECK_EQ(stands(L"just text\r\nset off", L"set off"), L"0 variables set");
+        CHECK_EQ(stands(L"set on\r\nnumber a = 3\r\nset off\r\nset on\r\nnumber b = 4\r\nset off", L"number b = 4"),
+                 L"wrong: The notes have a second \"set on\"");   // a later block's line is the blocks' too
 
         // Which programs read their arguments as commands, and how much of a value they take.
         CHECK(shellOf(L"C:\\Windows\\System32\\cmd.exe") == 1 && shellOf(L"CMD") == 1 && shellOf(L"pwsh.EXE") == 1 &&
