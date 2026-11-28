@@ -727,7 +727,10 @@ that is on a monitor.
   go to or to run (5.3).
 - Ctrl+Enter takes the line the caret is in to the address bar and goes on
   from there, as if it had been typed (5.3): a folder opens, a command runs. An
-  empty line, or one of only blanks and quotes, does nothing.
+  empty line, or one of only blanks and quotes, does nothing. The line is not
+  left in the address bar, however it ends (a path that can't be read, a
+  program not found, a no): the folder's path is back there at once, as Enter
+  there would run the line unasked.
 - Before such a line runs a command or opens a file, Qoqdir asks: "Run this
   line from the notes?" or "Open this file from the notes?", with the line
   shown whole, in rows of 80 characters. The user did not type it just now:
@@ -810,8 +813,7 @@ that is on a monitor.
     line with the values in. Typed by hand, a line that goes no further (a
     no, or a line that can't be filled in or shown) stays in the address
     bar, selected, to be put right, as a path that doesn't work does (5.3).
-    A line of the notes goes from the address bar again: Enter there would
-    run it unasked.
+    A line of the notes is not left there at all (above).
   - When a word of the command with a value in it names all of a drive, a
     share or the home folder, as Windows reads it, from its start or from
     where a value in it starts (the two slashes before a server's name with
@@ -1231,7 +1233,8 @@ result:
     around them. Ctrl+Enter on a notes line that names the shortcut asks first
     (a test answers): with a no nothing runs and the status bar says so, with
     a yes it runs. A line of over 500 characters is not run, nor one with
-    U+202E in it. A line that is
+    U+202E in it, and a path that can't be read leaves no line in the address
+    bar. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked. A `use` line whose
     variable makes it work on all of `C:\` asks all the same, and with a no

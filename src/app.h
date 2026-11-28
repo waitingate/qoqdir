@@ -27,7 +27,7 @@ struct Origin {
     bool typed = false;      // typed in the address bar: a file is opened instead
     std::wstring shortcut;   // opened from this shortcut: if it leads to a file, Windows opens the shortcut
     bool asks = false;       // the user is asked before a file is opened: a line of the notes, or with their values in
-    bool notes = false;      // a line of the notes, not typed by hand: a no takes it out of the address bar again
+    bool notes = false;      // a line of the notes, not typed by hand: it is not left in the address bar
 
     static Origin addressBar(bool asks = false, bool notes = false) { return {true, {}, asks, notes}; }
     static Origin fromShortcut(std::wstring lnk) { return {false, std::move(lnk)}; }

@@ -3686,6 +3686,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return quiet() && asked->empty() && message() == L"A character in it does not show: not run from the notes";
         });
+    // Left in the address bar, Enter there would open it unasked once it can be read.
+    add(L"a line of the notes is not left in the address bar: here a path that can't be read (5.12)",
+        [=, this] { noteLine(path(L"no such folder\\setup.exe"), 1); },
+        [=, this] {
+            return quiet() && asked->empty() && windowText(address_) == locationText(tab().path) && GetFocus() != address_;
+        });
     add(L"a line that is a file's path asks before the file is opened, and with a no it is not (5.12)",
         [=, this] { noteLine(path(kProbe), 0); },
         [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });

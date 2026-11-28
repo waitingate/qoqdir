@@ -1402,8 +1402,8 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
         openFile(wnd_, p.origin.shortcut);
     } else if (p.origin.typed && listing.isFile) {   // a file or shortcut typed in the address bar
         if (p.origin.asks && !mayRun(true, listing.path)) {
-            if (p.origin.notes) showLocation(true);   // the notes' line goes: Enter there would open it unasked
-            else if (GetFocus() == list_.hwnd()) focusEdit(address_);   // what was typed stays, to be put right (5.3)
+            // What was typed stays, to be put right (5.3); a line of the notes is not in the address bar any more.
+            if (!p.origin.notes && GetFocus() == list_.hwnd()) focusEdit(address_);
         } else if (isShortcut(listing.path)) {
             openShortcut(listing.path, false);   // a folder opens here; a program or web link is Windows' (4.4)
         } else {
@@ -1411,8 +1411,9 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
             showLocation(true);   // the tab stays: what the user types there meanwhile stays too (5.3)
         }
     } else {
-        // Let the user fix what they typed (5.3), unless they moved on: a dead share fails a minute later.
-        if (p.origin.typed && GetFocus() == list_.hwnd()) focusEdit(address_);
+        // Let the user fix what they typed (5.3), unless they moved on: a dead share fails a minute later. A line of the
+        // notes is not in the address bar any more.
+        if (p.origin.typed && !p.origin.notes && GetFocus() == list_.hwnd()) focusEdit(address_);
         // A history entry whose folder is gone is dropped, so Back/Forward can move past it.
         Tab& t = tab();
         std::vector<std::wstring>& history = p.nav == Nav::Back ? t.back : t.forward;
@@ -1474,11 +1475,11 @@ void App::goToTyped(bool notes) {
         return;
     }
     std::wstring typed = expandVars(text);   // only what the user typed has its %VARS% expanded (a command's too)
-    // A line that goes no further: typed by hand, it stays, selected, to be put right (5.3); a line of the notes goes
-    // from the address bar again, as Enter there would run it unasked.
+    // A line of the notes goes on from the address bar but is not left there, however it ends: Enter there would run it
+    // unasked (5.12). A line typed by hand that goes no further stays, selected, to be put right (5.3).
+    if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
     auto stop = [&] {
-        if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
-        else focusEdit(address_);
+        if (!notes) focusEdit(address_);
     };
     // A line that starts with "use" has the notes' variables filled in (5.12). Their values were not typed just now
     // either: it asks as a line of the notes does.
@@ -1508,8 +1509,7 @@ void App::goToTyped(bool notes) {
     // whose first word a variable filled in is a path or nothing (5.12).
     if ((relative && tab().path.empty()) || fill.path) {
         warn(L"Can't find \"" + (fill.path ? typed : text) + L"\"");
-        focusEdit(address_);   // left selected, like a bad path, so it can be corrected (5.3)
-        return;
+        return stop();   // left selected, like a bad path, so it can be corrected (5.3)
     }
     if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
