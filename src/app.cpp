@@ -1572,8 +1572,9 @@ void App::activate(bool inNewTab) {
     for (const auto& f : files) openFile(wnd_, f);
     if (dirs.size() == 1 && !inNewTab) {
         open(dirs[0], Nav::New);
-    } else {
-        for (const auto& d : dirs) newTab(d, false);   // several folders: background tabs
+    } else if (!dirs.empty()) {   // several folders: background tabs, the bar drawn once for them all, not once each
+        for (const auto& d : dirs) tabs_.push_back(makeTab(d));
+        showTabs();
     }
 }
 
@@ -1725,6 +1726,9 @@ std::optional<std::wstring> App::tabDropTarget(const POINT* screenPt) {
 // as Windows' menus mark the chosen option: Windows draws that tab white and taller, which alone is easy to miss.
 void App::showTabs() {
     dropTab_ = -1;   // the tabs are rebuilt, with the current one shown
+    // Not drawn while the tabs go in: the bar draws itself after each one, and a few hundred held the window for
+    // seconds.
+    SendMessageW(tabBar_, WM_SETREDRAW, FALSE, 0);
     TabCtrl_DeleteAllItems(tabBar_);
     RECT bar{};
     GetClientRect(tabBar_, &bar);
@@ -1753,6 +1757,8 @@ void App::showTabs() {
     SelectObject(dc, old);
     ReleaseDC(tabBar_, dc);
     TabCtrl_SetCurSel(tabBar_, active_);
+    SendMessageW(tabBar_, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(tabBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
 // The tab's folder as a shortcut in Bookmarks, shown in the tree at once (5.6).

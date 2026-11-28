@@ -1627,6 +1627,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
         },
         [=, this] { return !list_.renaming() && GetFocus() == list_.hwnd(); });
+    // Enter on many folders: a background tab each (5.4), the tab bar filled and drawn once for them all. Filled
+    // again for each tab, it held the window for minutes with a few hundred, and drawn after each, for seconds.
+    add(L"(a folder of 400 folders)",
+        [=, this] {
+            CreateDirectoryW(path(L"many").c_str(), nullptr);
+            for (int i = 0; i < 400; ++i) CreateDirectoryW(path(L"many\\" + std::to_wstring(i)).c_str(), nullptr);
+            open(path(L"many"), Nav::New);
+        },
+        [=, this] { return tabs_.size() == 1 && at(path(L"many")) && list_.count() == 400; }, 20000);
+    add(L"Enter on 400 folders opens a background tab for each without holding the window (4.1)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.selectAll();
+            t0 = nowMs();
+            selfTestKey(VK_RETURN);
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] { return tabs_.size() == 401 && keyMs < 1000; });
+    add(L"(close those tabs, and remove that folder)",
+        [=, this] {
+            closeOtherTabs(active_);
+            open(dir, Nav::New);
+        },
+        [=, this] {
+            if (at(dir) && exists(path(L"many"))) deleteTree(path(L"many"));
+            // Gone from the list too, so Windows has told of it here: told later, it would come to the watch of a
+            // folder in this one, which watches this one for its own removal, and read that folder again.
+            return tabs_.size() == 1 && at(dir) && !exists(path(L"many")) && !listed(L"many") && !refreshQueued_;
+        }, 20000);
     // A refresh asked for while a move is out is about the folder it was asked in, and the move may land elsewhere.
     // These steps go on in quieter folders than the test folder, whose earlier changes are still being reported.
     auto readsBefore = std::make_shared<UINT>(0);

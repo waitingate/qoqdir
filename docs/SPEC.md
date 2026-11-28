@@ -1258,7 +1258,8 @@ result:
     rename box opened while a move is out is gone when the move lands, and the
     name typed in it is not given to the file; so it is when the saved tabs come
     in after Ctrl+O. A rename that waits for a read opens no box once the
-    address bar has the focus. A
+    address bar has the focus. Enter on 400 folders opens their 400 background
+    tabs within a second. A
     notice the old watch sent before it went reads nothing, and one from the
     watch it has now reads the folder again. A move to the folder shown
     leaves what the user types into the address bar meanwhile; a Back to that
