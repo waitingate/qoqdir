@@ -397,7 +397,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - one shortcut (`.lnk`) to a folder opens that folder in this tab (Ctrl+Enter:
     in a new background tab). A shortcut to anything else, and `.url` web links,
     are opened by Windows. The context menu's Open on a shortcut does the same.
-  - files are opened by Windows; opening more than 15 at once asks first;
+  - files are opened by Windows; opening more than 15 at once asks first (a
+    held Enter's repeat is no answer, 5.9);
   - several folders open in new background tabs, one each;
   - Ctrl+Enter or Ctrl+double-click opens folders in new background tabs.
 - Middle-click on a folder opens it in a new background tab.
@@ -630,8 +631,9 @@ Keys are handled only for Qoqdir's own window. Dialogs opened from it
 A held Enter repeats, and Enter (with Ctrl or Alt too) does what it does once,
 at the first press: the repeats go on into nothing that takes the focus then,
 such as the list after a folder opened from the address bar or the notes, or
-the question before a line of the notes runs (5.12). In the notes, Enter
-alone types new lines as ever.
+a question Qoqdir asks then: before a line of the notes runs (5.12), or
+before more than 15 files open (5.4). In the notes, Enter alone types new
+lines as ever.
 
 ### 5.10 Command line
 Options start with `-`, and the folder options take their folder after `=`.

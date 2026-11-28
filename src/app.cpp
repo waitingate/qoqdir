@@ -196,12 +196,21 @@ LRESULT CALLBACK hintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
     return r;
 }
 
-// While the question before a notes line runs is up (mayRun): an Enter that is a held key's repeat (bit 30, the key was
-// down already) is no answer, so the key that asked can't answer as well.
+// While a question is up: an Enter that is a held key's repeat (bit 30, the key was down already) is no answer, so the
+// key that asked can't answer as well.
 LRESULT CALLBACK heldEnter(int code, WPARAM wp, LPARAM lp) {
     auto* m = reinterpret_cast<const MSG*>(lp);
     bool held = code >= 0 && m->message == WM_KEYDOWN && m->wParam == VK_RETURN && (m->lParam & (1 << 30));
     return held ? TRUE : CallNextHookEx(nullptr, code, wp, lp);
+}
+
+// The answer to a question asked with heldEnter in place (mayRun, activate).
+template <class Ask>
+auto ignoringHeldEnter(Ask ask) {
+    HHOOK held = SetWindowsHookExW(WH_MSGFILTER, heldEnter, nullptr, GetCurrentThreadId());
+    auto answer = ask();
+    if (held) UnhookWindowsHookEx(held);
+    return answer;
 }
 
 // qoqdir.ini's [Window] section in one read: each GetPrivateProfileStringW opens and reads the whole file again, and
@@ -1543,10 +1552,9 @@ void App::activate(bool inNewTab) {
         }
         (folder ? dirs : files).push_back(path);
     }
-    if (files.size() > 15 &&
-        MessageBoxW(wnd_, (L"Open " + std::to_wstring(files.size()) + L" files?").c_str(), kAppName,
-                    MB_OKCANCEL | MB_ICONQUESTION) != IDOK)
-        return;
+    std::wstring many = L"Open " + std::to_wstring(files.size()) + L" files?";
+    auto ask = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
+    if (files.size() > 15 && ignoringHeldEnter(ask) != IDOK) return;
     for (const auto& f : files) openFile(wnd_, f);
     if (dirs.size() == 1 && !inNewTab) {
         open(dirs[0], Nav::New);
@@ -2126,9 +2134,7 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
         if (whole.empty()) ask.pszVerificationText = L"Don't ask again";
         int button = 0;
         BOOL never = FALSE;
-        HHOOK held = SetWindowsHookExW(WH_MSGFILTER, heldEnter, nullptr, GetCurrentThreadId());
-        TaskDialogIndirect(&ask, &button, nullptr, &never);
-        if (held) UnhookWindowsHookEx(held);
+        ignoringHeldEnter([&] { return TaskDialogIndirect(&ask, &button, nullptr, &never); });
         answer = button != IDOK ? 0 : never ? 2 : 1;
     }
     if (answer == 2) {   // kept at once, as only this window knows of it (saveSettings)
