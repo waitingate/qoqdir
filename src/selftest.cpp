@@ -3802,6 +3802,28 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN, true);
         },
         [=, this] { return quiet() && asked->empty() && message() == L"Not a number: 3x"; });
+    // A typed line whose later word holds a folder: Windows would take all of it as a file's name in the folder shown,
+    // and add .exe ("qoqdir-probe.exe sub\qoqdir-probe" is "<folder>\qoqdir-probe.exe sub\qoqdir-probe.exe").
+    const std::wstring decoyDir = path(probe + L" sub"), decoy = joinPath(decoyDir, kProbe);
+    add(L"(a folder named after a typed line's first words, with a program in it)",
+        [=] {
+            CreateDirectoryW(decoyDir.c_str(), nullptr);
+            CopyFileW(path(kProbe).c_str(), decoy.c_str(), FALSE);
+        },
+        [=] { return exists(decoy); });
+    add(L"a typed program on the PATH runs with the rest as its arguments, never a file all of the line names in the "
+        L"folder shown (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            goTo(probe + L" sub\\qoqdir-probe");
+        },
+        [=] { return fileText(said).ends_with(" sub\\qoqdir-probe") && !exists(decoy + L".said"); }, 20000);
+    add(L"(remove that folder)",
+        [=, this] {
+            deleteTree(decoyDir);
+            refresh();
+        },
+        [=, this] { return !exists(decoyDir) && idle() && !listed(probe + L" sub"); });
     add(L"(the PATH as it was, and the notes empty)",
         [=, this] {
             SetEnvironmentVariableW(L"PATH", pathBefore->c_str());

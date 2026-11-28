@@ -499,19 +499,24 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
         return from == text.npos ? std::wstring_view{} : text.substr(from, to - from + 1);
     };
     std::wstring_view all = bare(typed);
-    if (all.size() > 1 && all.front() == L'"' && all.find(L'"', 1) == all.size() - 1) all = bare(all.substr(1, all.size() - 2));
+    bool quoted = all.size() > 1 && all.front() == L'"' && all.find(L'"', 1) == all.size() - 1;   // one name, then
+    if (quoted) all = bare(all.substr(1, all.size() - 2));
     std::wstring command(all);
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
     auto run = [&](std::optional<std::wstring> file, const wchar_t* args) {
         if (!file) return false;   // a program name on neither PATH nor App Paths: never run from the folder (5.3)
         return shellExecute(owner, kFromWorker, nullptr, file->c_str(), args, dir);
     };
-    if (run(commandProgram(command), nullptr)) return true;
-    // "notepad file.txt": program first, the rest as arguments.
+    // "notepad file.txt": a first word that names something is that, with the rest as its arguments. Only else is all
+    // of the line one name in the folder shown ("my notes.txt"), and never one with a folder in it: Windows looks there
+    // first and adds .exe, so "tool sub\x" would run a "<folder>\tool sub\x.exe" put there (5.3).
     size_t space = command.find(L' ');
-    if (space == std::wstring::npos) return false;
-    std::wstring args = command.substr(space + 1);
-    return run(commandProgram(command.substr(0, space)), args.c_str());
+    if (space != std::wstring::npos && !quoted) {
+        if (std::optional<std::wstring> program = commandProgram(command.substr(0, space)))
+            return run(program, command.c_str() + space + 1);
+        if (command.find_first_of(L"\\/") != std::wstring::npos) return false;
+    }
+    return run(commandProgram(command), nullptr);
 }
 
 Ran runFilled(HWND owner, const std::wstring& line, const std::wstring& workDir, int plain) {

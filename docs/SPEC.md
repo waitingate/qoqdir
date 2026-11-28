@@ -325,10 +325,17 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     the Run box finds it, never a file of that name in the current folder, where
     Windows would look first (a stranger's `cmd.exe` in Downloads would run). A
     document's name (`notes.txt`) still opens the current folder's own.
+    With several words, a first word that names something (a program on the
+    PATH, a document) is that, with the rest as its arguments: `notepad my
+    notes.txt`. Only else is all of the line one name in the current folder,
+    a document of several words (`my notes.txt`), and never one with a `\` or
+    `/` in it: Windows looks in the current folder first and adds `.exe`, so
+    `tool sub\x` would run a `tool sub\x.exe` put in a folder named `tool sub`
+    there.
     Blanks around what is typed are no part of it, and nor is one pair of
-    quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and a
-    document's name of several words opens in quotes or with a space after
-    it. Windows also reads a name without quotes inside it and without a
+    quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and
+    in quotes all of the line is one name, so `"notepad notes.txt"` opens a
+    document of that name. Windows also reads a name without quotes inside it and without a
     period after it, so spelled that way (`"cmd" /k`, `cmd.exe.`) a name would
     get to the folder's file all the same: it is run from nowhere, and counts
     as not found.
@@ -1247,7 +1254,9 @@ result:
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked. A `use` line whose
     variable makes it work on all of `C:\` asks all the same, and with a no
-    nothing runs. With the test folder on the PATH, a `use` line runs the copy
+    nothing runs. With the test folder on the PATH, the copy's name typed
+    with a later word that holds a folder runs the copy with that word, not a
+    copy put in a folder named after the line's first words. A `use` line runs the copy
     with its variables filled in, the value with a blank in quotes, as the
     question showed it. Without `use` it does not run, a wrong line in the
     block stops it, and with a value that has a blank in it cmd is not
