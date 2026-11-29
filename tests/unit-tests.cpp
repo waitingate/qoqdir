@@ -548,6 +548,7 @@ int main(int argc, char** argv) {
         CHECK(fill(L"use scp a.txt {host}:").whole.empty() && fill(L"use tool {usb}\\\\x").whole.empty() &&
               fill(L"use tool /R:{tries}").whole.empty());
         // A web address's "//" starts no share, a drive's letter is no digit, and "E:." and "E:*.*" are of E:'s root.
+        CHECK(fill(L"use tool \\\\{host}").whole.empty());   // a server alone is no share
         CHECK(fill(L"use curl http://{host}/status").whole.empty() && fill(L"use tool \\\\{host}\\*").whole.empty() &&
               fill(L"use tool --keep={tries}:").whole.empty() && fill(L"use del {tries}:\\*").whole.empty());
         CHECK_EQ(fill(L"use tool file:///{me}").whole, L"C:\\Users\\me");

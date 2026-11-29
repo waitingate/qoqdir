@@ -390,9 +390,10 @@ std::wstring wholeOf(std::wstring word, const std::wstring& home) {
     if (word.size() > 2 && word[1] == L':' && !isSep(word[2])) word.insert(2, 1, L'\\');
     std::wstring path = normalizePath(word);
     if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
-    // A drive is a letter: "3:" is none.
+    // A drive is a letter: "3:" is none. A server alone ("\\srv") is no share.
     bool letter = path.size() < 2 || path[1] != L':' || (towupper(path[0]) >= L'A' && towupper(path[0]) <= L'Z');
-    return letter && isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
+    bool server = isUnc(path) && path.find(L'\\', 2) == std::wstring::npos;
+    return letter && !server && isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
 }
 
 }  // namespace
