@@ -768,7 +768,8 @@ that is on a monitor.
   there would run the line unasked.
 - Before such a line runs a command or opens a file, Qoqdir asks: "Run this
   line from the notes?" or "Open this file from the notes?", with the line
-  shown whole, in rows of 80 characters. The user did not type it just now:
+  shown whole, in rows of 80 characters (an emoji's two halves stay in one
+  row). The user did not type it just now:
   any program can write the notes' file, and text comes into the notes by
   drag and by paste. Run (or Open), which Enter presses, goes on. Cancel or
   Esc does not, and the status bar says "Not run" (or "Not opened"). A held

@@ -281,6 +281,16 @@ bool hasUnseen(const std::wstring& text) {
     return false;
 }
 
+std::wstring inRows(std::wstring_view text, size_t width) {
+    std::wstring rows;
+    for (size_t at = 0, n; at < text.size(); at += n) {
+        n = std::min(width, text.size() - at);
+        if (n > 1 && at + n < text.size() && IS_HIGH_SURROGATE(text[at + n - 1])) --n;   // a character's halves together
+        (rows += at ? L"\n" : L"") += text.substr(at, n);
+    }
+    return rows;
+}
+
 int shellOf(const std::wstring& program) {
     std::wstring name = toLower(program.substr(program.find_last_of(L"\\/") + 1)), ext = extensionOf(name);
     if (ext == L".exe" || ext == L".com") name.resize(name.size() - 4);

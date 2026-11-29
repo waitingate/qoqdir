@@ -77,6 +77,8 @@ bool fitsCodePage(wchar_t c, UINT codePage);
 // Whether a text holds a character that does not show where it is asked about: a control character other than a tab,
 // or one that turns the writing round (U+202E: "exe.txt" for "txt.exe").
 bool hasUnseen(const std::wstring& text);
+// The text in rows of `width`, for a box that breaks lines only at blanks (a long path has none).
+std::wstring inRows(std::wstring_view text, size_t width);
 
 // ---------------------------------------------------------------- reading a folder
 

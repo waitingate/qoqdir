@@ -635,6 +635,11 @@ int main(int argc, char** argv) {
         CHECK(!hasUnseen(L"") && !hasUnseen(L"notepad\t\"C:\\a b\\\u5831\u544A (1).txt\" \u00e9 \U0001F600"));
     }
 
+    // The rows the run question shows a long line in (5.12): never between an emoji's two halves.
+    CHECK_EQ(inRows(L"abcdef", 3), L"abc\ndef");
+    CHECK_EQ(inRows(L"ab\U0001F600c", 3), L"ab\n\U0001F600c");
+    CHECK_EQ(inRows(L"", 3), L"");
+
     // An exception nothing catches stops the program with exit code 3, and the crash log names it (4.10).
     {
         wchar_t temp[MAX_PATH] = {};

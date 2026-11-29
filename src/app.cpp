@@ -2144,8 +2144,7 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
     if (answers_) {
         answer = answers_(question + L"\n" + what);
     } else {
-        std::wstring rows;   // of 80: a long path has no blank for the box to break it at, and would run off its edge
-        for (size_t at = 0; at < what.size(); at += 80) rows += (at ? L"\n" : L"") + what.substr(at, 80);
+        std::wstring rows = inRows(what, 80);   // a long path would run off the box's edge
         TASKDIALOG_BUTTON yes{IDOK, file ? L"Open" : L"Run"};
         TASKDIALOGCONFIG ask{};
         ask.cbSize = sizeof ask;
