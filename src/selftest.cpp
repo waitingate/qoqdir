@@ -1651,14 +1651,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return !list_.renaming() && GetFocus() == list_.hwnd(); });
     // Enter on many folders: a background tab each (5.4), the tab bar filled and drawn once for them all. Filled
-    // again for each tab, it held the window for minutes with a few hundred, and drawn after each, for seconds.
+    // again for each tab, it held the window for minutes with a few hundred, and drawn after each, for seconds. The
+    // folders are beside the test folder, not in it: Windows tells of their removal late, and told to the watch of a
+    // later step's folder here, which also watches the test folder for its own removal, it would read that again.
+    const std::wstring manyDirs = dir + L"-many";
     add(L"(a folder of 400 folders)",
         [=, this] {
-            CreateDirectoryW(path(L"many").c_str(), nullptr);
-            for (int i = 0; i < 400; ++i) CreateDirectoryW(path(L"many\\" + std::to_wstring(i)).c_str(), nullptr);
-            open(path(L"many"), Nav::New);
+            deleteTree(manyDirs);   // what a run that stopped halfway left
+            CreateDirectoryW(manyDirs.c_str(), nullptr);
+            for (int i = 0; i < 400; ++i) CreateDirectoryW(joinPath(manyDirs, std::to_wstring(i)).c_str(), nullptr);
+            open(manyDirs, Nav::New);
         },
-        [=, this] { return tabs_.size() == 1 && at(path(L"many")) && list_.count() == 400; }, 20000);
+        [=, this] { return tabs_.size() == 1 && at(manyDirs) && list_.count() == 400; }, 20000);
     add(L"Enter on 400 folders opens a background tab for each without holding the window (4.1)",
         [=, this] {
             SetFocus(list_.hwnd());
@@ -1675,10 +1679,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(dir, Nav::New);
         },
         [=, this] {
-            if (at(dir) && exists(path(L"many"))) deleteTree(path(L"many"));
-            // Gone from the list too, so Windows has told of it here: told later, it would come to the watch of a
-            // folder in this one, which watches this one for its own removal, and read that folder again.
-            return tabs_.size() == 1 && at(dir) && !exists(path(L"many")) && !listed(L"many") && !refreshQueued_;
+            if (at(dir) && exists(manyDirs)) deleteTree(manyDirs);
+            return tabs_.size() == 1 && at(dir) && !exists(manyDirs);
         }, 20000);
     // A refresh asked for while a move is out is about the folder it was asked in, and the move may land elsewhere.
     // These steps go on in quieter folders than the test folder, whose earlier changes are still being reported.
