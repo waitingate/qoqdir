@@ -29,6 +29,17 @@ foreach ($flag in $given) {
         throw "Take $flag out of RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS first: it would change the shipped exe."
     }
 }
+# Cargo also reads .cargo\config.toml (or config) in the folder it runs in and in each one above it, where a setting
+# would change the shipped exe in the same way. The one in cargo's own folder (CARGO_HOME) is the toolchain's setup.
+for ($dir = $PWD.Path; $dir; $dir = Split-Path $dir) {
+    $cargoDir = Join-Path $dir '.cargo'
+    if ($cargoDir -eq $cargoHome.TrimEnd('\')) { continue }
+    foreach ($file in "$cargoDir\config.toml", "$cargoDir\config") {
+        if (Test-Path -LiteralPath $file) {
+            throw "Move $file away first: cargo reads it, and it would change the shipped exe."
+        }
+    }
+}
 if (git status --porcelain) { throw 'Commit your changes first: a release is built from the last commit.' }
 $header = Get-Content src\version.h -Raw
 $version = [regex]::Match($header, 'QOQDIR_VERSION "([^"]+)"').Groups[1].Value
