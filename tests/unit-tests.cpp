@@ -647,7 +647,8 @@ int main(int argc, char** argv) {
         CHECK(readFile(log).find("Exception 0xC000001D") != std::string::npos);
         DeleteFileW(log.c_str());
         CHECK(runSelf(L"--bad-index", dir) == 3);
-        CHECK(readFile(log).find("Assertion") != std::string::npos);
+        line = readFile(log);
+        CHECK(line.find("Assertion") != std::string::npos && line.find('\n') == line.size() - 1);   // one line, as all
         // The program this one was started from is named (main.cpp sends PowerShell, and only PowerShell, an Enter).
         CHECK(runSelf(L"--parent", dir) == 0);
         DeleteFileW(log.c_str());

@@ -244,11 +244,11 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 ### 4.10 Crashes
 - On an internal bug the program stops at once instead of running on with
   corrupt memory, and when it can, it writes the reason to
-  `%TEMP%\qoqdir-crash.log`, after the time and the version: the fault's
-  address, the failed check, or an exception nothing caught, with its type and
-  message (a panic's message and place in the Rust version). A fault inside a
-  DLL (another program's shell extension, say) stops it and is logged in the
-  same way, on any thread.
+  `%TEMP%\qoqdir-crash.log`, after the time and the version, on one line: the
+  fault's address, the failed check, or an exception nothing caught, with its
+  type and message (a panic's message and place in the Rust version). A fault
+  inside a DLL (another program's shell extension, say) stops it and is logged
+  in the same way, on any thread.
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
   exe offset or a DLL name, so a hung shell extension names itself. The program
@@ -957,7 +957,8 @@ At least these, with concrete examples:
   a folder whose name only starts the same (`sub2` for `sub`).
 - The crash log: a program that throws an exception nothing catches (a panic in
   the Rust version) ends with exit code 3, and the log line names the
-  exception's type and message (the panic's message and place). In the C++
+  exception's type and message (the panic's message and place, on one line,
+  as the failed check's is). In the C++
   version a signed int that overflows ends it too, logged as exception
   0xC000001D, and so does a vector read past its end, with exit code 3 and the
   failed check: the build's own checks are in the code that runs.
