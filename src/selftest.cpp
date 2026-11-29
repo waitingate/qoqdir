@@ -53,6 +53,14 @@ std::wstring testRoot() {
 // brought someone's files instead (7.2), so the test folder is not deleted, by this run or the next.
 std::wstring pasteMark(const std::wstring& root) { return root + L".pasting"; }
 
+// The probe's window procedure when it faults as a shell extension may: inside a DLL, called from here.
+LRESULT CALLBACK faultingProc(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg != WM_APP) return DefWindowProcW(window, msg, wp, lp);
+    auto strlenIn = reinterpret_cast<size_t (*)(const char*)>(
+        reinterpret_cast<void (*)()>(GetProcAddress(LoadLibraryW(L"msvcrt.dll"), "strlen")));
+    return LRESULT(strlenIn(nullptr));   // the fault, inside msvcrt.dll
+}
+
 void writeFile(const std::wstring& p, const std::string& text = "x") {
     HANDLE f = CreateFileW(p.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) return;
@@ -157,13 +165,28 @@ std::wstring App::prepareSelfTest() {
 }
 
 // What a step starts through Windows, in place of a program with a window: this exe under another name. It says how it
-// was started, in a file beside it, and ends.
+// was started, in a file beside it, and ends. Told "fault-in-a-dll", it faults instead, in its window procedure
+// inside a DLL, with its crash log in the folder it was started in (4.10).
 bool App::launchProbe() {
     std::wstring exe = exePath();
     if (leafName(exe) != kProbe) return false;
     wchar_t folder[MAX_PATH] = {};
     GetCurrentDirectoryW(MAX_PATH, folder);
-    writeFile(exe + L".said", toUtf8(folder + (L"\n" + std::wstring(GetCommandLineW()))));
+    std::wstring line = GetCommandLineW();
+    if (line.ends_with(L" fault-in-a-dll")) {
+        installCrashLog();
+        crashLogIn(folder);
+        SetErrorMode(SEM_NOGPFAULTERRORBOX);   // never Windows' own error window, whatever is logged
+        WNDCLASSW c{};
+        c.lpfnWndProc = faultingProc;
+        c.lpszClassName = L"QoqdirProbe";
+        RegisterClassW(&c);
+        PostMessageW(CreateWindowExW(0, c.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr),
+                     WM_APP, 0, 0);
+        for (MSG msg; GetMessageW(&msg, nullptr, 0, 0) > 0;) DispatchMessageW(&msg);
+        return true;
+    }
+    writeFile(exe + L".said", toUtf8(folder + (L"\n" + line)));
     return true;
 }
 
@@ -3964,6 +3987,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             answers_ = nullptr;
         },
         [=, this] { return at(dir); });
+    // 4.10: a fault inside a DLL on the window thread (a shell extension's, say) is logged as one in the exe is. The
+    // probe faults so in a folder of its own, where it keeps its crash log, apart from this run's.
+    const std::wstring faultDir = path(L"fault");
+    add(L"a fault inside a DLL on the window thread leaves a line in the crash log (4.10)",
+        [=] {
+            CreateDirectoryW(faultDir.c_str(), nullptr);
+            std::wstring line = L"\"" + path(kProbe) + L"\" fault-in-a-dll";
+            STARTUPINFOW si{};
+            si.cb = sizeof si;
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, faultDir.c_str(), &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+            }
+        },
+        [=] {
+            std::string log = fileText(joinPath(faultDir, L"qoqdir-crash.log"));
+            return log.find("Exception 0xC0000005  [0x") != log.npos && log.find("(outside the exe)]") != log.npos;
+        },
+        10000);
+    add(L"(remove the fault's folder)",
+        [=, this] {
+            deleteTree(faultDir);
+            refresh();
+        },
+        [=, this] { return !exists(faultDir) && idle() && !listed(L"fault"); });
     removeListed(L"(remove the shortcut)", L"my probe.lnk");
     removeListed(L"(remove what it said)", std::wstring(kProbe) + L".said");
     removeListed(L"(remove the program)", kProbe);

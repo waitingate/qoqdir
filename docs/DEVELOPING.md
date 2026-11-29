@@ -65,7 +65,9 @@ The same parts, file for file, written with Microsoft's `windows` crate:
 - `src/filelist.rs`, `src/tree.rs`: the file list and the folder tree
 - `src/app.rs`: main window, tabs, navigation, keys, settings
 - `src/selftest.rs`: the self-test (only in a build with the `selftest` feature)
-- `src/main.rs`, `src/crashlog.rs`: as in C++
+- `src/main.rs`, `src/crashlog.rs`: as in C++. The C runtime calls `main.rs`'s
+  own `main` (`#![no_main]`): under Rust's start-up, a fault inside a DLL on
+  the window thread ended the program before the crash log's filter saw it.
 - `src/util.rs`: UTF-16 strings, DPI scaling (Windows' `MulDiv`, as in C++),
   and owners that free Windows resources
 - `build.rs`: builds `../res/qoqdir.rc` with `windres`, so the exe gets the C++

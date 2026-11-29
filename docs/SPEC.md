@@ -246,7 +246,9 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
   corrupt memory, and when it can, it writes the reason to
   `%TEMP%\qoqdir-crash.log`, after the time and the version: the fault's
   address, the failed check, or an exception nothing caught, with its type and
-  message (a panic's message and place in the Rust version).
+  message (a panic's message and place in the Rust version). A fault inside a
+  DLL (another program's shell extension, say) stops it and is logged in the
+  same way, on any thread.
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
   exe offset or a DLL name, so a hung shell extension names itself. The program
@@ -1299,9 +1301,10 @@ result:
     alone in a line, runs nothing, and a line that makes a folder's path
     opens it unasked. Ctrl+Enter on a line of the block asks nothing and
     says how many variables are set, or, on any line of a block with a wrong
-    line in it, what is wrong. Open in
-    Explorer and Search in Explorer, whose windows are Windows' own, are checked
-    by hand.
+    line in it, what is wrong. A copy that faults inside a DLL, in its window
+    procedure, leaves a line in its crash log naming exception 0xC0000005
+    outside the exe. Open in Explorer and Search in Explorer, whose windows are
+    Windows' own, are checked by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
     to the test folder, and opening and closing a tab on `made` leave the
     process's handles within 15, and its GDI and USER objects within 4, of
