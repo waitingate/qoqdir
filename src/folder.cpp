@@ -30,13 +30,45 @@ std::wstring fullPath(const std::wstring& p) {
     return m > 0 && m < n ? buf.substr(0, m) : p;
 }
 
+bool isVerbatim(const std::wstring& p) {   // "\\?\..." or "\\.\..."
+    return p.size() > 4 && isUnc(p) && (p[2] == L'?' || p[2] == L'.') && p[3] == L'\\';
+}
+
 // "\\?\C:\x" and "\\?\UNC\server\share" (or with "\\.\") the plain way, which is what the rest of the program takes
-// apart and all the shell's commands understand. What has no plain way stays ("\\?\Volume{...}").
+// apart and all the shell's commands understand. What has no plain way stays ("\\?\Volume{...}"), and so does a path
+// with a name that ends in a period or a blank: the plain way would drop that end and name another item ("data.").
 std::wstring plainPath(const std::wstring& p) {
-    if (p.size() <= 4 || !isUnc(p) || (p[2] != L'?' && p[2] != L'.') || p[3] != L'\\') return p;
+    if (!isVerbatim(p)) return p;
     bool unc = p.size() > 8 && equalNoCase(p.c_str() + 4, 4, L"UNC\\", 4);
     std::wstring plain = unc ? L"\\\\" + p.substr(8) : p.substr(4);
+    for (size_t from = 0, end; from < plain.size(); from = end + 1) {
+        end = std::min(plain.find(L'\\', from), plain.size());
+        std::wstring_view name(plain.data() + from, end - from);
+        if (name != L"." && name != L".." && !name.empty() && (name.back() == L'.' || name.back() == L' ')) return p;
+    }
     return isAbsolutePath(plain) || (plain.size() == 2 && plain[1] == L':') ? plain : p;
+}
+
+// "." and ".." in such a path, taken by name: Windows takes them so in a plain path only (GetFullPathName). Never
+// above its root: "\\?\" and the first name after it, or the share after "\\?\UNC\".
+std::wstring withoutDots(const std::wstring& p) {
+    size_t root = p.find(L'\\', 4);
+    if (root != std::wstring::npos && equalNoCase(p.c_str() + 4, int(root - 4), L"UNC", 3))
+        for (int i = 0; i < 2 && root != std::wstring::npos; ++i) root = p.find(L'\\', root + 1);
+    if (root == std::wstring::npos) return p;
+    std::vector<std::wstring_view> names;
+    for (size_t from = root + 1, end; from <= p.size(); from = end + 1) {
+        end = std::min(p.find(L'\\', from), p.size());
+        std::wstring_view name(p.data() + from, end - from);
+        if (name == L"..") {
+            if (!names.empty()) names.pop_back();
+        } else if (!name.empty() && name != L".") {
+            names.push_back(name);
+        }
+    }
+    std::wstring out = p.substr(0, root + 1);
+    for (size_t i = 0; i < names.size(); ++i) (out += i ? L"\\" : L"") += names[i];
+    return out;
 }
 
 const wchar_t kBlanks[] = L" \t\r";   // "\r": a line of the notes, as their box gives them, ends in one
@@ -68,8 +100,8 @@ std::wstring joinPath(const std::wstring& dir, const std::wstring& name) {
         if (isSep(root.back())) root.pop_back();
         return root + name;
     }
-    if (isSep(dir.back())) return dir + name;
-    return dir + L'\\' + name;
+    std::wstring joined = isSep(dir.back()) ? dir + name : dir + L'\\' + name;
+    return isVerbatim(dir) ? withoutDots(joined) : joined;   // as Rust's Path::join does there
 }
 
 std::wstring parentPath(const std::wstring& path) {
@@ -148,7 +180,9 @@ std::wstring normalizePath(std::wstring p) {
     std::replace(p.begin(), p.end(), L'/', L'\\');
     p = plainPath(p);
     if (p.size() == 2 && p[1] == L':') p += L'\\';
-    if (isAbsolutePath(p)) p = fullPath(p);   // resolves "." and ".."
+    // Resolves "." and "..". GetFullPathName would also drop a name's end in a "\\?\" path ("data." would be "data")
+    // and climb past its root.
+    if (isAbsolutePath(p)) p = isVerbatim(p) ? withoutDots(p) : fullPath(p);
     while (p.size() > 3 && p.back() == L'\\') p.pop_back();
     if (p.size() >= 2 && p[1] == L':') p[0] = towupper(p[0]);
     return p;

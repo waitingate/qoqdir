@@ -122,9 +122,16 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinPath(L"\\\\server\\share\\dir", L"\\x"), L"\\\\server\\share\\x");
     CHECK_EQ(joinPath(L"\\\\server\\share", L"\\x"), L"\\\\server\\share\\x");
     CHECK_EQ(joinPath(L"\\\\server", L"\\x"), L"\\\\server\\x");   // a server alone too
+    // A path with no plain way to write it ("\\?\Volume{...}"): "." and ".." in what is joined to it count by name,
+    // as in a plain path, where GetFullPathName takes them away, and as Rust's Path::join takes them.
+    CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L"..\\b"), L"\\\\?\\Volume{0}\\b");
+    CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L".\\b\\."), L"\\\\?\\Volume{0}\\a\\b");
+    CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L"..\\..\\.."), L"\\\\?\\Volume{0}\\");
+    CHECK_EQ(joinPath(L"\\\\?\\UNC\\srv\\share\\a", L"..\\.."), L"\\\\?\\UNC\\srv\\share\\");
     CHECK_EQ(leafName(L"C:\\a\\b"), L"b");
     CHECK_EQ(leafName(L"C:\\"), L"C:\\");
     CHECK_EQ(leafName(L"\\\\server\\share"), L"share");
+    CHECK_EQ(leafName(L"\\\\?\\Volume{0}"), L"Volume{0}");
     CHECK_EQ(displayName(L""), L"This PC");
 
     // normalizePath
@@ -146,6 +153,10 @@ int main(int argc, char** argv) {
     CHECK_EQ(normalizePath(L"\\\\?\\UNC\\server\\share\\dir"), L"\\\\server\\share\\dir");
     CHECK_EQ(normalizePath(L"//?/unc/server/share/"), L"\\\\server\\share");
     CHECK_EQ(normalizePath(L"\\\\?\\Volume{0}\\dir"), L"\\\\?\\Volume{0}\\dir");   // no plain way to write it
+    // Nor for a name that ends in a period or a blank: written the plain way, Windows would drop that end and name
+    // another item ("data").
+    CHECK_EQ(normalizePath(L"\\\\?\\C:\\data."), L"\\\\?\\C:\\data.");
+    CHECK_EQ(normalizePath(L"\\\\?\\C:\\a \\b"), L"\\\\?\\C:\\a \\b");
     {   // A long path too: with its front it could be listed, but no command of the shell's would work on it.
         std::wstring deep = L"C:\\" + std::wstring(300, L'a');
         CHECK_EQ(normalizePath(L"\\\\?\\" + deep), deep);

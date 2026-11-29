@@ -320,7 +320,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - a path from the root without a drive (`\Windows`): on the current folder's
     own drive or share, as in Explorer;
   - a path with `\\?\` or `\\.\` in front (`\\?\UNC\server\share` for
-    `\\server\share`): the same folder, shown the plain way;
+    `\\server\share`): the same folder, shown the plain way. One with no
+    plain way stays as it is: a volume's (`\\?\Volume{...}\`), and one with a
+    name that ends in a period or a blank (`data.`, as WSL can make one),
+    which the plain way would make another name. `.` and `..` in it go by
+    name, never past its root;
   - anything else runs as a command, the way the Windows Run box (Win+R) would:
     `cmd`, `notepad file.txt`, a web address. It runs in the current folder,
     with its `%VARIABLES%` expanded as the Run box does. If Windows can't run
@@ -924,7 +928,8 @@ auto-update, telemetry.
 At least these, with concrete examples:
 - Paths: the parent of a path (including `C:\` to This PC, and UNC share roots),
   joining, leaf names, cleaning up typed input (quotes, spaces, forward slashes,
-  `%VAR%`, `D:`, `..`, trailing backslash, "This PC", `\\?\` in front), telling a
+  `%VAR%`, `D:`, `..`, trailing backslash, "This PC", `\\?\` in front, a name
+  ending in a period there, `.` and `..` joined to a volume's path), telling a
   path from a command, comparing paths ignoring case, and which child of A leads
   to B (used to select the folder you came from).
 - Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
@@ -1042,7 +1047,8 @@ result:
     stays where it was. Enter on only blanks and quotes goes nowhere: the path
     is back in the address bar and the list has the focus.
 14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
-    front, which the address bar then shows the plain way.
+    front, which the address bar then shows the plain way. A folder named
+    `data.` opens typed with `\\?\` in front (not `data`).
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
     folder right away cancels it, and that folder is shown.
 16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.

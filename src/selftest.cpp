@@ -3987,6 +3987,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             answers_ = nullptr;
         },
         [=, this] { return at(dir); });
+    // A name that ends in a period (WSL can make one): typed with "\\?\" in front, that folder opens, not "data".
+    const std::wstring dotted = L"\\\\?\\" + path(L"data.");
+    add(L"(a folder whose name ends in a period, with a file in it)",
+        [=] {
+            CreateDirectoryW(dotted.c_str(), nullptr);
+            writeFile(dotted + L"\\inside.txt");
+        },
+        [=] { return exists(dotted + L"\\inside.txt"); });
+    add(L"a folder whose name ends in a period opens when typed with \\\\?\\ in front (5.3)",
+        [=, this] { goTo(dotted); },
+        [=, this] { return at(dotted) && listed(L"inside.txt"); });
+    add(L"(back, and remove that folder)",
+        [=, this] {
+            DeleteFileW((dotted + L"\\inside.txt").c_str());
+            RemoveDirectoryW(dotted.c_str());
+            open(dir, Nav::New);
+        },
+        [=, this] { return !exists(dotted) && at(dir) && !listed(L"data.") && !refreshQueued_; });
     // 4.10: a fault inside a DLL on the window thread (a shell extension's, say) is logged as one in the exe is. The
     // probe faults so in a folder of its own, where it keeps its crash log, apart from this run's.
     const std::wstring faultDir = path(L"fault");
