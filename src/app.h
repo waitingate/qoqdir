@@ -233,7 +233,7 @@ private:
     bool notesEmpty_ = true;        // so they show their name (hintProc)
     bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
     bool askNotes_ = true;          // a line of them asks before it runs a command or opens a file (5.12)
-    std::function<int(const std::wstring&)> answers_;   // a test's answer to that question, in the user's place
+    std::function<int(const std::wstring&)> answers_;   // a test's answer to that, or "Open N files?", for the user
     int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it
     bool notesVisible() const { return notes_ && treeShown_ && notesShown_; }
     bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)

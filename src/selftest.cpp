@@ -4005,6 +4005,46 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(dir, Nav::New);
         },
         [=, this] { return !exists(dotted) && at(dir) && !listed(L"data.") && !refreshQueued_; });
+    // A reply that comes while "Open N files?" is up (the saved tabs Ctrl+O read, say) may show another tab: the folder
+    // chosen with the files then opens in a background tab, not over the folder of the tab shown (5.4). The files are
+    // shortcuts to the probe, which opens no window.
+    const std::wstring manyFiles = path(L"many files");
+    add(L"(16 shortcuts to the probe and a folder, and a tab beside them)",
+        [=, this] {
+            CreateDirectoryW(manyFiles.c_str(), nullptr);
+            CreateDirectoryW(joinPath(manyFiles, L"folder").c_str(), nullptr);
+            for (int i = 0; i < 16; ++i) makeShortcut(joinPath(manyFiles, std::to_wstring(i) + L".lnk"), path(kProbe));
+            newTab(path(L"sub"), false);
+            open(manyFiles, Nav::New);
+        },
+        [=, this] { return tabs_.size() == 2 && at(manyFiles) && list_.count() == 17; }, 20000);
+    add(L"a folder chosen with many files opens in a background tab when another tab came up meanwhile (5.4)",
+        [=, this] {
+            if (!exists(path(kProbe))) return;   // the shortcuts would lead nowhere, and Windows would ask about them
+            auto answersBefore = std::exchange(answers_, [this](const std::wstring&) {
+                switchTab(1);   // as the reply would
+                return IDOK;
+            });
+            SetFocus(list_.hwnd());
+            list_.selectAll();
+            selfTestKey(VK_RETURN);
+            answers_ = answersBefore;
+        },
+        [=, this] {
+            bool apart = tabs_.size() == 3 && samePath(tabs_[2].path, joinPath(manyFiles, L"folder"));
+            return apart && active_ == 1 && at(path(L"sub"));
+        });
+    add(L"(close those tabs, and remove those files)",
+        [=, this] {
+            closeOtherTabs(active_);
+            open(dir, Nav::New);
+        },
+        [=, this] {
+            if (at(dir) && exists(manyFiles)) deleteTree(manyFiles);
+            bool gone = !exists(manyFiles) && !listed(L"many files");
+            return tabs_.size() == 1 && at(dir) && gone && !refreshQueued_;
+        },
+        20000);
     // 4.10: a fault inside a DLL on the window thread (a shell extension's, say) is logged as one in the exe is. The
     // probe faults so in a folder of its own, where it keeps its crash log, apart from this run's.
     const std::wstring faultDir = path(L"fault");

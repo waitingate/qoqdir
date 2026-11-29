@@ -1567,12 +1567,14 @@ void App::activate(bool inNewTab) {
         (folder ? dirs : files).push_back(path);
     }
     std::wstring many = L"Open " + std::to_wstring(files.size()) + L" files?";
-    auto ask = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
-    if (files.size() > 15 && ignoringHeldEnter(ask) != IDOK) return;
+    auto box = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
+    int asked = tab().id;   // a reply that comes while it asks (Ctrl+O's saved tabs) may show another tab
+    if (files.size() > 15 && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
     for (const auto& f : files) openFile(wnd_, f);
-    if (dirs.size() == 1 && !inNewTab) {
+    if (dirs.size() == 1 && !inNewTab && tab().id == asked) {
         open(dirs[0], Nav::New);
-    } else if (!dirs.empty()) {   // several folders: background tabs, the bar drawn once for them all, not once each
+    } else if (!dirs.empty()) {   // background tabs, also for one folder not to take over the tab shown now; the bar
+                                  // drawn once for them all, not once each
         for (const auto& d : dirs) tabs_.push_back(makeTab(d));
         showTabs();
     }

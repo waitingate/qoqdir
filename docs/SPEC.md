@@ -416,7 +416,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     in a new background tab). A shortcut to anything else, and `.url` web links,
     are opened by Windows. The context menu's Open on a shortcut does the same.
   - files are opened by Windows; opening more than 15 at once asks first (a
-    held Enter's repeat is no answer, 5.9);
+    held Enter's repeat is no answer, 5.9), and a folder chosen with them
+    opens in a background tab if another tab came up meanwhile (a late
+    reply, such as Ctrl+O's saved tabs);
   - several folders open in new background tabs, one each;
   - Ctrl+Enter or Ctrl+double-click opens folders in new background tabs.
 - Middle-click on a folder opens it in a new background tab.
@@ -1269,7 +1271,9 @@ result:
     name typed in it is not given to the file; so it is when the saved tabs come
     in after Ctrl+O. A rename that waits for a read opens no box once the
     address bar has the focus. Enter on 400 folders opens their 400 background
-    tabs within a second. A
+    tabs within a second, and a folder chosen with 16 files (shortcuts to the
+    probe) opens in a background tab when another tab came up while "Open 16
+    files?" was asked. A
     notice the old watch sent before it went reads nothing, and one from the
     watch it has now reads the folder again. A move to the folder shown
     leaves what the user types into the address bar meanwhile; a Back to that
