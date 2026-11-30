@@ -139,8 +139,9 @@ These describe what the user sees. Each must hold in every situation.
 - A rename box open when a move lands goes with the rows of the folder that
   leaves, and the name typed so far is dropped, as by Esc: the move closed the
   box, not the user, so the file keeps its name. So it is when the saved tabs
-  that Ctrl+O reads come in, and when a path typed before turns out to be a
-  file to open.
+  that Ctrl+O reads come in, when a path typed before turns out to be a file
+  to open, and when a move fails and the filter it cleared comes back (5.4),
+  which moves the rows.
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself. If the folder is unavailable
@@ -314,20 +315,28 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - a folder path: opens it in this tab;
   - a file path: Windows opens the file, and the tab stays where it is;
   - `%VARIABLES%`, forward slashes, quotes and spaces around the text, `D:` (for
-    `D:\`), "This PC", and `..` inside a path;
+    `D:\`) and `D:work` (for `D:\work`: from the drive's root, never from a
+    folder Windows keeps for the drive), "This PC", and `..` inside a path;
   - `..` (up, like the Up button) or the name of a subfolder of the current
-    folder: opened in this tab;
+    folder: opened in this tab. The name of a shortcut (`.lnk`) there is its
+    path, so one to a folder opens that folder in this tab too;
   - a path from the root without a drive (`\Windows`): on the current folder's
     own drive or share, as in Explorer;
   - a path with `\\?\` or `\\.\` in front (`\\?\UNC\server\share` for
     `\\server\share`): the same folder, shown the plain way. One with no
-    plain way stays as it is: a volume's (`\\?\Volume{...}\`), and one with a
-    name that ends in a period or a blank (`data.`, as WSL can make one),
-    which the plain way would make another name. `.` and `..` in it go by
-    name, never past its root;
+    plain way stays as it is: a volume's (`\\?\Volume{...}\`), and one with
+    `\\?\` in front and a name that ends in a period or a blank (`data.`, as
+    WSL can make one), which the plain way would make another name. Behind
+    `\\.\` Windows drops that end all the same, so there the plain way is
+    the folder it opens. `.` and `..` in it go by name, never past its root.
+    Up from it is the plain way again where there is one: up from
+    `\\?\C:\data.` is `C:\`, with `data.` selected;
   - anything else runs as a command, the way the Windows Run box (Win+R) would:
     `cmd`, `notepad file.txt`, a web address. It runs in the current folder,
-    with its `%VARIABLES%` expanded as the Run box does. If Windows can't run
+    with its `%VARIABLES%` expanded as the Run box does. On This PC, or while
+    the tab's folder isn't shown (it isn't available, or is still being
+    read), it runs in the home folder, as Ctrl+` opens there: Windows would
+    give it Qoqdir's own working folder, System32. If Windows can't run
     it, the status bar says `Can't find "<text>"` and it beeps.
     One difference: text that starts with a full path is always a path, so
     `"C:\Tools\app.exe" file.txt` doesn't run (`C:\Tools\app.exe` alone does).
@@ -346,7 +355,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     sub\x.exe` put in a folder named `tool sub` there. A program on the PATH
     that does not start (a no to Windows' question for it) ends it there too:
     `regedit import.reg` opens no file of that whole name. A web address is
-    one, blanks and all (`https://example.com/?q=two words`).
+    one, blanks and all (`https://example.com/?q=two words`). A folder in the
+    current folder, or a shortcut there to one, is never a name a command
+    hands Windows, as its first word or all of the line: Windows would open
+    it in Explorer (4.4). So `v1.2 notes.txt` beside a folder `v1.2` opens
+    the document.
     Blanks around what is typed are no part of it, and nor is one pair of
     quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and
     in quotes all of the line is one name, so `"notepad notes.txt"` opens a
@@ -408,8 +421,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   status bar: the first time typing moves to the filter box, "Typing filters the
   list; Esc shows all again"; the first Backspace that goes up, "Up (Alt+Left
   goes back)".
-- Rename in place with F2 or the context menu. The name is selected without its
-  extension, as in Explorer. Drives can't be renamed here.
+- Rename in place with F2 or the context menu: the focused item when it is
+  selected, else the first selected, never one the keyboard left the focus on
+  without selecting it (Ctrl+Down moves the focus alone). The name is selected
+  without its extension, as in Explorer. Drives can't be renamed here.
 - Opening (Enter or double-click):
   - one folder opens in this tab;
   - one shortcut (`.lnk`) to a folder opens that folder in this tab (Ctrl+Enter:
@@ -686,7 +701,8 @@ qoqdir [options] [folder ...]
   That it is a file is found when its tab loads, so a path on a server that is
   off still never holds the start (4.1); a folder opened in that tab before
   then is shown instead.
-- `qoqdir .` opens the terminal's current folder, and `D:` means `D:\`.
+- `qoqdir .` opens the terminal's current folder, and `D:` means `D:\` (and
+  `D:work` `D:\work`).
 - A folder that can't be opened still gets its tab, in the "not available" state
   (4.3). That helps with network drives that connect later.
 - `-h`, `--help` and `-?` print the command-line help and exit with 0. An
@@ -697,7 +713,10 @@ qoqdir [options] [folder ...]
   may be waiting for the next command before the help: then the help goes below
   that line. PowerShell (powershell.exe or pwsh.exe) also gets an Enter, so a
   fresh input line follows the help: its input line would otherwise be drawn
-  over the help as soon as a key is typed. cmd gets none, as it draws nothing
+  over the help as soon as a key is typed. The Enter is typed only at
+  PowerShell's own prompt (`PS C:\> ` before the cursor), so a script's
+  question (Read-Host, a confirmation) or text typed ahead never gets it. cmd
+  gets none, as it draws nothing
   over the help, and nor does a `.bat` file, where a `pause` after qoqdir would
   take it.
 - The command-line help is short, in plain words, at most 72 columns: version,
@@ -861,7 +880,9 @@ that is on a monitor.
     it, but not the `//` of a web address's `http://`): `E:\`, `E:`, `E:/*`,
     `E:\x\..`, `--out=E:\`, `E:.` and `E:*.*` (from E:'s root), and with `d`
     set to `E` and `host` to a server, `-o{d}:\` and `--to=//{host}/share`. A
-    drive is a letter: `3:` is none. The question
+    drive is a letter: `3:` is none. The word is also read as an older
+    program gets it, in the system's code page (above), so a full-width `Ｅ`
+    counts as E: with `d` set to `Ｅ`, `{d}:\` is all of E:\. The question
     is then "This line works on all of E:\. Run it?". It is asked after
     "Don't ask again" too, which that box does not offer, and there Cancel
     is what Enter presses.
@@ -882,7 +903,12 @@ that is on a monitor.
 - A notes file that is not UTF-8 text, or has a NUL in it (another editor saved
   it as UTF-16 or in a code page), is shown to read only and never written:
   read as UTF-8 and saved back, its text would be lost. Given the focus, the
-  notes say "The notes' file is not UTF-8 text: here it can only be read". The
+  notes say "The notes' file is not UTF-8 text: here it can only be read". So
+  is a file of UTF-8 text with characters the box changes as it takes them:
+  U+2028, U+2029 and a vertical tab become line ends, and a bell, U+FFFD and
+  the like (U+FFF9 to U+FFFC, U+FFFE, U+FFFF, U+FDD0) blanks; saved, the
+  change would be the file's. There the notes say "The notes' file has
+  characters the notes can't keep: here it can only be read". The
   file is not kept open then, so the editor can save it as UTF-8, and the
   notes are taken to write as a second window takes them (below). So it is
   with a file that opens but can't be read (another program locked it, a stick
@@ -929,12 +955,15 @@ auto-update, telemetry.
 
 ### 7.1 Unit tests (logic only, no window)
 At least these, with concrete examples:
-- Paths: the parent of a path (including `C:\` to This PC, and UNC share roots),
-  joining, leaf names, cleaning up typed input (quotes, spaces, forward slashes,
-  `%VAR%`, `D:`, `..`, trailing backslash, "This PC", `\\?\` in front, a name
-  ending in a period there, `.` and `..` joined to a volume's path), telling a
-  path from a command, comparing paths ignoring case, and which child of A leads
-  to B (used to select the folder you came from).
+- Paths: the parent of a path (including `C:\` to This PC, UNC share roots,
+  and one with `\\?\` in front, the plain way where it has one), joining, leaf
+  names, cleaning up typed input (quotes, spaces, forward slashes, `%VAR%`,
+  `D:`, `D:work` and `C:..` from the root, `..`, trailing backslash, "This
+  PC", `\\?\` in front, a name ending in a period there and behind `\\.\`,
+  `.` and `..` joined to a volume's path, behind `\\.\` too), telling a path
+  from a command, comparing paths ignoring case, and which child of A leads
+  to B (used to select the folder you came from), with `\\?\` in front of one
+  or both.
 - Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
   too), duplicates removed (letter case, trailing backslash), `.`, `-h`, `-?`,
   `--selftest`; unknown options (`-t` without `=` among them) are errors. The
@@ -972,6 +1001,8 @@ At least these, with concrete examples:
   failed check: the build's own checks are in the code that runs.
 - The parent process: a program this one started names it (its exe file name,
   lower case).
+- PowerShell's own prompt (`PS C:\> `) told from a script's question
+  (`(default is "Y"): `), from other text and from a line typed after it.
 - The notes' variables (5.12): the block's lines, each way it can be wrong,
   what each kind may hold, and what a line of the block says of it; a `use`
   line as a command (a value with a
@@ -981,9 +1012,10 @@ At least these, with concrete examples:
   that is not set; quotes that are not round a whole word; a line without
   `use`; how plain the values are, and which programs are shells; a word that
   names a whole drive, share or home folder, from its start or from where a
-  value in it starts, with forward slashes too; characters an older program
-  would get as another (under code pages 1252, 932 and 950); characters that
-  do not show.
+  value in it starts, with forward slashes too, and as an older program gets
+  it (a full-width `Ｅ` is E under code page 1252); characters an older
+  program would get as another (under code pages 1252, 932 and 950);
+  characters that do not show.
 
 ### 7.2 Self-test (`qoqdir-test --selftest`)
 `qoqdir-test.exe` is the same compiled app as `qoqdir.exe` plus the self-test,
@@ -1035,7 +1067,8 @@ result:
    renames it, and the new name is selected.
 8. F2 on `name.txt` selects only `name`, and typing a new name keeps `.txt`.
    Rename on the item menu (picked as the menu would pick it), with the focus
-   moved off the selected file as Ctrl+Down moves it, renames the selected file.
+   moved off the selected file as Ctrl+Down moves it, renames the selected file,
+   and so does F2.
 9. Delete sends the file to the Recycle Bin and it leaves the list. A Delete
    that is done after the tab went on to `sub` leaves `sub` as it is: nothing
    is read again, and its selection stays. A delete's reply in a later visit to
@@ -1055,8 +1088,10 @@ result:
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
     folder right away cancels it, and that folder is shown.
 16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.
-    No Explorer window. The test folder's path without its drive (`\Users\...`)
-    opens the test folder, on its own drive.
+    No Explorer window. So does a shortcut to `sub`, typed by its path or by
+    its name alone in the folder it is in. The test folder's path without its
+    drive (`\Users\...`) opens the test folder, on its own drive, and so does
+    its path with no backslash after the drive's colon (`C:Users\...`).
 17. Open a folder, go back, delete that folder, then press Forward and Back onto
     it: the dead entry is dropped from history and the tab doesn't get stuck.
 18. Enter on a shortcut to a folder opens that folder in this tab.
@@ -1269,7 +1304,9 @@ result:
     loading, is not read again where the move lands, even on that same folder. A
     rename box opened while a move is out is gone when the move lands, and the
     name typed in it is not given to the file; so it is when the saved tabs come
-    in after Ctrl+O. A rename that waits for a read opens no box once the
+    in after Ctrl+O, and when a typed path fails and the filter it cleared comes
+    back; with no filter to come back, a typed path that fails leaves the box
+    alone. A rename that waits for a read opens no box once the
     address bar has the focus. Enter on 400 folders opens their 400 background
     tabs within a second, and a folder chosen with 16 files (shortcuts to the
     probe) opens in a background tab when another tab came up while "Open 16
@@ -1291,20 +1328,28 @@ result:
     typed in quotes, or with a space, a period or both after it, starts nothing
     from the folder shown; a shortcut to it named with two words, typed with a
     space after it, starts it, and so does that name in quotes with blanks
-    around them, one named `v1.2 probe.lnk`, and a `file:///` address of the
-    shortcut with the blank in it. Ctrl+Enter on a notes line that names the
-    shortcut asks first (a test answers): with a no nothing runs and the status
-    bar says so, with a yes it runs. A line of over 500 characters is not run, nor one with
-    U+202E in it, and a path that can't be read leaves no line in the address
-    bar. A held Ctrl+Enter's repeat goes nowhere. A line that is
+    around them, one named `v1.2 probe.lnk`, also beside a folder `v1.2`, and
+    a `file:///` address of the shortcut with the blank in it. Such a folder,
+    or a shortcut to it, is not handed to Windows by its name, alone or with
+    arguments, nor as a `use` line's program. Ctrl+Enter on a notes line that
+    names the shortcut asks first (a test answers): with a no nothing runs and
+    the status bar says so, with a yes it runs. A line of over 500 characters
+    is not run, nor one with U+202E in it, and a path that can't be read
+    leaves no line in the address bar. A held Ctrl+Enter's repeat goes
+    nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked. A `use` line whose
     variable makes it work on all of `C:\` asks all the same, and with a no
     nothing runs. With the test folder on the PATH, the copy's name typed
     with a later word that holds a folder runs the copy with that word, not a
-    copy put in a folder named after the line's first words, and a program
-    on the PATH that does not start opens no shortcut that all of the line
-    names. A `use` line runs the copy
+    copy put in a folder named after the line's first words, and with a word
+    that holds a lone surrogate, that word as typed; a program on the PATH
+    that does not start opens no shortcut that all of the line names. Typed
+    on This PC, the copy's name runs it in the home folder. When
+    another tab comes up while a notes line asks (a test's answer shows it),
+    the line goes on from where it was taken: one that runs the copy runs it
+    in the test folder, and one that names a shortcut to a folder opens that
+    folder in a background tab. A `use` line runs the copy
     with its variables filled in, the value with a blank in quotes, as the
     question showed it. Without `use` it does not run, a wrong line in the
     block stops it, and with a value that has a blank in it cmd is not
@@ -1325,7 +1370,10 @@ result:
     on their file played by a handle of the test's own: Ctrl+S there says why.
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
-    left as it is. Saved as UTF-8 again, the focus takes them over and the
+    left as it is. So it is with UTF-8 text that holds characters the box
+    would change (U+2028, a bell): after a change made there by a message, a
+    save and the focus gone and back, the file is as it was. Saved as UTF-8
+    again, the focus takes them over and the
     status bar says so. A byte order mark at the start of the file is no part
     of them, and a line end of CR CR LF there is a line end in them, as a
     CR alone and an LF alone are. Locked by that handle, so that it opens but

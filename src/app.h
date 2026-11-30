@@ -230,6 +230,7 @@ private:
     std::wstring notesPath_;
     HANDLE notesFile_ = INVALID_HANDLE_VALUE;
     std::string notesRead_;         // the file as last read: the same again leaves the box as it is (readNotes)
+    bool notesKept_ = true;         // ...and the box gave its text back as it got it: else the file is only read
     bool notesEmpty_ = true;        // so they show their name (hintProc)
     bool notesShown_ = true;        // Ctrl+M hides them; they go with the tree too
     bool askNotes_ = true;          // a line of them asks before it runs a command or opens a file (5.12)

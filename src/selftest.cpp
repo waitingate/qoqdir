@@ -79,6 +79,14 @@ std::string fileText(const std::wstring& p) {
     return text;
 }
 
+// A text's UTF-16 units, four hex digits each: so a lone surrogate, which UTF-8 can't hold, shows as it is.
+std::string unitsInHex(const std::wstring& text) {
+    std::string hex;
+    for (wchar_t c : text)
+        for (int shift = 12; shift >= 0; shift -= 4) hex += "0123456789ABCDEF"[(c >> shift) & 15];
+    return hex;
+}
+
 void deleteTree(const std::wstring& dir) {
     Listing l = listFolder(dir, true);
     for (const Item& it : l.items) {
@@ -165,8 +173,9 @@ std::wstring App::prepareSelfTest() {
 }
 
 // What a step starts through Windows, in place of a program with a window: this exe under another name. It says how it
-// was started, in a file beside it, and ends. Told "fault-in-a-dll", it faults instead, in its window procedure
-// inside a DLL, with its crash log in the folder it was started in (4.10).
+// was started, in a file beside it, and ends: its folder, its command line's units in hex (a name can hold a lone
+// surrogate) and the command line. Told "fault-in-a-dll", it faults instead, in its window procedure inside a DLL,
+// with its crash log in the folder it was started in (4.10).
 bool App::launchProbe() {
     std::wstring exe = exePath();
     if (leafName(exe) != kProbe) return false;
@@ -186,7 +195,7 @@ bool App::launchProbe() {
         for (MSG msg; GetMessageW(&msg, nullptr, 0, 0) > 0;) DispatchMessageW(&msg);
         return true;
     }
-    writeFile(exe + L".said", toUtf8(folder + (L"\n" + line)));
+    writeFile(exe + L".said", toUtf8(folder) + "\n" + unitsInHex(line) + "\n" + toUtf8(line));
     return true;
 }
 
@@ -1127,6 +1136,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return list_.renaming() && editText() == L"file1.txt"; });
     add(L"(cancel that rename)", [=, this] { cancelRename(); },
         [=, this] { return !list_.renaming(); });
+    add(L"F2 renames the selected item too, not one the keyboard left the focus on",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            int row = list_.select({L"file1.txt"}, L"file1.txt");
+            list_.focusRow(row + 1);   // as Ctrl+Down leaves it: the focus moves, the selection stays
+            selfTestKey(VK_F2);
+        },
+        [=, this] { return list_.renaming() && editText() == L"file1.txt"; });
+    add(L"(cancel that rename)", [=, this] { cancelRename(); },
+        [=, this] { return !list_.renaming(); });
     // The menu is modal, and a reload can land while it is open: one with a new file above the item the menu is for
     // keeps that item selected, a row further down.
     auto menu = std::make_shared<MenuItems>();
@@ -1529,6 +1548,38 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    IsWindowEnabled(forward_);
         });
     escBack();
+    // A box opened while a typed path is out is on a row of the folder still shown. A failure that puts back the filter
+    // the move cleared moves the rows, which would close the box keeping the name typed so far: the failure closed it,
+    // not the user, so that name is dropped (4.2).
+    auto boxOpen = std::make_shared<bool>(false);
+    add(L"(a file of its own, shown by a filter)",
+        [=, this] {
+            writeFile(path(L"report.txt"));
+            refresh();
+            SetWindowTextW(filter_, L"rep");
+        },
+        [=, this] { return idle() && listed(L"report.txt") && list_.count() == 1; });
+    add(L"a typed path that fails while a rename box is open drops the name typed so far when its filter comes back "
+        L"(4.2)",
+        [=, this] {
+            goTo(L"C:\\no\\such\\folder\\anywhere");   // the filter goes, and comes back when the path fails
+            list_.select({L"report.txt"}, L"report.txt");
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+            if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"halfway.txt");
+        },
+        [=, this] {
+            bool dropped = !list_.renaming() && exists(path(L"report.txt")) && !exists(path(L"halfway.txt"));
+            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(dir) && dropped &&
+                   windowText(filter_) == L"rep" && listed(L"report.txt");
+        });
+    add(L"(the filter cleared)",
+        [=, this] {
+            SetWindowTextW(filter_, L"");
+            DeleteFileW(path(L"halfway.txt").c_str());   // there only if the half-typed name was given to the file
+        },
+        [=, this] { return list_.count() == list_.total(); });
+    removeListed(L"(remove that file)", L"report.txt");
     add(L"a typed path that fails while a rename box is open leaves the box alone",
         [=, this] {
             // The failure lands after the rename box opens (a dead share fails a minute later).
@@ -1602,7 +1653,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     // A box opened while a move is out is on a row of the folder that leaves. The move's landing closes it, not the
     // user: what was typed so far is not given to the file (4.2).
-    auto boxOpen = std::make_shared<bool>(false);
     add(L"a rename box open when another folder lands goes with the old rows, and the name typed so far is dropped "
         L"(4.2)",
         [=, this] {
@@ -1863,6 +1913,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             goTo(path(L"ff-link.lnk"));
         },
         [=, this] { return at(path(L"sub")); });
+    backHome(L"(back to the test folder)");
+    add(L"typing a folder shortcut's name alone, in the folder it is in, opens the folder here too (4.4)",
+        [=, this] { goTo(L"ff-link.lnk"); }, [=, this] { return at(path(L"sub")); });
     add(L"(remove the shortcut and return to the test folder)",
         [=, this] {
             DeleteFileW(path(L"ff-link.lnk").c_str());
@@ -1886,6 +1939,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"typing a path with \\\\?\\ in front opens that folder, and shows it the plain way (5.3)",
         [=, this] { goTo(L"\\\\?\\" + path(L"sub")); },
         [=, this] { return at(path(L"sub")) && windowText(address_) == path(L"sub"); });
+    // "C:Users\...": Windows would start from a folder it keeps for that drive, and run it as a command (5.3).
+    add(L"typing a path with no backslash after its drive's colon opens it from the drive's root (5.3)",
+        [=, this] { goTo(dir.substr(0, 2) + dir.substr(3)); }, [=, this] { return at(dir); });
     backHome(L"(back to the test folder)");
     add(L"a long folder name of emojis is cut to fit its tab, ending in an ellipsis, with no broken character",
         [=, this] {
@@ -3781,6 +3837,34 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
     removeListed(L"(remove that shortcut)", L"v1.2 probe.lnk");
+    // Given a folder's name, or a shortcut's to a folder, Windows would open it in Explorer (4.4). Beside the test
+    // folder: no later step reads its removal.
+    const std::wstring named = dir + L"-named";
+    add(L"(a folder beside the test folder, with a folder v1.2, a shortcut to it and one to the program)",
+        [=] {
+            CreateDirectoryW(named.c_str(), nullptr);
+            CreateDirectoryW((named + L"\\v1.2").c_str(), nullptr);
+            makeShortcut(named + L"\\v1.2.lnk", named + L"\\v1.2");
+            makeShortcut(named + L"\\v1.2 probe.lnk", path(kProbe));
+        },
+        [=] { return exists(named + L"\\v1.2.lnk") && exists(named + L"\\v1.2 probe.lnk"); });
+    add(L"a line whose first word names a folder there opens what all of it names, not that folder (4.4)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            *strayRan = runCommand(wnd_, L"v1.2 probe.lnk", named);
+        },
+        [=, this] { return *strayRan && !fileText(said).empty(); }, 20000);
+    add(L"a folder there, or a shortcut there to one, is never run by its name, alone or with arguments (4.4)",
+        [=, this] {
+            *strayRan = runCommand(wnd_, L"v1.2", named) || runCommand(wnd_, L"v1.2.lnk", named) ||
+                        runCommand(wnd_, L"v1.2.lnk x", named) || runFilled(wnd_, L"v1.2 x", named, 2) != Ran::no;
+        },
+        [=, this] { return !*strayRan; });
+    add(L"(remove that folder)", [=] { deleteTree(named); },
+        [=] {
+            if (exists(named)) deleteTree(named);   // again, while Windows still held a shortcut it opened
+            return !exists(named);
+        });
     // Here a file: one, which opens the shortcut, and so the program with no window to show.
     add(L"a web address with a blank in it goes to Windows whole (5.3)",
         [=, this] {
@@ -3815,10 +3899,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         return *asked == std::vector<std::wstring>{question + L"\n" + line};
     };
     const std::wstring runIt = L"Run this line from the notes?", openIt = L"Open this file from the notes?";
-    add(L"Ctrl+Enter on a notes line that is a command asks first, and with a no nothing runs (5.12)",
+    // The name of a shortcut in the folder shown is its path there, a file to open (5.3).
+    add(L"Ctrl+Enter on a notes line that names a shortcut asks first, and with a no nothing runs (5.12)",
         [=] { noteLine(L"my probe.lnk", 0); },
         [=, this] {
-            return quiet() && askedOf(runIt, L"my probe.lnk") && message() == L"Not run" &&
+            return quiet() && askedOf(openIt, path(L"my probe.lnk")) && message() == L"Not opened" &&
                    windowText(address_) == locationText(tab().path);
         });
     add(L"...and with a yes it runs", [=] { noteLine(L"my probe.lnk", 1); },
@@ -3970,6 +4055,22 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             refresh();
         },
         [=, this] { return !exists(decoyDir) && idle() && !listed(probe + L" sub"); });
+    // A name can hold a lone surrogate (Ctrl+Shift+C copies one as it is): typed after a program's name, it reaches the
+    // program as it is. The second line of what the probe says has its command line's units.
+    const std::wstring loneArg = std::wstring(L" a") + wchar_t(0xD800) + L"b";
+    add(L"a typed program on the PATH gets its arguments as typed, a lone surrogate too (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            goTo(probe + loneArg);
+        },
+        [=, this] {
+            std::string text = fileText(said);
+            size_t from = text.find('\n') + 1, to = text.find('\n', from);
+            std::string units = to == text.npos ? "" : text.substr(from, to - from);
+            selfTest_->note = L"units " + std::wstring(units.end() - std::min<size_t>(units.size(), 16), units.end());
+            return units.ends_with(unitsInHex(loneArg));
+        },
+        20000);
     // A program on the PATH that does not start (here no program at all; a no to Windows' question for one is the same)
     // ends it there: a file all of the line names in the folder shown would open in its place.
     add(L"a typed program on the PATH that does not start is not looked for as a file in the folder shown (5.3)",
@@ -3982,6 +4083,63 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
     removeListed(L"(remove that program)", L"bad.exe");
     removeListed(L"(and that shortcut)", L"bad.exe probe.lnk");
+    // A command runs in the folder shown, and with none shown in the home folder, as Ctrl+` opens there: Windows would
+    // give it Qoqdir's own working folder, System32 (5.3).
+    add(L"(This PC)", [=, this] { open(L"", Nav::New); }, [=, this] { return at(L""); });
+    add(L"a command typed on This PC runs in the home folder, as Ctrl+` opens there (5.3)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            goTo(probe + L" home");
+        },
+        [=] { return fileText(said).starts_with(toUtf8(knownFolder(FOLDERID_Profile)) + "\n"); }, 20000);
+    backHome(L"(back to the test folder)");
+    // A reply that comes while the question is up (the saved tabs Ctrl+O read, say) may show another tab: the line goes
+    // on from the folder and the tab it was taken in all the same (5.12).
+    add(L"(a second tab, on sub)", [=, this] { newTab(path(L"sub"), false); },
+        [=, this] { return tabs_.size() == 2 && at(dir); });
+    auto switching = [=, this](const std::wstring& line) {   // Ctrl+Enter on it; the second tab comes up as it asks
+        notesHold(line, 1);
+        answers_ = [=, this](const std::wstring& what) {
+            asked->push_back(what);
+            switchTab(1);   // as the reply would
+            return 1;
+        };
+        SetFocus(notes_);
+        SendMessageW(notes_, EM_SETSEL, 0, 0);
+        selfTestKey(VK_RETURN, true);
+    };
+    add(L"a notes line that runs a command runs in the folder shown when it was taken, though another tab came up "
+        L"while it asked (5.12)",
+        [=] { switching(probe + L" taken"); },
+        [=, this] {
+            return askedOf(runIt, probe + L" taken") && active_ == 1 && fileText(said).starts_with(toUtf8(dir) + "\n");
+        },
+        20000);
+    firstTab();
+    const std::wstring linked = dir + L"-linked";   // beside the test folder: no later step reads its removal
+    add(L"(a folder beside the test folder, and a shortcut to it)",
+        [=] {
+            CreateDirectoryW(linked.c_str(), nullptr);
+            makeShortcut(linked + L".lnk", linked);
+        },
+        [=] { return exists(linked + L".lnk"); });
+    add(L"a notes line that names a shortcut to a folder opens it in a background tab when another tab came up while "
+        L"it asked (5.12)",
+        [=] { switching(linked + L".lnk"); },
+        [=, this] {
+            bool apart = tabs_.size() == 3 && samePath(tabs_[2].path, linked);
+            return askedOf(openIt, linked + L".lnk") && apart && active_ == 1 && at(path(L"sub"));
+        });
+    add(L"(close those tabs, and remove that folder and its shortcut)",
+        [=, this] {
+            closeOtherTabs(0);
+            DeleteFileW((linked + L".lnk").c_str());
+            RemoveDirectoryW(linked.c_str());
+        },
+        [=, this] {
+            RemoveDirectoryW(linked.c_str());   // again, while a tab that showed it still held it
+            return tabs_.size() == 1 && at(dir) && !exists(linked) && !exists(linked + L".lnk");
+        });
     add(L"(the PATH as it was, and the notes empty)",
         [=, this] {
             SetEnvironmentVariableW(L"PATH", pathBefore->c_str());
@@ -4153,6 +4311,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notesFile_ == INVALID_HANDLE_VALUE && readOnly() && notesFile() == odd &&
                    message() == L"The notes' file is not UTF-8 text: here it can only be read";
         });
+    // The box changes a few characters as it takes them: U+2028 into a line end, a bell into a blank. Saved, the change
+    // would be the file's.
+    const std::string unkept = "milk\xE2\x80\xA8tea\x07";   // UTF-8 text all the same
+    add(L"notes whose file holds characters the box would change (U+2028, a bell) are not taken to write either, and "
+        L"the status bar says why (5.12)",
+        [=, this] {
+            writeFile(notesAt, unkept);
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] {
+            return notesFile_ == INVALID_HANDLE_VALUE && readOnly() && notesFile() == unkept &&
+                   message() == L"The notes' file has characters the notes can't keep: here it can only be read";
+        });
+    add(L"...and their file is as it was after a change tried there and the focus coming back (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"changed");   // by a message: nothing can be typed there
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);
+        },
+        [=, this] { return notesFile_ == INVALID_HANDLE_VALUE && readOnly() && notesFile() == unkept; });
     add(L"saved as UTF-8 again, they are taken over to write when they get the focus, and the status bar says so (5.12)",
         [=, this] {
             HANDLE f = CreateFileW(notesAt.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);

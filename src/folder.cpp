@@ -34,14 +34,18 @@ bool isVerbatim(const std::wstring& p) {   // "\\?\..." or "\\.\..."
     return p.size() > 4 && isUnc(p) && (p[2] == L'?' || p[2] == L'.') && p[3] == L'\\';
 }
 
+bool isVerbatimUnc(const std::wstring& p) {   // "\\?\UNC\server\share..."
+    return isVerbatim(p) && p.size() > 8 && equalNoCase(p.c_str() + 4, 4, L"UNC\\", 4);
+}
+
 // "\\?\C:\x" and "\\?\UNC\server\share" (or with "\\.\") the plain way, which is what the rest of the program takes
-// apart and all the shell's commands understand. What has no plain way stays ("\\?\Volume{...}"), and so does a path
-// with a name that ends in a period or a blank: the plain way would drop that end and name another item ("data.").
+// apart and all the shell's commands understand. What has no plain way stays ("\\?\Volume{...}"), and so does a "\\?\"
+// path with a name that ends in a period or a blank: the plain way would drop that end and name another item ("data.").
+// Behind "\\.\" Windows drops it all the same, so there the plain way names the item Windows opens.
 std::wstring plainPath(const std::wstring& p) {
     if (!isVerbatim(p)) return p;
-    bool unc = p.size() > 8 && equalNoCase(p.c_str() + 4, 4, L"UNC\\", 4);
-    std::wstring plain = unc ? L"\\\\" + p.substr(8) : p.substr(4);
-    for (size_t from = 0, end; from < plain.size(); from = end + 1) {
+    std::wstring plain = isVerbatimUnc(p) ? L"\\\\" + p.substr(8) : p.substr(4);
+    for (size_t from = 0, end; p[2] == L'?' && from < plain.size(); from = end + 1) {
         end = std::min(plain.find(L'\\', from), plain.size());
         std::wstring_view name(plain.data() + from, end - from);
         if (name != L"." && name != L".." && !name.empty() && (name.back() == L'.' || name.back() == L' ')) return p;
@@ -49,12 +53,19 @@ std::wstring plainPath(const std::wstring& p) {
     return isAbsolutePath(plain) || (plain.size() == 2 && plain[1] == L':') ? plain : p;
 }
 
-// "." and ".." in such a path, taken by name: Windows takes them so in a plain path only (GetFullPathName). Never
-// above its root: "\\?\" and the first name after it, or the share after "\\?\UNC\".
-std::wstring withoutDots(const std::wstring& p) {
+// Where the root of such a path ends, "\\?\" and the first name after it or the share after "\\?\UNC\": at the
+// backslash after it, or npos when it has none.
+size_t verbatimRoot(const std::wstring& p) {
     size_t root = p.find(L'\\', 4);
     if (root != std::wstring::npos && equalNoCase(p.c_str() + 4, int(root - 4), L"UNC", 3))
         for (int i = 0; i < 2 && root != std::wstring::npos; ++i) root = p.find(L'\\', root + 1);
+    return root;
+}
+
+// "." and ".." in such a path, taken by name: Windows takes them so in a plain path only (GetFullPathName). Never
+// above its root.
+std::wstring withoutDots(const std::wstring& p) {
+    size_t root = verbatimRoot(p);
     if (root == std::wstring::npos) return p;
     std::vector<std::wstring_view> names;
     for (size_t from = root + 1, end; from <= p.size(); from = end + 1) {
@@ -95,8 +106,9 @@ std::wstring joinPath(const std::wstring& dir, const std::wstring& name) {
     // A name from the root ("\Windows", as typed): on the folder's own drive or share, as Explorer takes it and as
     // the Rust build's Path::join does.
     if (!name.empty() && isSep(name[0]) && !isUnc(name)) {
-        std::wstring root = dir;
-        while (!parentPath(root).empty()) root = parentPath(root);   // "C:\" or "\\server\share"
+        // "C:\" or "\\server\share", and for a "\\?\" path its root with that front ("\\?\C:"), as Path::join keeps it.
+        std::wstring root = isVerbatim(dir) ? dir.substr(0, verbatimRoot(dir)) : dir;
+        while (!parentPath(root).empty()) root = parentPath(root);
         if (isSep(root.back())) root.pop_back();
         return root + name;
     }
@@ -109,12 +121,12 @@ std::wstring parentPath(const std::wstring& path) {
     size_t pos = path.find_last_of(L'\\');
     if (pos == std::wstring::npos) return L"";
     if (isUnc(path)) {
-        // "\\server\share" is the top of a network path.
-        size_t shareSep = path.find(L'\\', 2);
+        // "\\server\share" is the top of a network path, and so is "\\?\UNC\server\share".
+        size_t shareSep = path.find(L'\\', isVerbatimUnc(path) ? 8 : 2);
         if (shareSep == std::wstring::npos || pos <= shareSep) return L"";
-        return path.substr(0, pos);
     }
-    std::wstring parent = path.substr(0, pos);
+    // The plain way where there is one ("\\?\C:\data." is in C:\): the shell's commands take no "\\?\" path.
+    std::wstring parent = plainPath(path.substr(0, pos));
     if (parent.size() == 2 && parent[1] == L':') parent += L'\\';
     return parent;
 }
@@ -133,9 +145,12 @@ std::wstring locationText(const std::wstring& path) {
     return path.empty() ? L"This PC" : path;
 }
 
-std::wstring childToward(const std::wstring& ancestor, const std::wstring& descendant) {
+std::wstring childToward(std::wstring ancestor, std::wstring descendant) {
+    // Without a "\\?\" front: "\\?\C:\data." is in C:\, where Up goes from it.
+    for (std::wstring* p : {&ancestor, &descendant})
+        if (isVerbatim(*p) && (*p)[2] == L'?') *p = isVerbatimUnc(*p) ? L"\\\\" + p->substr(8) : p->substr(4);
     if (ancestor.empty()) {
-        if (descendant.size() >= 3 && descendant[1] == L':') return descendant.substr(0, 3);
+        if (descendant.size() >= 2 && descendant[1] == L':') return descendant.substr(0, 2) + L'\\';
         return L"";
     }
     std::wstring prefix = ancestor;
@@ -179,10 +194,12 @@ std::wstring normalizePath(std::wstring p) {
     if (p.empty() || equalNoCase(p.c_str(), -1, L"This PC", -1)) return L"";
     std::replace(p.begin(), p.end(), L'/', L'\\');
     p = plainPath(p);
-    if (p.size() == 2 && p[1] == L':') p += L'\\';
+    // "D:" is "D:\", and "D:work" is "D:\work": from the drive's root, as Explorer takes "D:". Windows would go from a
+    // folder it keeps for each drive (on C:, Qoqdir's working folder, System32), and "D:work" would run as a command.
+    if (p.size() >= 2 && p[1] == L':' && (p.size() == 2 || p[2] != L'\\')) p.insert(2, 1, L'\\');
     // Resolves "." and "..". GetFullPathName would also drop a name's end in a "\\?\" path ("data." would be "data")
-    // and climb past its root.
-    if (isAbsolutePath(p)) p = isVerbatim(p) ? withoutDots(p) : fullPath(p);
+    // and climb past its root. Without a name that ".." took away, the plain way may be there again.
+    if (isAbsolutePath(p)) p = isVerbatim(p) ? plainPath(withoutDots(p)) : fullPath(p);
     while (p.size() > 3 && p.back() == L'\\') p.pop_back();
     if (p.size() >= 2 && p[1] == L':') p[0] = towupper(p[0]);
     return p;
@@ -217,6 +234,8 @@ std::wstring parentProcessName() {
     CloseHandle(snap);
     return name;
 }
+
+bool isPowerShellPrompt(std::wstring_view text) { return text.starts_with(L"PS ") && text.ends_with(L"> "); }
 
 CommandLine parseCommandLine(const std::vector<std::wstring>& args) {
     CommandLine cmd;
@@ -327,9 +346,9 @@ int plainness(const std::wstring& value) {
 // it has no ".." to climb with, and it has none of the characters that no file's name has. No kind lets in an empty
 // value, a quote, or the "-" or "/" in front that makes an option of a word; and none a character that an older
 // program would get as another (fitsCodePage).
-bool isValue(std::wstring_view kind, const std::wstring& value) {
+bool isValue(std::wstring_view kind, const std::wstring& value, UINT codePage) {
     auto all = [&](auto&& ok) { return !value.empty() && std::all_of(value.begin(), value.end(), ok); };
-    if (!all([](wchar_t c) { return fitsCodePage(c, CP_ACP); })) return false;
+    if (!all([&](wchar_t c) { return fitsCodePage(c, codePage); })) return false;
     if (kind == L"number") {
         size_t dot = value.find(L'.');
         return all([](wchar_t c) { return (c >= L'0' && c <= L'9') || c == L'.'; }) && dot != 0 &&
@@ -355,7 +374,7 @@ struct Sets {
     bool asked = false;
 };
 
-Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
+Sets readSets(std::wstring_view notes, std::wstring_view asked = {}, UINT codePage = CP_ACP) {
     Sets sets;
     int block = 0;   // before the block, in it, after it
     bool inside = false;   // in a block, the first or a later one
@@ -382,7 +401,7 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
             // The status bar shows 60 characters of what is wrong: a line can be any length.
             if (eq == line.npos || !named || (kind != L"path" && kind != L"number" && kind != L"name"))
                 wrong(L"Not a setting: " + std::wstring(line.substr(0, 60)));
-            else if (!isValue(kind, value))
+            else if (!isValue(kind, value, codePage))
                 wrong(L"Not a " + std::wstring(kind) + L": " + value.substr(0, 60));
             else if (!sets.values.emplace(name, kind == L"path" ? normalizePath(value) : value).second)
                 wrong(L"Set twice: " + name);
@@ -395,15 +414,26 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}) {
 
 // The drive, share or home folder that a command's word names all of ("E:\", "E:", "E:/*", "E:\x\..", "//srv/share"),
 // or "".
-std::wstring wholeOf(std::wstring word, const std::wstring& home) {
-    // "E:." and "E:*.*" are of E:\ too. As Windows reads it: "/" is "\", and ".." and the periods at its end are gone.
-    if (word.size() > 2 && word[1] == L':' && !isSep(word[2])) word.insert(2, 1, L'\\');
+std::wstring wholeOf(const std::wstring& word, const std::wstring& home) {
+    // As Windows reads it: "/" is "\", and ".." and the periods at its end are gone. "E:." and "E:*.*" are of E:\ too.
     std::wstring path = normalizePath(word);
     if (leafName(path).find_first_of(L"*?") != std::wstring::npos) path = parentPath(path);   // "E:\*.txt": of E:\ itself
     // A drive is a letter: "3:" is none. A server alone ("\\srv") is no share.
     bool letter = path.size() < 2 || path[1] != L':' || (towupper(path[0]) >= L'A' && towupper(path[0]) <= L'Z');
     bool server = isUnc(path) && path.find(L'\\', 2) == std::wstring::npos;
     return letter && !server && isAbsolutePath(path) && (parentPath(path).empty() || samePath(path, home)) ? path : L"";
+}
+
+// The word as a program that reads its command line in the code page gets it, where a character becomes one of ASCII's
+// there (a full-width E becomes E). The others stay as they are, so a value starts where it did.
+std::wstring inCodePage(std::wstring word, UINT codePage) {
+    for (wchar_t& c : word) {
+        char to[8];
+        BOOL none = FALSE;
+        if (WideCharToMultiByte(codePage, 0, &c, 1, to, sizeof to, nullptr, &none) == 1 && !none && !(to[0] & 0x80))
+            c = wchar_t(to[0]);
+    }
+    return word;
 }
 
 }  // namespace
@@ -416,13 +446,13 @@ std::optional<std::wstring> setsLine(std::wstring_view notes, std::wstring_view 
     return wrong ? sets.error : std::to_wstring(count) + (count == 1 ? L" variable set" : L" variables set");
 }
 
-Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wstring& home) {
+Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wstring& home, UINT codePage) {
     Filled f{typed};
     std::wstring_view line = trimmed(typed), name;
     bool use = line.starts_with(L"use") && line.size() > 3 && wcschr(kBlanks, line[3]);
     std::wstring_view rest = use ? trimmed(line.substr(3)) : line;
     if (nextMark(rest, 0, name) == rest.npos) return f;   // no variable is asked for: as typed, "use" and all
-    Sets sets = readSets(notes);
+    Sets sets = readSets(notes, {}, codePage);
     f.error = sets.error;   // a block that is wrong stops every line that could mean a variable
     if (!use || !f.error.empty()) {
         // Without "use" as typed too, unless it would go on with a variable not filled in: the word was forgotten.
@@ -480,9 +510,13 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
         }
         std::wstring word;
         std::vector<size_t> starts{0};
-        if (fill(inside, word, &starts))
-            for (size_t start : starts)
-                if (f.whole.empty()) f.whole = wholeOf(word.substr(start), home);
+        if (fill(inside, word, &starts)) {
+            // As an older program gets it too, and that first: the question names what that one works on.
+            std::wstring older = inCodePage(word, codePage);
+            for (const std::wstring* w : {&older, &word})
+                for (size_t start : starts)
+                    if (f.whole.empty()) f.whole = wholeOf(w->substr(start), home);
+        }
         out += (out.empty() ? L"" : L" ") + (wrapped || word.find_first_of(kBlanks) != word.npos ? quoted(word) : word);
     }
     if (f.error.empty()) {

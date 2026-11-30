@@ -110,6 +110,14 @@ int main(int argc, char** argv) {
     CHECK_EQ(parentPath(L"\\\\server\\share\\dir"), L"\\\\server\\share");
     CHECK_EQ(parentPath(L"\\\\server\\share"), L"");
     CHECK_EQ(parentPath(L"\\\\server"), L"");
+    // A share is the top behind "\\?\UNC\" too, which stays in front of a name the plain way would change (5.3).
+    CHECK_EQ(parentPath(L"\\\\?\\UNC\\srv\\share"), L"");
+    CHECK_EQ(parentPath(L"\\\\?\\UNC\\srv"), L"");
+    // Up from one goes the plain way where there is one, the way the shell's commands take.
+    CHECK_EQ(parentPath(L"\\\\?\\C:\\data."), L"C:\\");
+    CHECK_EQ(parentPath(L"\\\\?\\C:\\a\\data."), L"C:\\a");
+    CHECK_EQ(parentPath(L"\\\\?\\UNC\\srv\\share\\data."), L"\\\\srv\\share");
+    CHECK_EQ(parentPath(L"\\\\?\\C:\\data.\\x"), L"\\\\?\\C:\\data.");   // no plain way there
 
     // joinPath / leafName / displayName
     CHECK_EQ(joinPath(L"C:\\", L"a"), L"C:\\a");
@@ -122,6 +130,7 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinPath(L"\\\\server\\share\\dir", L"\\x"), L"\\\\server\\share\\x");
     CHECK_EQ(joinPath(L"\\\\server\\share", L"\\x"), L"\\\\server\\share\\x");
     CHECK_EQ(joinPath(L"\\\\server", L"\\x"), L"\\\\server\\x");   // a server alone too
+    CHECK_EQ(joinPath(L"\\\\?\\UNC\\srv\\share\\data.", L"\\x"), L"\\\\?\\UNC\\srv\\share\\x");   // "\\?\UNC\" too
     // A path with no plain way to write it ("\\?\Volume{...}"): "." and ".." in what is joined to it count by name,
     // as in a plain path, where GetFullPathName takes them away, and as Rust's Path::join takes them.
     CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L"..\\b"), L"\\\\?\\Volume{0}\\b");
@@ -137,6 +146,11 @@ int main(int argc, char** argv) {
     // normalizePath
     CHECK_EQ(normalizePath(L"  \"c:/Windows/\"  "), L"C:\\Windows");
     CHECK_EQ(normalizePath(L"d:"), L"D:\\");
+    // So is what follows a drive's colon with no backslash: from the drive's root, never from a folder Windows keeps
+    // for that drive (5.3).
+    CHECK_EQ(normalizePath(L"d:work"), L"D:\\work");
+    CHECK_EQ(normalizePath(L"C:sub/x"), L"C:\\sub\\x");
+    CHECK_EQ(normalizePath(L"C:.."), L"C:\\");
     CHECK_EQ(normalizePath(L"C:\\a\\..\\b"), L"C:\\b");
     CHECK_EQ(normalizePath(L"This PC"), L"");
     CHECK_EQ(normalizePath(L"   "), L"");
@@ -145,6 +159,7 @@ int main(int argc, char** argv) {
     CHECK_EQ(resolveArgument(L"."), normalizePath(cwd));   // "qoqdir ." from a terminal
     CHECK_EQ(resolveArgument(L"C:\\Windows\\"), L"C:\\Windows");
     CHECK_EQ(resolveArgument(L"C:"), L"C:\\");   // a drive alone is its root, as in Explorer
+    CHECK_EQ(resolveArgument(L"C:Windows"), L"C:\\Windows");   // and so is it before a name
     CHECK_EQ(normalizePath(L"\\\\server\\share\\"), L"\\\\server\\share");
     // "\\?\" and "\\.\" are other ways to write a path, and the rest of the program takes the plain way apart.
     CHECK_EQ(normalizePath(L"\\\\?\\c:\\Windows\\"), L"C:\\Windows");
@@ -157,6 +172,12 @@ int main(int argc, char** argv) {
     // another item ("data").
     CHECK_EQ(normalizePath(L"\\\\?\\C:\\data."), L"\\\\?\\C:\\data.");
     CHECK_EQ(normalizePath(L"\\\\?\\C:\\a \\b"), L"\\\\?\\C:\\a \\b");
+    CHECK_EQ(normalizePath(L"\\\\?\\C:\\data.\\.."), L"C:\\");   // that name gone, the plain way again
+    // Behind "\\.\" too, "." and ".." go by name, typed alone or in a tab there.
+    CHECK_EQ(normalizePath(L"\\\\.\\Volume{0}\\a\\.."), L"\\\\.\\Volume{0}");
+    CHECK_EQ(normalizePath(joinPath(L"\\\\.\\Volume{0}\\a", L"..\\b")), L"\\\\.\\Volume{0}\\b");
+    // A closing period stays only behind "\\?\": behind "\\.\" Windows drops it too, so the plain way is the same.
+    CHECK_EQ(normalizePath(L"\\\\.\\C:\\x\\data."), L"C:\\x\\data");
     {   // A long path too: with its front it could be listed, but no command of the shell's would work on it.
         std::wstring deep = L"C:\\" + std::wstring(300, L'a');
         CHECK_EQ(normalizePath(L"\\\\?\\" + deep), deep);
@@ -181,6 +202,14 @@ int main(int argc, char** argv) {
     CHECK_EQ(childToward(L"C:\\Use", L"C:\\Users\\me"), L"");
     CHECK_EQ(childToward(L"C:\\a", L"D:\\a\\b"), L"");
     CHECK_EQ(childToward(L"\\\\server\\share", L"\\\\server\\share\\x\\y"), L"x");
+    // The same with "\\?\" in front of one: up from "\\?\C:\data." selects data. in C:\, then C:\ in This PC.
+    CHECK_EQ(childToward(L"C:\\", L"\\\\?\\C:\\data."), L"data.");
+    CHECK_EQ(childToward(L"\\\\server\\share", L"\\\\?\\UNC\\server\\share\\data."), L"data.");
+    CHECK_EQ(childToward(L"", L"C:\\"), L"C:\\");
+    CHECK_EQ(childToward(L"", L"\\\\?\\C:\\data."), L"C:\\");
+    CHECK_EQ(childToward(L"", L"\\\\?\\C:"), L"C:\\");
+    for (const std::wstring root : {L"\\\\?\\Volume{0}", L"\\\\?\\C:", L"\\\\?\\UNC\\srv\\share"})
+        CHECK_EQ(childToward(root, root + L"\\x"), L"x");   // in front of both
 
     // isAbsolutePath: paths go to the folder loader, everything else is run as a command
     CHECK(isAbsolutePath(L"C:\\Windows"));
@@ -250,6 +279,15 @@ int main(int argc, char** argv) {
     }
     // The parser would mend "D:\" (a stray closing quote goes, and D: means D:\), but the quoting is right by itself.
     CHECK_EQ(tabArgument(L"D:\\"), L"--tab=\"D:\\\\\"");
+
+    // PowerShell's own prompt, where an Enter starts a fresh line (5.10), and not a script's question or a line typed
+    // after the prompt, which the Enter would answer or run.
+    CHECK(isPowerShellPrompt(L"PS C:\\> ") && isPowerShellPrompt(L"PS C:\\Users\\me\\My Files> "));
+    for (const wchar_t* text : {L"Opening the logs... ",
+                                L"[Y] Yes  [A] Yes to All  [N] No  [L] No to All  [S] Suspend  [?] Help "
+                                L"(default is \"Y\"): ",
+                                L"type something: ", L">> ", L"PS C:\\> abc", L""})
+        CHECK(!isPowerShellPrompt(text));
 
     // cascade: a title bar down and right, the same size; back at the work area's top left where it would leave it.
     {
@@ -556,6 +594,17 @@ int main(int argc, char** argv) {
         CHECK_EQ(fill(L"use cmd /c del /q {d}:*.*").whole, L"E:\\");
         CHECK(fill(L"use robocopy {proj} {usb}\\backup /MIR").whole.empty() && fill(L"use tool {me}\\Documents").whole.empty() &&
               fill(L"use tool {tries} E:\\").whole.empty());   // E:\ typed in the line itself is there to be seen
+        // And as an older program gets the word: under the western code page a full-width E is E there.
+        {
+            const std::wstring wide = L"set on\r\nname d = \uFF25\r\nname e = \uFF45\r\nname u = \uFF4D\uFF45\r\n"
+                                      L"path p = \uFF25:\\\r\nset off";
+            auto older = [&](const wchar_t* line) { return fillIn(line, wide, home, 1252).whole; };
+            CHECK_EQ(older(L"use tool {d}:\\"), L"E:\\");
+            CHECK_EQ(older(L"use format {e}:"), L"E:\\");
+            CHECK_EQ(older(L"use tool -o{e}:\\"), L"E:\\");
+            CHECK_EQ(older(L"use tool {p}"), L"E:\\");
+            CHECK_EQ(older(L"use tool C:\\Users\\{u}"), L"C:\\Users\\me");
+        }
         // The block: one wrong line, and no variable is set. Lines that can mean one say what is wrong.
         auto block = [&](const wchar_t* lines) {
             return fillIn(L"use tool {a}", L"set on\r\n" + std::wstring(lines) + L"\r\nset off", home);

@@ -449,6 +449,16 @@ std::wstring appPathProgram(const std::wstring& name) {
                ? out
                : L"";
 }
+
+// Whether a name a command hands Windows (its first word, or all of it) is a folder in `dir`, or a shortcut there to
+// one: Windows would open that in Explorer (4.4). A path or a web address is no name there. On a worker, as `dir` may
+// be on a server.
+bool namesFolder(const std::wstring& dir, const std::wstring& name) {
+    if (name.find_first_of(L"\\/:") != std::wstring::npos) return false;
+    std::wstring path = joinPath(dir, name);
+    std::optional<ShortcutTarget> target = shortcutTarget(path);
+    return isDirectory(path) || (target && target->folder);
+}
 }  // namespace
 
 // The full path a bare name typed in the address bar runs, found the way the Run box finds one: the PATH, then
@@ -504,7 +514,9 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
     std::wstring command(all);
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
     auto run = [&](std::optional<std::wstring> file, const wchar_t* args) {
-        if (!file) return false;   // a program name on neither PATH nor App Paths: never run from the folder (5.3)
+        // A program name on neither PATH nor App Paths is never run from the folder (5.3), nor is a folder there or a
+        // shortcut to one, which Windows would open in Explorer (4.4).
+        if (!file || namesFolder(workDir, *file)) return false;
         return shellExecute(owner, kFromWorker, nullptr, file->c_str(), args, dir);
     };
     // "notepad file.txt": a first word that names something is that, with the rest as its arguments: a program on the
@@ -525,7 +537,7 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
 Ran runFilled(HWND owner, const std::wstring& line, const std::wstring& workDir, int plain) {
     size_t space = line.find(L' ');   // fillIn puts one between the words
     std::optional<std::wstring> program = commandProgram(line.substr(0, space));
-    if (!program) return Ran::no;
+    if (!program || namesFolder(workDir, *program)) return Ran::no;   // as in runCommand (4.4, 5.3)
     if (plain < shellOf(*program)) return Ran::shell;
     const wchar_t* args = space == line.npos ? nullptr : line.c_str() + space + 1;
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();

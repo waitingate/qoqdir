@@ -21,7 +21,7 @@ std::wstring leafName(const std::wstring& path);
 std::wstring displayName(const std::wstring& path);  // leaf name, or "This PC"
 std::wstring locationText(const std::wstring& path); // for the address bar: the path, or "This PC"
 // Name of the child of 'ancestor' that leads to 'descendant', or "" if it is not inside.
-std::wstring childToward(const std::wstring& ancestor, const std::wstring& descendant);
+std::wstring childToward(std::wstring ancestor, std::wstring descendant);
 bool samePath(const std::wstring& a, const std::wstring& b);
 bool isDirectory(const std::wstring& path);
 bool exists(const std::wstring& path);           // a file or a folder is there
@@ -35,6 +35,9 @@ std::wstring normalizePath(std::wstring text);
 std::wstring expandVars(const std::wstring& text);     // only for what the user typed (5.3)
 std::wstring resolveArgument(const std::wstring& arg); // a command-line folder, relative to the current one
 std::wstring parentProcessName();   // the program this one was started from ("powershell.exe"), lower case; "" if unknown
+// Whether the text before the cursor on a console's row is PowerShell's own prompt ("PS C:\Users\me> "), where an Enter
+// typed into its input starts a fresh line: not a script's question, nor text typed after the prompt.
+bool isPowerShellPrompt(std::wstring_view text);
 
 // The command line: qoqdir [switches] [folders...] (see 5.10 in docs/SPEC.md).
 struct CommandLine {
@@ -62,7 +65,8 @@ struct Filled {
     int plain = 2;          // the least plain of them: 2 letters, digits and . _ - : alone, 1 with \ too, 0 more
     std::wstring whole{};   // the drive, share or home folder that a word with a value in it names all of
 };
-Filled fillIn(const std::wstring& line, std::wstring_view notes, const std::wstring& home);
+// `codePage`: the one an older program reads its command line in, the system's (fitsCodePage).
+Filled fillIn(const std::wstring& line, std::wstring_view notes, const std::wstring& home, UINT codePage = CP_ACP);
 // What Ctrl+Enter on a line of that block says, a line that is nothing to go to or to run: how many variables are set
 // ("4 variables set"), or what is wrong in the block (`wrong`). None for a line that is not the block's.
 std::optional<std::wstring> setsLine(std::wstring_view notes, std::wstring_view line, bool& wrong);

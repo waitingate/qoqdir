@@ -151,6 +151,11 @@ bool FileList::hasFolder(const std::wstring& name) const {
     return std::any_of(items_.begin(), items_.end(), [&](const Item& it) { return it.isDir() && samePath(it.name, name); });
 }
 
+bool FileList::hasShortcut(const std::wstring& name) const {
+    auto file = [&](const Item& it) { return !it.isDir() && samePath(it.name, name); };
+    return extensionOf(name) == L".lnk" && std::any_of(items_.begin(), items_.end(), file);
+}
+
 std::vector<std::wstring> FileList::treeNames() const {
     std::vector<std::wstring> names;
     for (const Item& it : items_)

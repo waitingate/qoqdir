@@ -1184,9 +1184,11 @@ bool App::onKey(const Key& key) {
     if (focus == list) {
         if (k == VK_RETURN) { activate(ctrl); return true; }
         if (k == VK_DELETE) { deleteSelection(shift); return true; }
-        if (k == VK_F2) {
+        if (k == VK_F2) {   // the focused item when it is selected, as Rename on the menu (itemVerb)
             std::vector<int> rows = list_.selection();
-            if (!rows.empty()) list_.rename(list_.focused() >= 0 && !ctrl ? list_.focused() : rows[0]);
+            int focused = list_.focused();
+            bool chosen = !ctrl && std::find(rows.begin(), rows.end(), focused) != rows.end();
+            if (!rows.empty()) list_.rename(chosen ? focused : rows[0]);
             return true;
         }
         if (k == VK_ESCAPE && GetWindowTextLengthW(filter_) > 0) { SetWindowTextW(filter_, L""); return true; }
@@ -1416,13 +1418,15 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
         showUnavailable(listing.path, listing.error);
         return;
     }
-    // A move that fails or opens a file leaves the tab where it was: its filter comes back, unless retyped.
-    if (GetWindowTextLengthW(filter_) == 0) SetWindowTextW(filter_, p.filter.c_str());
+    // A move that fails or opens a file leaves the tab where it was: its filter comes back, unless retyped. A rename
+    // box opened meanwhile is closed by that, not by the user, so what was typed in it is not given to the file
+    // (4.2): first, as the filter's rows would close it keeping the name. So it is for a file to open (a question
+    // first, a program that takes the focus, a shortcut's folder).
+    bool refilter = GetWindowTextLengthW(filter_) == 0 && !p.filter.empty();
+    if (refilter || listing.isFile) list_.dropRename();
+    if (refilter) SetWindowTextW(filter_, p.filter.c_str());
     // A tab switch this move took over reads on: the tab waits for what it finds (onLoaded, 4.2).
     if (kept_.generation) SetTimer(wnd_, kLoadingTimer, 250, nullptr);   // "Loading..." if it is slow (4.1)
-    // A file to open (a question first, a program that takes the focus, a shortcut's folder): a rename box opened
-    // meanwhile is closed by that, not by the user, so what was typed in it is not given to the file (4.2).
-    if (listing.isFile) list_.dropRename();
     if (!p.origin.shortcut.empty() && listing.isFile) {
         // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail).
         openFile(wnd_, p.origin.shortcut);
@@ -1431,7 +1435,9 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
             // What was typed stays, to be put right (5.3); a line of the notes is not in the address bar any more.
             if (!p.origin.notes && GetFocus() == list_.hwnd()) focusEdit(address_);
         } else if (isShortcut(listing.path)) {
-            openShortcut(listing.path, false);   // a folder opens here; a program or web link is Windows' (4.4)
+            // A folder opens here, or in a background tab when a reply that came while it asked (Ctrl+O's saved tabs)
+            // showed another tab; a program or web link is Windows' (4.4).
+            openShortcut(listing.path, tab().id != p.tabId);
         } else {
             openFile(wnd_, listing.path);
             showLocation(true);   // the tab stays: what the user types there meanwhile stays too (5.3)
@@ -1519,10 +1525,11 @@ void App::goToTyped(bool notes) {
     bool asks = notes || fill.used;
     typed = fill.text;
     std::wstring path = normalizePath(typed);
-    // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4).
+    // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4). So does a
+    // shortcut's name, as its path would: only a .lnk's, as a program's name is the PATH's alone (5.3).
     bool relative = isRelativePath(path);
     if (path == L"..") path = parentPath(tab().path);
-    else if (!tab().path.empty() && (list_.hasFolder(path) || relative))
+    else if (!tab().path.empty() && (list_.hasFolder(path) || list_.hasShortcut(path) || relative))
         path = normalizePath(joinPath(tab().path, path));   // GetFullPathName folds "." and ".." away
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
@@ -1537,11 +1544,15 @@ void App::goToTyped(bool notes) {
         warn(L"Can't find \"" + (fill.path ? typed : text) + L"\"");
         return stop();   // left selected, like a bad path, so it can be corrected (5.3)
     }
+    // Where it runs, taken before the question: a reply that comes while it asks (Ctrl+O's saved tabs) may show another
+    // tab. With no folder shown (This PC, a tab not available or still being read) the home folder, as for Ctrl+`:
+    // Windows would give the program Qoqdir's own working folder, System32 (5.3).
+    std::wstring dir = terminalFolder();
     if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
     // puts the path back and goes to the list (WM_APP_COMMAND).
-    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir = list_.dir(), used = fill.used, plain = fill.plain] {
+    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir, used = fill.used, plain = fill.plain] {
         Ran ran = used ? runFilled(wnd, typed, dir, plain) : runCommand(wnd, typed, dir) ? Ran::yes : Ran::no;
         post(wnd, WM_APP_COMMAND, 0, std::make_unique<CommandDone>(CommandDone{seq, ran, text}));
     });
@@ -2062,15 +2073,16 @@ static bool keepsText(const std::string& bytes) {
 bool App::followNotes(bool tell) {
     bool had = notesFile_ != INVALID_HANDLE_VALUE;
     if (!had) takeNotes();
-    bool read = readNotes(), kept = keepsText(notesRead_);
+    bool read = readNotes(), utf8 = keepsText(notesRead_), kept = utf8 && notesKept_;
     if (!(read && kept) && notesFile_ != INVALID_HANDLE_VALUE)
         CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
     bool mine = notesFile_ != INVALID_HANDLE_VALUE;
     SendMessageW(notes_, EM_SETREADONLY, !mine, 0);
     if (mine && !had) setMessage(L"The notes are this window's to write now");
     else if (!mine && tell)
-        setMessage(!read ? L"The notes' file can't be read: here they can't be changed"
+        setMessage(!read  ? L"The notes' file can't be read: here they can't be changed"
                    : kept ? L"These notes are another Qoqdir window's: here they can only be read"
+                   : utf8 ? L"The notes' file has characters the notes can't keep: here it can only be read"
                           : L"The notes' file is not UTF-8 text: here it can only be read");
     return mine;
 }
@@ -2102,6 +2114,11 @@ bool App::readNotes() {
         if (text[i] != L'\r' || text[i + 1] != L'\n') text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
     text.resize(kept);
     SetWindowTextW(notes_, text.c_str());
+    // The box changes a few characters as it takes them: U+2028 into a line end, a bell or U+FFFD into a blank. Saved,
+    // the change would be the file's, so unless it gives the text back (its line ends are CR LF) the file is only read.
+    std::wstring back = windowText(notes_);
+    std::erase(back, L'\r');
+    notesKept_ = back == text;
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);
     return true;
