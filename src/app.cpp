@@ -1231,6 +1231,7 @@ void App::focusList() {
 // ---------------------------------------------------------------- navigation
 
 void App::open(const std::wstring& path, Nav nav, ViewState view, Origin origin) {
+    heldTyped_.reset();   // a newer request than what was typed while a tab switch read its folder (4.2)
     if (list_.renaming()) ListView_CancelEditLabel(list_.hwnd());
     // A new folder starts unfiltered (5.4): cleared now, so letters typed while it loads filter it.
     std::wstring filter = windowText(filter_);
@@ -1307,7 +1308,10 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     const wchar_t* hint = moving ? nullptr : std::exchange(lateHint_, nullptr);
     Tab& t = tab();
 
-    if (listing.error) return onLoadFailed(listing, p);
+    if (listing.error) {
+        heldTyped_.reset();   // typed for a folder that can't be shown
+        return onLoadFailed(listing, p);
+    }
     kept_ = {};   // the tab shows a folder: a switch's read kept for a move is of no use any more
     g_keptLoad = 0;
 
@@ -1409,6 +1413,13 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     // A change during the read, before the watch was there, is missed by both: the folder's own time tells (4.5).
     FILETIME now = folderWritten(t.path);
     if (CompareFileTime(&now, &written) != 0) queueRefresh(t.path);
+    // What was typed while a tab switch read this folder goes on now that it is shown (goToTyped).
+    if (heldTyped_ && list_.shows(t.path)) {
+        Typed held = std::move(*heldTyped_);
+        heldTyped_.reset();
+        SetWindowTextW(address_, held.text.c_str());
+        goToTyped(held.notes);
+    }
 }
 
 // The address bar, title, buttons and tabs follow the current tab's folder: shown by a tab switch at once, and by a
@@ -1539,6 +1550,12 @@ void App::goToTyped(bool notes) {
     // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4). So does a
     // shortcut's name, as its path would: only a .lnk's, as a program's name is the PATH's alone (5.3).
     bool relative = isRelativePath(path);
+    // While a tab switch reads the tab's folder the list shows none, so a subfolder's name would pass for a
+    // program's (5.3): what was typed waits until the folder is shown, then goes on (onLoaded). A move drops it.
+    if (path != L".." && !path.empty() && !isAbsolutePath(path) && loading() && !list_.shows(tab().path)) {
+        heldTyped_ = Typed{text, notes};
+        return;
+    }
     if (path == L"..") path = parentPath(tab().path);
     else if (!tab().path.empty() && (list_.hasFolder(path) || list_.hasShortcut(path) || relative))
         path = normalizePath(joinPath(tab().path, path));   // GetFullPathName folds "." and ".." away
@@ -1556,8 +1573,8 @@ void App::goToTyped(bool notes) {
         return stop();   // left selected, like a bad path, so it can be corrected (5.3)
     }
     // Where it runs, taken before the question: a reply that comes while it asks (Ctrl+O's saved tabs) may show another
-    // tab. With no folder shown (This PC, a tab not available or still being read) the home folder, as for Ctrl+`:
-    // Windows would give the program Qoqdir's own working folder, System32 (5.3).
+    // tab. With no folder shown (This PC, a tab not available) the home folder, as for Ctrl+`: Windows would give the
+    // program Qoqdir's own working folder, System32 (5.3).
     std::wstring dir = terminalFolder();
     if (refused(dir)) return stop();   // the program would start in another folder (5.4)
     if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)

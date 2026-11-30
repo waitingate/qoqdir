@@ -300,6 +300,13 @@ private:
     // A tab switch a move took over: its read goes on, and the tab shows what it finds as soon as it is back, as the
     // switch would have (4.2). Until then it counts as loading.
     Pending kept_;
+    // What goToTyped was given while a tab switch read the tab's folder: it goes on once that folder is shown
+    // (onLoaded). A newer request, or that read failing, drops it.
+    struct Typed {
+        std::wstring text;
+        bool notes;
+    };
+    std::optional<Typed> heldTyped_;
     UINT generation_ = 0;
     UINT commands_ = 0;       // commands typed in the address bar: an older one's reply leaves the box alone
     UINT commandsDone_ = 0;   // ...whose replies came back (self-test)

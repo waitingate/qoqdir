@@ -1591,6 +1591,26 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    IsWindowEnabled(forward_);
         });
     escBack();
+    // While a tab switch reads the tab's folder the list shows none: a subfolder's name typed then waits for that
+    // folder, and opens. Taken at once, it would be a command's, and a program of that name would run (5.3).
+    add(L"(a second tab, on sub, with a folder in it that no program is named as)",
+        [=, this] {
+            CreateDirectoryW(path(L"sub\\qoqheld").c_str(), nullptr);
+            newTab(path(L"sub"), false);
+        },
+        [=, this] { return idle() && tabs_.size() == 2 && exists(path(L"sub\\qoqheld")); });
+    add(L"a subfolder's name typed while a tab switch reads the tab's folder opens that subfolder once it is read (5.3)",
+        [=, this] {
+            switchTab(1);
+            goTo(L"qoqheld");   // before the tab's folder can have loaded
+        },
+        [=, this] { return at(path(L"sub\\qoqheld")); });
+    add(L"(close that tab, and remove its folder)", [=, this] { closeTab(active_); },
+        [=, this] {
+            if (!oneTabHome()) return false;   // once the folder shown has its own watch, and none is on that one
+            RemoveDirectoryW(path(L"sub\\qoqheld").c_str());
+            return !exists(path(L"sub\\qoqheld"));
+        });
     // A box opened while a typed path is out is on a row of the folder still shown. A failure that puts back the filter
     // the move cleared moves the rows, which would close the box keeping the name typed so far: the failure closed it,
     // not the user, so that name is dropped (4.2).

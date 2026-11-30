@@ -343,10 +343,14 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - anything else runs as a command, the way the Windows Run box (Win+R) would:
     `cmd`, `notepad file.txt`, a web address. It runs in the current folder,
     with its `%VARIABLES%` expanded as the Run box does. On This PC, or while
-    the tab's folder isn't shown (it isn't available, or is still being
-    read), it runs in the home folder, as Ctrl+` opens there: Windows would
-    give it Qoqdir's own working folder, System32. If Windows can't run
-    it, the status bar says `Can't find "<text>"` and it beeps.
+    the tab's folder isn't shown (it isn't available), it runs in the home
+    folder, as Ctrl+` opens there: Windows would give it Qoqdir's own working
+    folder, System32. If Windows can't run it, the status bar says
+    `Can't find "<text>"` and it beeps.
+    While a tab switch still reads the tab's folder, the list shows none, and
+    a subfolder's name could not be told from a program's: Enter on anything
+    but a full path or `..` waits until the folder is shown, then goes on as
+    above. Going anywhere meanwhile, or that read failing, drops it.
     One difference: text that starts with a full path is always a path, so
     `"C:\Tools\app.exe" file.txt` doesn't run (`C:\Tools\app.exe` alone does).
     A program named without a folder (`cmd`, `code`) is the one on the PATH, as
@@ -1348,7 +1352,9 @@ result:
     the switch's own read: one back while the move is still out shows at once,
     and while one is still out after the move failed the tab waits, with a
     refresh asked for meanwhile reading nothing; a message shown meanwhile
-    stays, the address bar is left alone, a read that comes back with an error
+    stays, the address bar is left alone, Enter there on the name of a
+    subfolder of the tab's folder opens it once that folder is read (no
+    program of the name), a read that comes back with an error
     shows the tab not available at once, and a move that lands after the
     switch's read was shown goes on from that folder; a change that read saw is
     not read again in the move's folder, and a hint of the move still waits for
