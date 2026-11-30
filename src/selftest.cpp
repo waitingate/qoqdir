@@ -2142,6 +2142,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         // Windows is never asked (the empty list's "" would have opened This PC's System page).
         [=, this] { return propertiesAsked_ == *propertiesBefore; });
+    // A share that stopped answering after its folder was read: shown as read, without a read (it would wait on the
+    // share). Another server than the typed path's above, which Windows has just given up on: for half a minute or
+    // so it answers for that one at once.
+    static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
+    auto foldersBefore = std::make_shared<int>(0);
+    add(L"Ctrl+Shift+N in a network folder that stopped answering keeps the window responsive (4.1)",
+        [=, this] {
+            Listing shown;
+            shown.path = L"\\\\192.0.2.2\\share";
+            list_.setListing(std::move(shown));
+            *foldersBefore = newFoldersDone_;
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            lastTick = nowMs();
+            longestWait = 0;
+            selfTestKey('N', true, true);
+        },
+        [=, this] {
+            longestWait = std::max(longestWait, nowMs() - lastTick);
+            lastTick = nowMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
+            return GetTickCount64() - selfTest_->startTick >= 1000 && longestWait < 500;
+        });
+    // Its reply changes the status bar and could open a name box: it must be in before any later step.
+    add(L"(its reply, once Windows gives up on the share, says why in the status bar)", nullptr,
+        [=, this] {
+            selfTest_->note = message();
+            return newFoldersDone_ > *foldersBefore && !message().empty() && !list_.renaming();
+        },
+        60000);
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
     add(L"a shortcut to a folder that is gone says so here (no Windows dialog)",
         [=, this] {
@@ -2294,6 +2324,34 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             deleteTree(path(L"links"));
         },
         [=, this] { return at(dir) && !exists(path(L"links")); }, 10000);
+    // Until its own icon comes, a file shows its type's, which the folder's read asked the shell for: the window asks
+    // nothing as it draws the row (4.1). A type no step met before, in a folder beside the test folder.
+    const std::wstring icons = dir + L"-icons";
+    Item cursorFile;
+    cursorFile.name = L"arrow.cur";
+    auto askedBefore = std::make_shared<bool>(false);
+    add(L"(a folder beside the test folder, with a cursor file in it)",
+        [=, this] {
+            CreateDirectoryW(icons.c_str(), nullptr);
+            writeFile(joinPath(icons, cursorFile.name));
+            *askedBefore = typeAsked(cursorFile);
+            open(icons, Nav::New);
+        },
+        [=, this] { return at(icons) && listed(cursorFile.name); });
+    add(L"a file with an icon of its own, drawn in the list, shows its type's icon from the folder's read: the window "
+        L"asks Windows nothing (4.1)",
+        [=, this] {
+            LVITEMW item{};   // what the list asks for as it draws the row
+            item.mask = LVIF_IMAGE;
+            ListView_GetItem(list_.hwnd(), &item);
+            selfTest_->note = L"icon " + std::to_wstring(item.iImage) + (*askedBefore ? L", type asked before" : L"");
+        },
+        [=, this] { return !*askedBefore && !typeAsked(cursorFile); });
+    add(L"(back, and remove that folder)", [=, this] { open(dir, Nav::New); },
+        [=, this] {
+            if (exists(icons)) deleteTree(icons);
+            return at(dir) && !exists(icons);
+        });
     add(L"sorting by Type puts the Type column in order",
         [=, this] {
             makeShortcut(path(L"sub-link2.lnk"), path(L"sub"));   // a few different types
@@ -2949,7 +3007,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return selfTest_->note ==
                    L"two refused: The files come from there / sub refused: A folder can't go into itself";
         });
-    static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
     add(L"expanding a folder with 10,000 subfolders in the tree keeps the window responsive",   // WinSxS has 20,000
         [=, this] {
             for (int i = 0; i < 10000; ++i)
@@ -2999,6 +3056,37 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('O', true);
         },
         [=, this] { return tabs_.size() == 3 && samePath(tabs_[1].path, path(L"sub")) && tabs_[2].path.empty() && at(path(L"sub")); });
+    // A save that can't write every shortcut keeps the set saved before, whole (5.7): here the shortcut for a folder
+    // whose name is too long for a file name (the folder needn't be there).
+    auto tabFiles = [=] {
+        std::vector<std::wstring> names;
+        for (const Item& it : listFolder(path(L"Bookmarks\\Tabs"), true).items) names.push_back(it.name);
+        std::sort(names.begin(), names.end());
+        return names;
+    };
+    auto savedBefore = std::make_shared<std::vector<std::wstring>>();
+    add(L"a save of the tabs that can't write one of them keeps the set saved before, and says so (5.7)",
+        [=, this] {
+            *savedBefore = tabFiles();   // the test folder's, sub's and This PC's, and keep.txt
+            closeTab(2);                 // This PC's: its shortcut is no part of the new set
+            std::wstring root = dir;
+            while (!parentPath(root).empty()) root = parentPath(root);
+            newTab(joinPath(root, std::wstring(250, L'x')), false);
+            setMessage(L"");
+            SetFocus(list_.hwnd());   // not the notes: there Ctrl+S saves them
+            selfTestKey('S', true);
+        },
+        [=, this] {
+            selfTest_->note = std::to_wstring(tabFiles().size()) + L" file(s) there";
+            return message() == L"Can't save every tab in Bookmarks\\Tabs" && savedBefore->size() == 4 &&
+                   tabFiles() == *savedBefore;
+        });
+    add(L"(that tab closed, and This PC's opened again)",
+        [=, this] {
+            closeTab(2);
+            newTab(L"", false);
+        },
+        [=, this] { return tabs_.size() == 3 && tabs_[2].path.empty(); });
     add(L"(close those tabs and remove the saved ones)",
         [=, this] {
             closeTab(2);
@@ -3075,7 +3163,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             if (*overlap < 0) {   // the second save starts once the first is writing
-                if (!exists(path(L"tabsrace\\1 sub.lnk"))) return false;
+                if (listFolder(path(L"tabsrace"), true).items.empty()) return false;
                 *overlap = *saves == 0;
                 inBackground([dir = path(L"tabsrace"), made = path(L"made"), saves] {
                     saveFolderShortcuts(dir, {made});

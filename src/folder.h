@@ -101,7 +101,7 @@ struct Item {
     uint64_t size = 0;
     FILETIME modified{};
     DWORD attrs = 0;
-    int icon = -1;        // system image list index; -1 until first shown
+    int icon = -1;        // its type's system image list index (a drive's own), from the loader; -1 while unknown
 
     bool isDir() const { return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0; }
     const std::wstring& shown() const { return label.empty() ? name : label; }

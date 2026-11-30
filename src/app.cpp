@@ -21,7 +21,7 @@ enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
     WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_CHANGED
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_CHANGED
 };
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
@@ -44,6 +44,11 @@ struct Deleted {   // a delete's reply from its worker (deleteSelection)
 struct LinksFound {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
     std::vector<std::wstring> there;   // the shortcuts whose file is there, to open
     std::wstring why;                  // the first file that isn't, and why
+};
+
+struct FolderMade {   // New folder's reply from its worker (newFolder)
+    UINT visit;          // the list's visit to the folder when it began (FileList::visit)
+    std::wstring name;   // the folder it made
 };
 
 constexpr size_t kMaxHistory = 100;
@@ -556,7 +561,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // These carry a heap object made on a worker in lParam. Another program broadcasting one of their numbers (apps
     // do broadcast in the WM_APP range) would hand a null or stray pointer; ignore one with no pointer (4.10).
     if (!lp && (msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
-                msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS))
+                msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
+                msg == WM_APP_NEWFOLDER))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
         acknowledgeChange(wp, lp);
@@ -713,6 +719,19 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         for (const std::wstring& lnk : found->there) openFile(wnd_, lnk);
         if (!found->why.empty()) warn(found->why);
         ++linksDone_;
+        return 0;
+    }
+    case WM_APP_NEWFOLDER: {   // New folder's worker made it, or says why not (newFolder)
+        std::unique_ptr<FolderMade> made(reinterpret_cast<FolderMade*>(lp));
+        if (wp) {
+            warn(errorText(DWORD(wp)));   // 4.9: an impossible action beeps
+        } else if (made->visit == list_.visit()) {   // the visit it was asked in: selected, with its name box (4.6)
+            SetWindowTextW(filter_, L"");
+            ViewState v = ViewState::selecting(made->name);
+            v.rename = true;
+            refresh(v);
+        }
+        ++newFoldersDone_;
         return 0;
     }
     case WM_APP_COMMAND: {   // a typed command was looked up and started on a worker (goToTyped)
@@ -1832,7 +1851,7 @@ std::vector<std::wstring> App::tabFolders() const {
 }
 
 // Both work on a worker thread: a tab's folder may be on a server that is off, and so may Bookmarks. A save goes on
-// to its end when the window closes meanwhile (holdProcess): cut short, it would leave only part of the set.
+// to its end when the window closes meanwhile (holdProcess): cut short, it would leave the set saved before.
 void App::saveTabs() {
     inBackground([wnd = wnd_, dir = joinPath(tree_.bookmarks(), L"Tabs"), folders = tabFolders(),
                   hold = holdProcess()] {
@@ -1901,19 +1920,20 @@ void App::onDeleted(UINT visit, ViewState view) {
 void App::newFolder() {
     const std::wstring& dir = list_.dir();   // the folder shown (none for This PC or an unavailable folder)
     if (dir.empty() || refused(dir)) return;
-    std::wstring name = L"New folder";
-    for (int i = 2; !CreateDirectoryW(joinPath(dir, name).c_str(), nullptr); ++i) {
-        DWORD error = GetLastError();
-        if (error != ERROR_ALREADY_EXISTS || i > 999) {
-            warn(errorText(error));   // 4.9: an impossible action beeps
-            return;
+    // On a worker: a share that stopped answering after its folder was read holds the call for Windows' timeout (4.1).
+    // The reply selects the folder and opens its name box.
+    inBackground([wnd = wnd_, dir, visit = list_.visit()] {
+        std::wstring name = L"New folder";
+        DWORD error = 0;
+        for (int i = 2; !CreateDirectoryW(joinPath(dir, name).c_str(), nullptr); ++i) {
+            if (DWORD e = GetLastError(); e != ERROR_ALREADY_EXISTS || i > 999) {
+                error = e;
+                break;
+            }
+            name = L"New folder (" + std::to_wstring(i) + L")";
         }
-        name = L"New folder (" + std::to_wstring(i) + L")";
-    }
-    SetWindowTextW(filter_, L"");
-    ViewState v = ViewState::selecting(name);
-    v.rename = true;
-    refresh(v);
+        post(wnd, WM_APP_NEWFOLDER, error, std::make_unique<FolderMade>(FolderMade{visit, std::move(name)}));
+    });
 }
 
 // Ctrl+Shift+C (5.4): the selection's full paths as text, quoted and one per line as Explorer's Copy as path puts

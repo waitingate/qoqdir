@@ -213,6 +213,8 @@ IconBatch readOwnIcons(const std::wstring& dir, const std::vector<std::wstring>&
 
 int typeIcon(const Item& it) { return typeInfo(it).icon; }
 
+bool typeAsked(const Item& it) { return typeCache.count(typeKey(it)) > 0; }
+
 void fillTypes(std::vector<Item>& items) {
     std::unordered_map<std::wstring, TypeInfo> seen;
     for (Item& it : items) {
@@ -220,7 +222,7 @@ void fillTypes(std::vector<Item>& items) {
         auto [at, fresh] = seen.try_emplace(typeKey(it));
         if (fresh) at->second = askType(it);
         it.type = at->second.type;
-        if (!hasOwnIcon(it)) it.icon = at->second.icon;
+        it.icon = at->second.icon;   // one with an icon of its own shows this until that comes (FileList::iconOf)
     }
 }
 
@@ -616,6 +618,7 @@ namespace {
 // shortcut then says so too, even for a folder that can't be reached now.
 bool writeFolderShortcut(const std::wstring& lnk, const std::wstring& folder) {
     if (losesNameEnd(folder)) return false;   // it would lead to another folder, or none (5.4)
+    if (lnk.size() >= MAX_PATH) return false;   // Save would cut a longer path short and write under the cut name
     Com<IFileSystemBindData> known;
     Com<IBindCtx> bind = findDataBind(known);
     WIN32_FIND_DATAW fd{};
@@ -651,11 +654,23 @@ bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring
         ~Release() { ReleaseSRWLockExclusive(&saving); }
     } one;
     CreateDirectoryW(dir.c_str(), nullptr);   // fails harmlessly if it exists
+    // The new set is written first, each shortcut with ".new" after its name (so no shortcut's name), and takes the
+    // old one's place only once all of it is there: a write that fails, or a save cut short (a shutdown doesn't wait
+    // for Ctrl+S's worker), leaves the set saved before (5.7).
+    std::vector<std::wstring> lnks;
+    bool ok = true;
+    for (size_t i = 0; i < folders.size() && ok; ++i) {
+        lnks.push_back(joinPath(dir, std::to_wstring(i + 1) + L" " + shortcutName(folders[i])));
+        ok = writeFolderShortcut(lnks.back() + L".new", folders[i]);
+    }
+    if (!ok) {
+        for (const std::wstring& lnk : lnks) DeleteFileW((lnk + L".new").c_str());
+        return false;
+    }
     for (const Item& it : listFolder(dir, true).items)
         if (!it.isDir() && extensionOf(it.name) == L".lnk") DeleteFileW(joinPath(dir, it.name).c_str());
-    bool ok = true;
-    for (size_t i = 0; i < folders.size(); ++i)
-        ok &= writeFolderShortcut(joinPath(dir, std::to_wstring(i + 1) + L" " + shortcutName(folders[i])), folders[i]);
+    for (const std::wstring& lnk : lnks)
+        ok &= MoveFileExW((lnk + L".new").c_str(), lnk.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
     return ok;
 }
 

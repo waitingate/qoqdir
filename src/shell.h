@@ -17,6 +17,7 @@ Pidl pidlFromPath(const std::wstring& path);
 HIMAGELIST systemImageList();                          // small icons, shared by the whole process
 void setTheme(HWND control, const wchar_t* name);     // "Explorer": Explorer's look for a list or tree; "": plain
 int typeIcon(const Item& it);                          // its type's icon; UI thread only, never touches the disk
+bool typeAsked(const Item& it);                        // the UI thread asked about its type itself (self-test)
 
 // .exe, .lnk and the like have their own icon, read on a worker thread (it may need the network).
 bool hasOwnIcon(const Item& it);
@@ -26,9 +27,9 @@ struct IconBatch {
 };
 IconBatch readOwnIcons(const std::wstring& dir, const std::vector<std::wstring>& names);   // worker thread
 int folderIcon();
-// Each item's type name and, unless it has an icon of its own, its icon, from the shell's answer for the extension,
-// asked once per extension. Worker thread: a file type's icon handler (a DLL some program installed) can hang, and
-// asked here it hangs the load, not the window.
+// Each item's type name and icon, from the shell's answer for the extension, asked once per extension; an item with an
+// icon of its own shows the type's until that is read. Worker thread: a file type's icon handler (a DLL some program
+// installed) can hang, and asked here it hangs the load, not the window.
 void fillTypes(std::vector<Item>& items);
 // The type name for an item the loader left without one, to keep in Item::type; UI thread only (cached).
 std::shared_ptr<const std::wstring> sharedTypeName(const Item& it);
@@ -104,8 +105,8 @@ struct ShortcutTarget {
 // asked: a server that is off costs nothing.
 std::optional<ShortcutTarget> shortcutTarget(const std::wstring& lnkPath);
 // Saved tabs: shortcuts in 'dir' (Bookmarks\Tabs), numbered in tab order ("1 logs.lnk"); "" is This PC.
-// Saving replaces the shortcuts there and leaves anything else. Worker thread: a folder may be on a server
-// that is off.
+// Saving replaces the shortcuts there and leaves anything else; a save that can't write them all leaves those
+// that were there. Worker thread: a folder may be on a server that is off.
 bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders);
 std::vector<std::wstring> savedFolders(const std::wstring& dir);   // the folders they lead to, in order
 // A bookmark: a shortcut to 'folder' in 'dir' (Bookmarks), named after the folder; one that is there already stays.

@@ -101,7 +101,9 @@ These describe what the user sees. Each must hold in every situation.
 - That goes for every place a path is touched: opening a folder, the address bar
   (a command typed there too, whose program is looked up on the PATH), expanding
   the tree, a shortcut to a network folder, icons of files on a slow disk,
-  refreshes.
+  refreshes, a new folder (made on a worker thread: a share that stopped
+  answering after its folder was read would hold the window for Windows'
+  timeout).
 - If a load takes more than about a quarter second, the status bar says
   "Loading…" until the folder arrives or the load is replaced. Then it says what
   it said before ("Refreshed" after F5), unless the tab moved: a move clears the
@@ -109,7 +111,8 @@ These describe what the user sees. Each must hold in every situation.
 - The shell is asked about the file types in a folder (their names and icons) on
   the loader thread too: a file type's icon handler, a DLL some program
   installed, can hang, and then it hangs the load, not the window. (Explorer
-  hangs on such a folder.)
+  hangs on such a folder.) That holds for the type's icon a file with an icon of
+  its own shows until that comes (5.4): drawing a row asks Windows nothing.
 - Known limit: once a folder has loaded, its modified time is read and its
   change watch set up on the window thread, and opening a shortcut reads the
   .lnk file there. A server that stops answering in those moments holds the
@@ -191,9 +194,11 @@ These describe what the user sees. Each must hold in every situation.
 - After a delete, the item that followed the deleted ones is selected, if the
   list has stayed on their folder; a folder shown since, even that one again,
   keeps its own selection.
-- After creating or renaming an item, that item is selected. A new folder's
-  name box that waits for the folder's read (on a slow share) opens only if
-  the user has not gone on to type in a box meanwhile.
+- After creating or renaming an item, that item is selected. A new folder is
+  selected, with its name box open, if the list has stayed on its folder while
+  it was made, as after a delete; the box, which waits for the folder to be made
+  and read (on a slow share), opens only if the user has not gone on to type in
+  a box meanwhile.
 - Something in the list always has the keyboard focus, so arrow keys work at once.
 - Switching tabs brings back each tab's selection, focus and scroll position.
 - When the window is activated again, the focus goes back where it was.
@@ -567,7 +572,12 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   back into the folder the files come from (4.8).
 - Tabs aren't remembered between runs by themselves. Ctrl+S saves them as
   shortcuts in `Bookmarks\Tabs`, numbered in tab order ("1 logs.lnk"); it replaces
-  the shortcuts there (the status bar says so) and leaves anything else. Ctrl+O
+  the shortcuts there (the status bar says so) and leaves anything else. The new
+  set takes the old one's place only once all of it is written: a save that
+  can't write every tab (a folder's name too long for a file name, a full disk)
+  leaves the set saved before and says "Can't save every tab in
+  Bookmarks\Tabs", and one cut short (a shutdown) leaves it too, perhaps with
+  some of the new shortcuts beside it, named as "1 logs.lnk.new". Ctrl+O
   opens their folders as tabs after the open ones, skips any already open, and
   shows the first new one. Renaming the folder keeps a set. Both work on a worker
   thread, since a folder may be on a server that is off.
@@ -592,7 +602,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   to use "b (2).txt", and it asks about a changed extension too. The self-test
   never shows a box that waits (7.2), so those are checked by hand.
 - New folder: Ctrl+Shift+N creates "New folder" (or "New folder (2)" and so on),
-  selects it and starts renaming it.
+  off the window's thread (4.1), then selects it and starts renaming it (4.6).
+  When it can't, the status bar says why.
 - Context menus: right-click on items gives Windows' full context menu for the
   selection (Shift+right-click gives the extended menu). Right-click on empty
   space gives Paste and Paste shortcut (greyed when no files were copied; Paste
@@ -1044,7 +1055,9 @@ and exits with code 0 only if every step passed. It must:
   the test folder);
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
-  still running;
+  still running. A step that must wait on such a server uses `192.0.2.2` when a
+  step before it has asked `192.0.2.1`: for half a minute or so after Windows
+  gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step;
 - share the clipboard with whatever else runs, so the user can go on copying and
   pasting: a step that copies does it again while its files aren't there, and a
@@ -1115,7 +1128,11 @@ result:
     the current tab doesn't change. No Explorer window.
 20. In a tab whose network folder isn't available (the test may set that state
     directly, since a real failure can take minutes), Ctrl+V, Ctrl+Shift+N and
-    dragging a file over the tab together return within 100 ms.
+    dragging a file over the tab together return within 100 ms. With the list
+    showing a network folder that stopped answering after it was read (set
+    directly too), Ctrl+Shift+N keeps the window answering: for a second the
+    timer's ticks never wait half a second. Once Windows gives up on the share,
+    the reply says why in the status bar, before any later step.
 21. Enter on a shortcut to a folder that doesn't exist: the status bar names that
     folder and the tab stays where it was. No window from any program appears.
     Enter on two shortcuts to files that are gone returns at once, no window
@@ -1128,7 +1145,9 @@ result:
 25. In a folder with a program in it, the program's own icon arrives later. In
     a folder of 300 shortcuts, own icons are read for a screenful of rows, a few
     more at most; scrolled to the end, the last rows get theirs too, and about
-    two screenfuls were read in all.
+    two screenfuls were read in all. A cursor file (`.cur`, a type no step met
+    before), its row drawn, shows its type's icon without the window asking
+    Windows about the type.
 26. Sorting by Type puts the Type column in order.
 27. The Bookmarks folder exists and is the first tree root, labelled "Bookmarks".
     While it is empty it keeps its arrow, and F5 lists a folder made in it.
@@ -1180,7 +1199,10 @@ result:
 41. With three tabs (the test folder, `sub`, This PC), Ctrl+S leaves one shortcut
     per tab in `Bookmarks\Tabs`, in tab order: an old shortcut there is gone and a
     text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC
-    after the test folder (which is open already) and shows `sub`. A tab on a
+    after the test folder (which is open already) and shows `sub`. With This
+    PC's tab closed and one added on a folder whose name is too long for a
+    shortcut's file name, Ctrl+S says the tabs can't all be saved and leaves the
+    files there as they were. A tab on a
     folder named `R&D` shows that name with its `&`, starting where a plain
     name starts (the bar drawn into a bitmap), and it and the tabs on `A&B&C`
     and `Q&A notes` are as wide as a plain one. With a file where `Bookmarks\Tabs`

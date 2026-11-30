@@ -281,6 +281,7 @@ private:
     int bookmarkNotices_ = 0;   // changes the Bookmarks watch passed on (self-test)
     int propertiesAsked_ = 0;   // Alt+Enters that got as far as asking Windows for the properties (self-test)
     int linksDone_ = 0;   // replies about shortcuts opened with other items, done with (self-test)
+    int newFoldersDone_ = 0;   // New folder's replies, done with (self-test)
 
     struct Rename {                 // done after the edit box has closed
         std::wstring path, name;

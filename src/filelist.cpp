@@ -165,12 +165,12 @@ std::vector<std::wstring> FileList::treeNames() const {
 }
 
 int FileList::iconOf(const Item& it) const {
-    if (it.icon >= 0) return it.icon;
     if (hasOwnIcon(it)) {
         auto found = ownIcons_.find(it.name);
         if (found != ownIcons_.end()) return found->second;
     }
-    return typeIcon(it);
+    // The loader's answer for its type: asked here, a type's icon handler could hang the window as it draws (4.1).
+    return it.icon >= 0 ? it.icon : typeIcon(it);
 }
 
 std::vector<int> FileList::selection() const {
@@ -362,7 +362,7 @@ bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
         }
         if (lvi.mask & LVIF_IMAGE) {   // not stored in the item: a file's own icon may come later
             lvi.iImage = iconOf(it);
-            if (it.icon < 0 && hasOwnIcon(it)) wantIcon(it.name);
+            if (hasOwnIcon(it)) wantIcon(it.name);
         }
         // The drop highlight, the one state kept here (the callback mask): a virtual list keeps no other.
         if (lvi.mask & LVIF_STATE) lvi.state = lvi.iItem == litRow() ? LVIS_DROPHILITED : 0;

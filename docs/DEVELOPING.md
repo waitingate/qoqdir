@@ -110,6 +110,8 @@ instead of corrupting data, and the crash log says where.
   draws. `LVN_GETDISPINFO` notes a drawn row that lacks one and posts
   `WM_APP_WANTICONS` once; `readWantedIcons()` then reads them on a worker, one
   read at a time for the folder shown, and `setIcons()` adds what it found.
+  Until then the row shows its type's icon, which the loader asked for with the
+  type names (`fillTypes`), so drawing asks Windows nothing.
 - The right-click menu is modal, so Qoqdir's own commands in it only act if the
   folder and the selection are the same as when it opened.
 - Live updates: `FolderWatch` posts a number from `WM_APP_CHANGED` on, another for
