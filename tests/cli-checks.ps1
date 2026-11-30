@@ -249,6 +249,13 @@ Set-Content -Path $ini -Value "[Window]`r`nX=120`r`nY=90`r`nWidth=$sw`r`nHeight=
 $place = PlaceAfterStart
 Check ($place -eq "120,90,$(120 + $sw),$(90 + $sh)") `
   "started with no place, it opens at the place saved in qoqdir.ini (at $place)"
+# Windows maximizes a window only by giving it the focus, which a script's start with no focus doesn't: that window
+# shows at its normal place, and as it closes Maximized=1 stays for the next start (5.11).
+Set-Content -Path $ini -Value "[Window]`r`nMaximized=1"
+$p = StartOnPublic
+CloseIt $p
+Check (Select-String -Path $ini -Pattern '^Maximized=1$' -Quiet) `
+  'a window started with no focus, so not maximized, keeps Maximized=1 in qoqdir.ini as it closes'
 
 # The folder tree (control 107), hidden with Ctrl+B, is remembered (5.5).
 $savedShown = Select-String -Path $ini -Pattern '^TreeShown=1$' -Quiet

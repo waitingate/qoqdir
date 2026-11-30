@@ -777,7 +777,10 @@ qoqdir [options] [folder ...]
 Saved when the window closes and loaded at start:
 - window position and size (the normal, restored size, on the screen: a taskbar
   at the top or left doesn't move it at each start) and whether it was
-  maximized (also when it was minimized from maximized);
+  maximized (also when it was minimized from maximized). Windows maximizes a
+  window only by giving it the focus, so one a script starts with no focus
+  (5.10) shows at its normal place; as it closes, a saved "maximized" stays,
+  unless it was maximized meanwhile;
 - tree width, the notes' height, and whether the tree and the notes are shown;
 - column widths (stored independent of DPI);
 - sort column and direction;
@@ -1475,7 +1478,8 @@ asked is ended, which is a failed check:
   window still opens on a monitor.
 - Started with a place and size (`STARTF_USEPOSITION` and `STARTF_USESIZE`, as
   Open in new window starts a window), it opens there and not at the place
-  saved in `qoqdir.ini`.
+  saved in `qoqdir.ini`. Started with no focus over a saved `Maximized=1`, it
+  keeps that as it closes.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
   in `qoqdir.ini` it starts with the tree hidden and saves that again. It
   saves `AskNotes=1` to start with, and keeps an `AskNotes=0`. A window that

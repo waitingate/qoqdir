@@ -545,6 +545,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_SIZE:   // not while minimized: a list with no height loses its scroll position in a refresh (4.5)
         if (wp != SIZE_MINIMIZED) layout();
+        if (wp == SIZE_MAXIMIZED) keepMaximized_ = false;   // from now on its own state is saved (loadSettings)
         return 0;
     case WM_GETMINMAXINFO: {
         auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
@@ -2075,8 +2076,10 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     active_ = 0;
 
     // The window is already at its place and size (create). Only show it now, maximized if asked (Open in new
-    // window, 5.8) or saved.
+    // window, 5.8) or saved. Windows maximizes a window only by giving it the focus, which a quiet start may not take:
+    // it shows at its normal place then, and a close keeps Maximized=1 unless it was maximized meanwhile.
     bool maximized = ask.place ? ask.maximized : iniNumber(L"Maximized", 0) != 0;
+    keepMaximized_ = quiet && maximized;
     ShowWindow(wnd_, quiet ? SW_SHOWNOACTIVATE : maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
 }
 
@@ -2098,7 +2101,8 @@ void App::saveSettings() {
     number(L"Width", r.right - r.left);
     number(L"Height", r.bottom - r.top);
     // Also when minimized.
-    bool maximized = p.window.showCmd == SW_SHOWMAXIMIZED || (p.window.flags & WPF_RESTORETOMAXIMIZED);
+    bool maximized =
+        keepMaximized_ || p.window.showCmd == SW_SHOWMAXIMIZED || (p.window.flags & WPF_RESTORETOMAXIMIZED);
     number(L"Maximized", maximized ? 1 : 0);
     number(L"TreeWidth", treeWidth_);
     number(L"TreeShown", treeShown_ ? 1 : 0);

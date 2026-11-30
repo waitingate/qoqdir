@@ -272,6 +272,7 @@ private:
     Splitter dragging_ = kNoSplitter;   // the splitter being moved
     bool asking_ = false;          // the "Save these tabs?" box is up: a second WM_CLOSE is ignored (5.7)
     bool lossTold_ = false;        // a close was held back once: the notes can't be saved (5.12)
+    bool keepMaximized_ = false;   // a start with no focus showed not maximized what is saved so: it stays saved (5.11)
     bool filterEmpty_ = true;       // the filter box is empty, so it shows its funnel (hintProc)
     bool refreshQueued_ = false;
     struct QueuedRefresh {          // what it is for (queueRefresh)
