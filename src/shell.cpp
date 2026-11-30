@@ -476,10 +476,18 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
     // for a document here, and be the folder's own cmd.exe there.
     if (name.find(L'"') != std::wstring::npos || name.ends_with(L' ') || name.ends_with(L'.')) return std::nullopt;
     std::wstring own = extensionOf(name);
-    std::wstring exts = toLower(expandVars(L"%PATHEXT%"));
-    if (exts.find(L'%') != std::wstring::npos) exts = L".com;.exe;.bat;.cmd";   // unset: the usual few
-    exts += L';';
-    if (!own.empty() && exts.find(own + L';') == std::wstring::npos) return name;   // a document, not a program
+    // The extensions programs have, each between semicolons; blanks round one don't count. Unset, empty or only blanks:
+    // the usual four (an empty one would make "cmd.exe" a document, run from the folder shown).
+    std::wstring listed = toLower(expandVars(L"%PATHEXT%")), exts = L";";
+    for (size_t at = 0, end; at <= listed.size(); at = end + 1) {
+        end = std::min(listed.find(L';', at), listed.size());
+        std::wstring_view e(listed.data() + at, end - at);
+        while (!e.empty() && (e.front() == L' ' || e.front() == L'\t')) e.remove_prefix(1);
+        while (!e.empty() && (e.back() == L' ' || e.back() == L'\t')) e.remove_suffix(1);
+        if (e.size() > 1 && e.front() == L'.') (exts += e) += L';';
+    }
+    if (exts.size() == 1) exts = L";.com;.exe;.bat;.cmd;";
+    if (!own.empty() && exts.find(L';' + own + L';') == std::wstring::npos) return name;   // a document, not a program
     // Folder by folder along the PATH, each tried with every extension, as cmd and the Run box go: a .cmd early on the
     // PATH wins over an .exe of that name further on.
     std::wstring path = expandVars(L"%PATH%"), found(32768, L'\0');

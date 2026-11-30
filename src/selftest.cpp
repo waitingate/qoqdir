@@ -1929,6 +1929,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = commandProgram(L"www.qoqdir-test.com").value_or(L"(none)");
             return selfTest_->note == L"http://www.qoqdir-test.com" && !commandProgram(L"qoqdir-test.com");
         });
+    // An empty PATHEXT, or blanks round its entries, is no reason to take a program's name for a document's: "cmd.exe"
+    // would then be run from the folder shown (5.3).
+    add(L"a program's name is found on the PATH when PATHEXT is empty or has blanks round its entries (5.3)", nullptr,
+        [=, this] {
+            std::wstring before = expandVars(L"%PATHEXT%");
+            auto found = [](const wchar_t* exts, const wchar_t* name) {
+                SetEnvironmentVariableW(L"PATHEXT", exts);
+                return commandProgram(name).value_or(L"(none)");
+            };
+            std::wstring got = found(L"", L"cmd.exe") + L" | " + found(L" .COM ; .EXE ;.BAT", L"cmd") + L" | " +
+                               found(L" .COM ; .EXE ;.BAT", L"cmd.exe");
+            SetEnvironmentVariableW(L"PATHEXT", before.find(L'%') == std::wstring::npos ? before.c_str() : nullptr);
+            selfTest_->note = got;
+            wchar_t sys[MAX_PATH] = {};
+            GetSystemDirectoryW(sys, MAX_PATH);
+            std::wstring cmd = toLower(joinPath(sys, L"cmd.exe"));
+            return toLower(got) == cmd + L" | " + cmd + L" | " + cmd;
+        });
     // Windows sees no extension there ("Mr. Smith"), and would run a "Mr. Smith.exe" in the folder shown.
     add(L"a name with a blank after its period is a program's, not a document's, as Windows reads it (5.3)", nullptr,
         [=, this] {
