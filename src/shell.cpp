@@ -682,7 +682,18 @@ bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder) {
     std::wstring stem = base.substr(0, base.size() - 4);
     for (int n = 1; n <= 99; ++n) {
         std::wstring lnk = joinPath(dir, n == 1 ? base : stem + L" (" + std::to_wstring(n) + L").lnk");
-        if (!exists(lnk)) return writeFolderShortcut(lnk, folder);
+        // The name is taken before the shortcut is written, which can wait on the folder's server for 10 s and more:
+        // a bookmark of another folder with that name meanwhile, from this window or another, takes the next one
+        // instead of being written over.
+        HANDLE reserved =
+            CreateFileW(lnk.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (reserved != INVALID_HANDLE_VALUE) {
+            CloseHandle(reserved);
+            if (writeFolderShortcut(lnk, folder)) return true;
+            DeleteFileW(lnk.c_str());
+            return false;
+        }
+        if (!exists(lnk)) return false;   // nothing there, yet it can't be made
         std::optional<ShortcutTarget> target = shortcutTarget(lnk);
         if (target && target->folder && samePath(target->path, folder)) return true;   // already bookmarked
     }
@@ -712,6 +723,11 @@ DWORD WINAPI worker(void* job) {
     if (SUCCEEDED(co)) CoUninitialize();
     return 0;
 }
+
+// What post() handed over that no window procedure has taken yet, with its message, under Windows' own lock (as
+// saveFolderShortcuts'). Never freed: a worker can still post while the process ends, after static objects are gone.
+SRWLOCK g_handedLock = SRWLOCK_INIT;
+auto& g_handed = *new std::vector<std::pair<UINT, const void*>>;
 }  // namespace
 
 // A Windows thread, not a std::thread: that goes through winpthreads, which kept a handle for each detached thread
@@ -722,6 +738,24 @@ void inBackground(std::function<void()> work) {
     if (!t) abort();   // as std::thread did (no exceptions): the reply its caller waits for would never come
     job.release();   // the worker owns it now
     CloseHandle(t);
+}
+
+bool postObject(HWND window, UINT msg, WPARAM wp, const void* object) {
+    AcquireSRWLockExclusive(&g_handedLock);
+    g_handed.emplace_back(msg, object);   // before the message can arrive
+    ReleaseSRWLockExclusive(&g_handedLock);
+    // Not posted (the window is gone): taken back, it is the caller's to free.
+    return PostMessageW(window, msg, wp, reinterpret_cast<LPARAM>(object)) ||
+           !taken(msg, reinterpret_cast<LPARAM>(object));
+}
+
+bool taken(UINT msg, LPARAM lp) {
+    AcquireSRWLockExclusive(&g_handedLock);
+    auto it = std::find(g_handed.begin(), g_handed.end(), std::pair{msg, reinterpret_cast<const void*>(lp)});
+    bool found = it != g_handed.end();
+    if (found) g_handed.erase(it);
+    ReleaseSRWLockExclusive(&g_handedLock);
+    return found;
 }
 
 // ---------------------------------------------------------------- folder watch

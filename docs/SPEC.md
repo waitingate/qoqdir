@@ -255,6 +255,10 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
   type and message (a panic's message and place in the Rust version). A fault
   inside a DLL (another program's shell extension, say) stops it and is logged
   in the same way, on any thread.
+- Another program's message is never taken for a reply of Qoqdir's own:
+  programs broadcast numbers in the range the window uses for its workers'
+  replies, with anything in them, and the window takes the object a reply
+  carries only when its own worker handed that over.
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
   exe offset or a DLL name, so a hung shell extension names itself. The program
@@ -520,6 +524,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   is no bookmark database or special format: they are added, renamed and deleted
   like any file: Alt+drag a folder into Bookmarks, or choose "Bookmark this
   folder" on its tab's menu, which writes the shortcut and shows it in the tree.
+  The shortcut is named after the folder; one for another folder of that name
+  is "logs (2)" and so on, even while the first is still being written (on a
+  server that is off that takes a while), in this window or another.
 - The Bookmarks node is open at start and lists its subfolders and then its
   shortcuts; while empty it keeps its arrow, and shows the first bookmark as
   soon as it is made. A folder inside Bookmarks lists its own the same way when
@@ -1055,9 +1062,9 @@ and exits with code 0 only if every step passed. It must:
   the test folder);
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
-  still running. A step that must wait on such a server uses `192.0.2.2` when a
-  step before it has asked `192.0.2.1`: for half a minute or so after Windows
-  gives up on a server, it answers for that one at once;
+  still running. A step that must wait on such a server uses one no step before
+  it has asked (`192.0.2.2`, then `192.0.2.3`): for half a minute or so after
+  Windows gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step;
 - share the clipboard with whatever else runs, so the user can go on copying and
   pasting: a step that copies does it again while its files aren't there, and a
@@ -1226,9 +1233,13 @@ result:
     shows the next tab each time and stops at the last; turned up, it goes back and
     stops at the first.
 46. Ctrl+T from the first tab adds the new tab at the end, after all the others.
-    With one tab left, a double-click on it opens no tab; a double-click on the
-    empty bar right of it opens one, as "+" does (the bar must claim that spot
-    as its own in the hit test, or Windows hands the click to the window behind).
+    A worker's reply number broadcast with a stray pointer, or with the address
+    of an object of its type that no worker handed over, does nothing and
+    leaves the object as it was; the window's own message numbers, broadcast
+    with nothing in them, close, switch or move no tab. With one tab left, a
+    double-click on it opens no tab; a double-click on the empty bar right of
+    it opens one, as "+" does (the bar must claim that spot as its own in the
+    hit test, or Windows hands the click to the window behind).
 47. In the tree (a drag simulated inside the process): This PC refuses a file,
     and the status bar's why goes when the drag moves on to a folder that takes
     it; a closed folder in Bookmarks, one opened and closed before, lights up,
@@ -1315,7 +1326,11 @@ result:
 64. "Bookmark this folder" for the tab showing the test folder writes
     `Bookmarks\<name>.lnk`, and the tree shows it. A shortcut made in Bookmarks
     by another program while another folder is shown appears in the tree, and
-    leaves it when deleted. A drag held over This PC in the tree is refused, and
+    leaves it when deleted. Of two folders named `logs`, the first on a server
+    that never answers, the second bookmarked a second later while the first's
+    shortcut still waits on that server, each gets a shortcut of its own (the
+    second `logs (2).lnk`); a bookmark that can't be written leaves no file
+    and says so. A drag held over This PC in the tree is refused, and
     the status bar says only a folder on this PC takes a drop.
 65. The four toolbar buttons and the filter box carry the tooltips and
     accessible names of 5.1. Drawn into a bitmap, the empty filter box shows its

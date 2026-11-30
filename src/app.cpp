@@ -17,39 +17,12 @@
 namespace {
 
 enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES };
-enum : UINT {
-    WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
-    WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
-    WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_CHANGED
-};
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
 constexpr UINT kWatchMessages = 16;
 // The tab bar's own press and close carry this in lParam: their numbers are in the WM_APP range, which other
 // programs broadcast in too. A drag along the bar comes only while the bar holds the mouse.
 constexpr LPARAM kFromTabBar = 0x716F71;
-
-struct CommandDone {   // a typed command's reply from its worker (goToTyped)
-    UINT seq;
-    Ran ran;
-    std::wstring text;   // as typed
-};
-
-struct Deleted {   // a delete's reply from its worker (deleteSelection)
-    UINT visit;      // the list's visit to the folder when it began (FileList::visit)
-    ViewState view;  // what to select there afterwards
-};
-
-struct LinksFound {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
-    std::vector<std::wstring> there;   // the shortcuts whose file is there, to open
-    std::wstring why;                  // the first file that isn't, and why
-};
-
-struct FolderMade {   // New folder's reply from its worker (newFolder)
-    UINT visit;          // the list's visit to the folder when it began (FileList::visit)
-    std::wstring name;   // the folder it made
-};
 
 constexpr size_t kMaxHistory = 100;
 
@@ -555,14 +528,14 @@ void App::showTree(bool show) {
 
 // ---------------------------------------------------------------- messages
 
-UINT App::loadedMessage() { return WM_APP_LOADED; }
-
 LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // These carry a heap object made on a worker in lParam. Another program broadcasting one of their numbers (apps
-    // do broadcast in the WM_APP range) would hand a null or stray pointer; ignore one with no pointer (4.10).
-    if (!lp && (msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
-                msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
-                msg == WM_APP_NEWFOLDER))
+    // do broadcast in the WM_APP range) would hand a null or stray pointer: only what post() handed over is taken
+    // (4.10).
+    if ((msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
+         msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
+         msg == WM_APP_NEWFOLDER) &&
+        !taken(msg, lp))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
         acknowledgeChange(wp, lp);
@@ -704,6 +677,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         tree_.refreshFolder(tree_.bookmarks());
         if (wp) setMessage(L"Bookmarked");
         else warn(L"Can't make the bookmark");
+        ++bookmarksDone_;
         return 0;
     case WM_APP_DELETED: {   // the recycle finished on a worker (deleteSelection); select what followed (4.6)
         std::unique_ptr<Deleted> d(reinterpret_cast<Deleted*>(lp));

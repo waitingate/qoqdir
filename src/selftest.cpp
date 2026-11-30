@@ -1372,6 +1372,49 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // nothing in it, as a broadcast has, must not crash it (4.10) or close, switch or move a tab.
     add(L"(a second tab, the current one)", [=, this] { newTab(dir, true); },
         [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir); });
+    // Nor with anything else in it: a stray value, or the address of an object of the type that number's replies carry
+    // (the step's own, which post() never handed over). Taken for a reply, either would crash the window. This goes
+    // before the step whose numbers include the folder watch's: a notice there reads the folder again.
+    struct Strays {
+        Listing listing;
+        IconBatch icons;
+        TreeBatch tree;
+        std::vector<std::wstring> folders;
+        Deleted deleted{};
+        CommandDone command{};
+        LinksFound links;
+        FolderMade made{};
+    };
+    auto strays = std::make_shared<Strays>();
+    auto replies = [this] {   // what a reply taken for one would change
+        return std::to_wstring(loadsDone_) + L" " + std::to_wstring(commandsDone_) + L" " + std::to_wstring(linksDone_) +
+               L" " + std::to_wstring(newFoldersDone_) + L" " + std::to_wstring(tabs_.size()) + L" " + message();
+    };
+    auto repliesBefore = std::make_shared<std::wstring>();
+    add(L"a worker's reply number, broadcast with a stray pointer or the address of an object of its type no worker "
+        L"handed over, does nothing and leaves the object as it was (4.10)",
+        [=, this] {
+            Strays& s = *strays;
+            s.listing.path = s.icons.dir = s.deleted.view.focus = s.command.text = s.links.why = s.made.name = L"stray";
+            s.folders = {L"stray"};
+            *repliesBefore = replies();
+            for (auto [msg, object] : std::initializer_list<std::pair<UINT, const void*>>{
+                     {WM_APP_LOADED, &s.listing}, {WM_APP_ICONS, &s.icons}, {WM_APP_TREE, &s.tree},
+                     {WM_APP_TREE_ICONS, &s.icons}, {WM_APP_TABS_READ, &s.folders}, {WM_APP_DELETED, &s.deleted},
+                     {WM_APP_COMMAND, &s.command}, {WM_APP_LINKS, &s.links}, {WM_APP_NEWFOLDER, &s.made}}) {
+                PostMessageW(wnd_, msg, 0, 1);
+                PostMessageW(wnd_, msg, 0, reinterpret_cast<LPARAM>(object));
+            }
+        },
+        [=, this] {
+            const Strays& s = *strays;
+            bool untouched = s.listing.path == L"stray" && s.icons.dir == L"stray" && s.folders.size() == 1 &&
+                             s.deleted.view.focus == L"stray" && s.command.text == L"stray" && s.links.why == L"stray" &&
+                             s.made.name == L"stray";
+            if (replies() != *repliesBefore) selfTest_->note = *repliesBefore + L" -> " + replies();
+            return GetTickCount64() - selfTest_->startTick >= 300 && untouched && replies() == *repliesBefore &&
+                   active_ == 1;
+        });
     add(L"the window's own message numbers, broadcast by another program with nothing in them, close, switch or "
         L"move no tab",
         [=, this] {
@@ -3182,11 +3225,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(remove them)", [=, this] { deleteTree(path(L"tabsrace")); },
         [=, this] { return !exists(path(L"tabsrace")); });
     heardAgain(L"(until Windows reports changes again: it doesn't while those 300 saves send notices)");
+    auto bookmarksBefore = std::make_shared<int>(0);   // Bookmark this folder's replies before a step's own
     add(L"Bookmark this folder on a tab's menu writes a shortcut to the tab's folder in Bookmarks and shows it in the "
         L"tree (5.6)",
-        [=, this] { bookmarkTab(active_); },
         [=, this] {
-            return exists(path(L"Bookmarks\\" + leafName(dir) + L".lnk")) &&
+            *bookmarksBefore = bookmarksDone_;
+            bookmarkTab(active_);
+        },
+        [=, this] {   // its name is there before the shortcut is written: the reply says when that is done
+            return bookmarksDone_ > *bookmarksBefore && exists(path(L"Bookmarks\\" + leafName(dir) + L".lnk")) &&
                    bookmarkNodes().find(leafName(dir)) != std::wstring::npos;
         });
     add(L"(remove it)",
@@ -3231,6 +3278,72 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return bookmarkNodes() == L"one,two,sub";
         },
         20000);
+    // Two folders with the same name, the first on a server that never answers, where writing its shortcut waits (11 s
+    // here), and the second bookmarked a second later, while it still does. A server no step asked before: for half a
+    // minute or so after Windows gives up on one, it answers for that one at once.
+    const std::wstring race = dir + L"-race", deadLogs = L"\\\\192.0.2.3\\x\\logs";
+    auto whileWriting = std::make_shared<int>(-1);   // -1: the second not made yet; 1: made while the first was out
+    add(L"(tabs on two folders named logs: one on a server that never answers, one beside the test folder)",
+        [=, this] {
+            CreateDirectoryW(race.c_str(), nullptr);
+            CreateDirectoryW((race + L"\\logs").c_str(), nullptr);
+            newTab(deadLogs, false);   // in the background: nothing is read
+            newTab(race + L"\\logs", false);
+        },
+        [=, this] { return tabs_.size() == 3 && isDirectory(race + L"\\logs"); });
+    add(L"two bookmarks of folders with the same name, the second made while the first is still being written, leave a "
+        L"shortcut to each (5.6)",
+        [=, this] {
+            *bookmarksBefore = bookmarksDone_;
+            *whileWriting = -1;
+            bookmarkTab(1);
+        },
+        [=, this] {
+            if (*whileWriting < 0) {
+                if (GetTickCount64() - selfTest_->startTick < 1000) return false;
+                *whileWriting = bookmarksDone_ == *bookmarksBefore;
+                bookmarkTab(2);
+                return false;
+            }
+            if (bookmarksDone_ < *bookmarksBefore + 2) return false;
+            auto target = [=](const std::wstring& name) {
+                std::optional<ShortcutTarget> found = shortcutTarget(path(L"Bookmarks\\" + name));
+                return found ? found->path : L"none";
+            };
+            std::wstring first = target(L"logs.lnk"), second = target(L"logs (2).lnk");
+            selfTest_->note = *whileWriting ? L"logs: " + first + L", logs (2): " + second
+                                            : L"the first was written before the second began";
+            return *whileWriting && samePath(first, deadLogs) && samePath(second, race + L"\\logs");
+        },
+        60000);
+    add(L"a bookmark that can't be written leaves no file in its place, and says so",
+        [=, this] {
+            *bookmarksBefore = bookmarksDone_;
+            newTab(race + L"\\logs.", false);   // a name Windows takes for another one: no shortcut is made for it (5.4)
+            bookmarkTab(3);
+        },
+        [=, this] {
+            return bookmarksDone_ > *bookmarksBefore && message() == L"Can't make the bookmark" &&
+                   !exists(path(L"Bookmarks\\logs..lnk"));
+        });
+    add(L"(close those tabs, and remove their bookmarks and folders)",
+        [=, this] {
+            for (int tab = 3; tab >= 1; --tab) closeTab(tab);
+            removeFile(path(L"Bookmarks\\logs.lnk"));
+            removeFile(path(L"Bookmarks\\logs (2).lnk"));
+            deleteTree(race);
+            tree_.refreshFolder(tree_.bookmarks());
+        },
+        [=, this] {
+            for (const wchar_t* name : {L"Bookmarks\\logs.lnk", L"Bookmarks\\logs (2).lnk"})
+                if (exists(path(name))) {
+                    if (removeFile(path(name))) tree_.refreshFolder(tree_.bookmarks());
+                    return false;
+                }
+            if (exists(race)) deleteTree(race);
+            return oneTabHome() && !exists(race) && bookmarkNodes() == L"one,two,sub";
+        },
+        10000);
 
     // Speed: a folder with 10,000 files.
     add(L"loads a 10,000-file folder",
@@ -3416,7 +3529,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(path(L"big"), Nav::New);   // 10,000 files: read on a worker thread, to the end
             MSG m;
             ULONGLONG start = GetTickCount64();   // its result waits in the queue: this thread doesn't take it yet
-            while (!(*bigRead = PeekMessageW(&m, wnd_, loadedMessage(), loadedMessage(), PM_NOREMOVE)) &&
+            while (!(*bigRead = PeekMessageW(&m, wnd_, WM_APP_LOADED, WM_APP_LOADED, PM_NOREMOVE)) &&
                    GetTickCount64() - start < 5000)
                 Sleep(5);
             if (!*bigRead) selfTest_->note = L"the read was not in after 5 s: nothing to test";

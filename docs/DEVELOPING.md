@@ -82,6 +82,8 @@ instead of corrupting data, and the crash log says where.
 - One UI thread owns all state. Folder reads, tree children and file icons run on
   short-lived worker threads that share nothing and post their result (`Listing`,
   `TreeBatch`, `IconBatch`) to the main window as `WM_APP_*` messages.
+  `post()` notes each object it hands over, and the window takes only one it
+  finds there (`taken`): other programs broadcast in that range too.
   `FolderTree::fill()` asks Windows nothing that can block: even Desktop and
   Documents come from a worker, since one of them can live on a dead server.
 - The newest request wins. `open()` bumps `generation_` and older results are

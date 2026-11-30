@@ -118,11 +118,16 @@ bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder);
 // it can outlive the window and the App: `work` captures values and a window handle only, never a pointer to
 // either, and reports with post(), which drops the message when the window is gone.
 void inBackground(std::function<void()> work);
-// Hands `object` to `window` by a posted message; the handler then owns it. Freed here if the window is gone.
+// Hands `object` to `window` by a posted message; the handler then owns it, once taken() says it is the one handed
+// over. Freed here if the window is gone.
+bool postObject(HWND window, UINT msg, WPARAM wp, const void* object);   // false: it is the caller's again
 template <class T>
 void post(HWND window, UINT msg, WPARAM wp, std::unique_ptr<T> object) {
-    if (PostMessageW(window, msg, wp, reinterpret_cast<LPARAM>(object.get()))) object.release();
+    if (postObject(window, msg, wp, object.get())) object.release();
 }
+// For the window procedure: true, once, for the object post() handed over with `msg`. Other programs broadcast in the
+// WM_APP range with anything in lParam: a stray value, or the address of something else, is taken for none (4.10).
+bool taken(UINT msg, LPARAM lp);
 
 // ---------------------------------------------------------------- folder watch
 

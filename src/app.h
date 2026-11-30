@@ -41,6 +41,35 @@ struct Tab {
     bool unavailable = true;        // not loaded here yet, or failed: no drops onto it (asking Windows could freeze)
 };
 
+// The main window's own messages. A worker's reply carries its object in lParam (post()).
+enum : UINT {
+    WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
+    WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
+    WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_CHANGED
+};
+
+struct CommandDone {   // a typed command's reply from its worker (goToTyped)
+    UINT seq;
+    Ran ran;
+    std::wstring text;   // as typed
+};
+
+struct Deleted {   // a delete's reply from its worker (deleteSelection)
+    UINT visit;      // the list's visit to the folder when it began (FileList::visit)
+    ViewState view;  // what to select there afterwards
+};
+
+struct LinksFound {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
+    std::vector<std::wstring> there;   // the shortcuts whose file is there, to open
+    std::wstring why;                  // the first file that isn't, and why
+};
+
+struct FolderMade {   // New folder's reply from its worker (newFolder)
+    UINT visit;          // the list's visit to the folder when it began (FileList::visit)
+    std::wstring name;   // the folder it made
+};
+
 void showKeys(HWND owner);   // F1's help box: the main keys (main.cpp; qoqdir --help shows the command line)
 
 inline std::wstring windowText(HWND h) {
@@ -204,7 +233,6 @@ private:
 
     static constexpr UINT_PTR kRefreshTimer = 1, kStatusTimer = 2, kLoadingTimer = 3, kTreeTimer = 4, kNotesTimer = 5,
                               kSelfTestTimer = 50;
-    static UINT loadedMessage();   // what a folder's read comes back as (the self-test waits for one)
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
 
     HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, address_ = nullptr,
@@ -282,6 +310,7 @@ private:
     int propertiesAsked_ = 0;   // Alt+Enters that got as far as asking Windows for the properties (self-test)
     int linksDone_ = 0;   // replies about shortcuts opened with other items, done with (self-test)
     int newFoldersDone_ = 0;   // New folder's replies, done with (self-test)
+    int bookmarksDone_ = 0;   // Bookmark this folder's replies, done with (self-test)
 
     struct Rename {                 // done after the edit box has closed
         std::wstring path, name;
