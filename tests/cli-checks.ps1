@@ -107,6 +107,10 @@ try {
   Copy-Item $Exe $dir -ErrorAction Stop
 } catch { "can't set up ${dir}: $($_.Exception.Message) (a copy from an earlier run still open?)"; exit 1 }
 $copy = Join-Path $dir (Split-Path $Exe -Leaf)
+# The copies' own temp folder: a crash or hang they log (4.10) goes there, not into your crash log, and fails a check.
+$temp = Join-Path $dir 'temp'
+New-Item -ItemType Directory $temp | Out-Null
+$env:TEMP = $temp; $env:TMP = $temp
 function WaitFor([scriptblock]$what, [int]$ms) {   # asks every 50 ms until $what gives something, for $ms at most
   $clock = [Diagnostics.Stopwatch]::StartNew()   # not the time of day, which a clock change moves
   while ($true) {
@@ -134,14 +138,19 @@ function StartQuiet([string]$exe, [string[]]$argList, [int[]]$place = @(0, 0, 0,
   $p
 }
 # Closes a copy's window, looked for afresh: it may have come up since it was last asked about. A copy that still
-# doesn't go is ended and counts as a failed check: left open, it holds the exe against every check after it.
+# doesn't go is ended and counts as a failed check: left open, it holds the exe against every check after it. One that
+# ends with an exit code other than 0 crashed (its crash log is checked at the end), which fails a check too.
 function CloseIt($p) {
   $p.Refresh()
-  if ($p.HasExited) { return }
-  [void]$p.CloseMainWindow()
-  if ($p.WaitForExit(5000)) { return }
-  $p.Kill(); [void]$p.WaitForExit(5000)
-  Write-Host 'FAIL  a window did not close when asked, and was ended'; $script:failures++
+  if (-not $p.HasExited) {
+    [void]$p.CloseMainWindow()
+    if (-not $p.WaitForExit(5000)) {
+      $p.Kill(); [void]$p.WaitForExit(5000)
+      Write-Host 'FAIL  a window did not close when asked, and was ended'; $script:failures++
+      return
+    }
+  }
+  if ($p.ExitCode -ne 0) { Write-Host "FAIL  a window ended with exit code $($p.ExitCode)"; $script:failures++ }
 }
 # Starts the copy on one folder, with a place and size if given, and waits until its window shows it.
 function StartOnPublic([int[]]$place = @(0, 0, 0, 0)) {
@@ -356,5 +365,8 @@ $written = @(Get-ChildItem -LiteralPath $ro -Force | Where-Object { $_.Name -ne 
 Check ($title -eq 'Public' -and $box -eq [IntPtr]::Zero -and $p.ExitCode -eq 0 -and $written -eq 0) `
   "from a folder it can't write to, it runs and closes with no error box and writes nothing there ('$title', exit code $($p.ExitCode), files written: $written)"
 
+$crashLog = Join-Path $temp 'qoqdir-crash.log'
+$crashed = if (Test-Path $crashLog) { (Get-Content -LiteralPath $crashLog -TotalCount 1) } else { '' }
+Check (-not $crashed) "no copy logged a crash or a hang$(if ($crashed) { ": $crashed" })"
 Remove-Item -LiteralPath $dir -Recurse -Force
 FinishChecks

@@ -12,10 +12,13 @@ if ($PWD.Path.Contains(' ')) {
     throw "Move the repository to a path without spaces first: the build flags name a folder in it, split at spaces."
 }
 # A build setting left in the environment would change the shipped exe where no check can see it: a cargo profile
-# override, rustc itself, or a compiler flag CMake reads. Refuse to build with any of them set.
+# override, rustc itself or another toolchain, a compiler flag or launcher CMake reads, or a folder GCC searches.
+# Refuse to build with any of them set.
 foreach ($name in (Get-ChildItem Env:).Name) {
-    if ($name -match '^(CARGO_PROFILE_|CARGO_BUILD_|CARGO_TARGET_\w+_(RUSTFLAGS|LINKER)$)' -or
-        $name -in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'RUSTC', 'RUSTC_WRAPPER') {
+    if ($name -match '^(CARGO_PROFILE_|CARGO_BUILD_|CARGO_TARGET_\w+_(RUSTFLAGS|LINKER)$|CMAKE_\w+_COMPILER_LAUNCHER$)' -or
+        $name -in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'RC', 'RCFLAGS', 'RUSTC', 'RUSTC_WRAPPER',
+            'RUSTC_WORKSPACE_WRAPPER', 'RUSTC_BOOTSTRAP', 'RUSTUP_TOOLCHAIN', 'CMAKE_TOOLCHAIN_FILE', 'CPATH',
+            'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH', 'GCC_EXEC_PREFIX', 'COMPILER_PATH') {
         throw "Unset $name first: it would change the shipped exe, and no check would catch it."
     }
 }

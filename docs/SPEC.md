@@ -1455,7 +1455,9 @@ result:
 
 ### 7.3 Command-line checks
 Run on a copy of the exe in a temp folder. A copy that doesn't close when
-asked is ended, which is a failed check:
+asked is ended, which is a failed check, and so is one that ends with an exit
+code other than 0, or logs a crash or a hang (in a temp folder of the checks'
+own, so never in the user's crash log):
 - `--tab=C:\Users\Public -t="c:\users\public"` (the same folder, in both forms)
   opens one window titled "Public", with one tab. Started with a request for no
   focus (`STARTF_USESHOWWINDOW` with `SW_SHOWNOACTIVATE`, as the checks start

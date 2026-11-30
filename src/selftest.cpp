@@ -164,11 +164,13 @@ std::wstring App::prepareSelfTest() {
         DeleteFileW(mark.c_str());
     }
     deleteTree(root);
+    for (const wchar_t* beside : {L"-many", L"-race"}) deleteTree(root + beside);   // what a run that stopped left
     DeleteFileW((root + L"-notes.txt").c_str());   // the notes start empty (5.12)
     CreateDirectoryW(root.c_str(), nullptr);
     CreateDirectoryW(joinPath(root, L"sub").c_str(), nullptr);
     for (const wchar_t* name : {L"file1.txt", L"file2.txt", L"file10.txt", L"\u5831\u544A.pdf"})
         writeFile(joinPath(root, name));
+    crashLogIn(root);   // a crash or hang from here on is logged in the test's folder
     return root;
 }
 
@@ -218,7 +220,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     SelfTest& t = *selfTest_;
     t.dir = dir;
     t.logPath = logPath;
-    crashLogIn(dir);   // a crash or hang during the test is logged beside its own log
     if (HANDLE f = CreateFileW(logPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         f != INVALID_HANDLE_VALUE)
         CloseHandle(f);   // the log starts empty; every step then appends its line (selfTestLog)
@@ -2262,6 +2263,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         enterWhen({L"gone.lnk"}));
     add(L"(the status bar names the missing folder, and the tab stays put)", nullptr,
         [=, this] { return at(dir) && statusHas(L"no-such-folder"); });
+    // The drive letter the next step makes, until it is removed: left, it would show among the user's drives until they
+    // sign out. The cleanup tries again, and fails while it can't.
+    auto madeDrive = std::make_shared<std::wstring>();
+    auto dropDrive = [=, this] {
+        if (!madeDrive->empty() &&
+            DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE | DDD_NO_BROADCAST_SYSTEM,
+                             madeDrive->c_str(), path(L"pack").c_str()))
+            madeDrive->clear();
+        return madeDrive->empty();
+    };
     add(L"a bookmark whose drive letter is gone (a flash drive that came back under another letter) opens its folder "
         L"where the shortcut says it is, relative to itself (5.6)",
         [=, this] {
@@ -2282,10 +2293,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 selfTest_->note = L"can't make " + drive;
                 return;
             }
+            *madeDrive = drive;
             makeShortcut(drive + L"\\go.lnk", drive + L"\\target");   // both through the letter: Windows stores the way between them
-            if (!DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_EXACT_MATCH_ON_REMOVE | DDD_NO_BROADCAST_SYSTEM,
-                                  drive.c_str(), path(L"pack").c_str()))
+            if (!dropDrive()) {
                 selfTest_->note = L"can't remove " + drive;
+                return;
+            }
             if (!exists(path(L"pack\\go.lnk"))) {
                 selfTest_->note = L"no shortcut made";
                 return;
@@ -2294,7 +2307,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(path(L"pack\\target")); });
     backHome(L"(back to the test folder)");
-    add(L"(remove them)", [=, this] { deleteTree(path(L"pack")); }, [=, this] { return !exists(path(L"pack")); });
+    add(L"(remove them)",
+        [=, this] {
+            dropDrive();
+            deleteTree(path(L"pack"));
+        },
+        [=, this] {
+            if (!dropDrive()) selfTest_->note = L"can't remove " + *madeDrive;
+            return madeDrive->empty() && !exists(path(L"pack"));
+        });
     add(L"a shortcut to This PC opens This PC here (not in Explorer)",
         [=, this] {
             makeShortcut(path(L"pc.lnk"), L"");
@@ -2560,8 +2581,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             newTab(path(L"made"), false);   // a second tab, right of the current one, as from --tab= or a middle-click
             POINTL cursor = tabPoint(active_ + 1);
             Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
+            keyMs = 1e9;
             if (!data) return noData();
-            dragEffect = DROPEFFECT_COPY;
             t0 = nowMs();
             tabDrop_->DragEnter(data.get(), MK_LBUTTON, cursor, &dragEffect);
             DWORD over = DROPEFFECT_COPY;
@@ -3006,8 +3028,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             HTREEITEM pc = tree_.lastRoot();
             Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
             if (!data) return noData();
-            dragEffect = DROPEFFECT_COPY;
             treeDrop_->DragEnter(data.get(), MK_LBUTTON, nodePoint(pc), &dragEffect);
             treeDrop_->DragLeave();
         },
@@ -3040,16 +3062,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             *dragged = dataObject(wnd_, path(L"file1.txt"));
             dragEffect = DROPEFFECT_COPY;
+            if (!*dragged) return noData();   // never a drop target handed no data: that could hang the run
             treeDrop_->DragEnter(dragged->get(), MK_LBUTTON, nodePoint(two()), &dragEffect);
         },
-        [=, this] { return dragEffect == DROPEFFECT_COPY && TreeView_GetDropHilight(tree_.hwnd()) == two(); });
+        [=, this] { return *dragged && dragEffect == DROPEFFECT_COPY && TreeView_GetDropHilight(tree_.hwnd()) == two(); });
     add(L"held over the closed folder, the drag opens it after a moment", nullptr, [=, this] {
+        if (!*dragged) return false;
         DWORD effect = DROPEFFECT_COPY;   // Windows asks again many times a second while the drag is held there
         treeDrop_->DragOver(MK_LBUTTON, nodePoint(two()), &effect);
         return TreeView_GetChild(tree_.hwnd(), two()) != nullptr;   // "inner" is shown
     });
     add(L"dropping it there copies the file into that folder",
         [=, this] {
+            if (!*dragged) return noData();
             DWORD effect = DROPEFFECT_COPY;
             treeDrop_->Drop(dragged->get(), MK_LBUTTON, nodePoint(two()), &effect);
             dragged->reset();
@@ -3897,12 +3922,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(back into big)", [=, this] { open(path(L"big"), Nav::New); }, [=, this] { return at(path(L"big")); });
 
+    // Timed the first time only: copied again (another program took the clipboard meanwhile), the files are warm.
+    auto copyTimed = std::make_shared<bool>(false);
     add(L"copies 10,000 selected files to the clipboard",
         [=, this] {
             list_.selectAll();
             t0 = nowMs();
             copyToClipboard(wnd_, list_.dir(), list_.selectedItems(), false);
-            keyMs = nowMs() - t0;
+            if (!std::exchange(*copyTimed, true)) keyMs = nowMs() - t0;
             selfTest_->note = L"copy " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [=, this] { return clipboardFiles().size() == 10000 && keyMs < 6000; }).copies = true;   // 4.7: under 3 s, margin
