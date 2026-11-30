@@ -29,6 +29,9 @@ bool isAbsolutePath(const std::wstring& path);   // "C:\..." or "\\server\...", 
 bool isRelativePath(const std::wstring& text);   // ".", "..\x", "sub\deeper": a place here, not a command
 // Cleans up a path; "" for This PC. Leaves %VARS% alone: a folder may really be named "%TEMP%".
 std::wstring normalizePath(std::wstring text);
+// Whether a name in the path ends in a period or a blank ("data.", as WSL can make one). Windows drops that end from a
+// plain path, which then names another item ("data") or none, and the shell takes such a name for that other item too.
+bool losesNameEnd(const std::wstring& path);
 
 // ---------------------------------------------------------------- typed text and the command line
 

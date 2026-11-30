@@ -45,11 +45,7 @@ bool isVerbatimUnc(const std::wstring& p) {   // "\\?\UNC\server\share..."
 std::wstring plainPath(const std::wstring& p) {
     if (!isVerbatim(p)) return p;
     std::wstring plain = isVerbatimUnc(p) ? L"\\\\" + p.substr(8) : p.substr(4);
-    for (size_t from = 0, end; p[2] == L'?' && from < plain.size(); from = end + 1) {
-        end = std::min(plain.find(L'\\', from), plain.size());
-        std::wstring_view name(plain.data() + from, end - from);
-        if (name != L"." && name != L".." && !name.empty() && (name.back() == L'.' || name.back() == L' ')) return p;
-    }
+    if (p[2] == L'?' && losesNameEnd(plain)) return p;
     return isAbsolutePath(plain) || (plain.size() == 2 && plain[1] == L':') ? plain : p;
 }
 
@@ -203,6 +199,15 @@ std::wstring normalizePath(std::wstring p) {
     while (p.size() > 3 && p.back() == L'\\') p.pop_back();
     if (p.size() >= 2 && p[1] == L':') p[0] = towupper(p[0]);
     return p;
+}
+
+bool losesNameEnd(const std::wstring& path) {
+    for (size_t from = 0, end; from < path.size(); from = end + 1) {
+        end = std::min(path.find(L'\\', from), path.size());
+        std::wstring_view name(path.data() + from, end - from);
+        if (name != L"." && name != L".." && !name.empty() && (name.back() == L'.' || name.back() == L' ')) return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- typed text and the command line
@@ -541,6 +546,13 @@ struct FindCloser {
     void operator()(HANDLE h) const { FindClose(h); }
 };
 
+// The path a folder is read by: with "\\?\" in front when a name in it ends in a period or a blank, which the plain
+// way drops, reading another folder (5.4).
+std::wstring asNamed(const std::wstring& p) {
+    if (isVerbatim(p) || !losesNameEnd(p)) return p;
+    return isUnc(p) ? L"\\\\?\\UNC\\" + p.substr(2) : L"\\\\?\\" + p;
+}
+
 void listDrives(Listing& r) {
     for (std::wstring& root : driveRoots()) {
         Item it;
@@ -570,14 +582,15 @@ Listing listFolder(const std::wstring& path, bool showHidden, const std::functio
         return r;
     }
     r.written = folderWritten(path);   // before the read: a change during it then shows as a newer time
+    const std::wstring named = asNamed(path);
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileExW(joinPath(path, L"*").c_str(), FindExInfoBasic, &fd,
+    HANDLE h = FindFirstFileExW(joinPath(named, L"*").c_str(), FindExInfoBasic, &fd,
                                 FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH);
     if (h == INVALID_HANDLE_VALUE) {
         r.error = GetLastError();
         // An empty drive root has no "." entry, so "not found" just means empty.
-        if (r.error == ERROR_FILE_NOT_FOUND && isDirectory(path)) r.error = 0;
-        DWORD attrs = r.error ? GetFileAttributesW(path.c_str()) : INVALID_FILE_ATTRIBUTES;
+        if (r.error == ERROR_FILE_NOT_FOUND && isDirectory(named)) r.error = 0;
+        DWORD attrs = r.error ? GetFileAttributesW(named.c_str()) : INVALID_FILE_ATTRIBUTES;
         r.isFile = attrs != INVALID_FILE_ATTRIBUTES && !(attrs & FILE_ATTRIBUTE_DIRECTORY);
         return r;
     }
@@ -613,7 +626,7 @@ Listing listTabFolder(const std::wstring& path, bool showHidden, const std::func
 
 FILETIME folderWritten(const std::wstring& path) {
     WIN32_FILE_ATTRIBUTE_DATA data{};
-    GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data);   // leaves the zeros if it fails
+    GetFileAttributesExW(asNamed(path).c_str(), GetFileExInfoStandard, &data);   // leaves the zeros if it fails
     return data.ftLastWriteTime;
 }
 

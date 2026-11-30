@@ -9,7 +9,8 @@
 
 // ---------------------------------------------------------------- shell objects
 
-Pidl pidlFromPath(const std::wstring& path);   // "" is This PC; empty when Windows can't parse it
+// "" is This PC; empty when Windows can't parse it, or would take a name in it for another one (losesNameEnd).
+Pidl pidlFromPath(const std::wstring& path);
 
 // ---------------------------------------------------------------- icons and types
 

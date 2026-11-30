@@ -400,6 +400,15 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   screenful at a time as the list scrolls, as Explorer does (4.7); a refresh
   keeps the icons it has while it reads them again.
 - Folders always come before files.
+- A name that ends in a period or a blank (`data.`, as WSL can make one) is
+  listed and opens as itself: Windows reads a plain path without that end
+  (`data`), so such a folder is read with `\\?\` in front (5.3). Windows'
+  shell takes the name for that other item, or for none, so it is not handed
+  one: Delete, Rename, Copy, Cut, Paste, New folder, Properties, the menus, a
+  drag, opening a file, and a command or terminal started in such a folder do
+  nothing, and the status bar says "Windows can't take a name that ends in a
+  period or a blank". A drop there is refused, and such a folder has no
+  change watch (F5 reads it again) and can't be bookmarked or saved as a tab.
 - Click a column header to sort, and click again to reverse. Name and Type start A
   to Z, Date and Size start with the newest or largest. Numbers in names sort
   naturally (`file2` before `file10`), ties go by name, and Type sorts by the type
@@ -433,7 +442,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - files are opened by Windows; opening more than 15 at once asks first (a
     held Enter's repeat is no answer, 5.9), and a folder chosen with them
     opens in a background tab if another tab came up meanwhile (a late
-    reply, such as Ctrl+O's saved tabs);
+    reply, such as Ctrl+O's saved tabs). A shortcut among them to a file
+    opens once its file is found, looked for off the window's thread (4.1):
+    one whose file is gone opens nothing and asks nothing, and the status bar
+    says why, as for a shortcut opened alone (4.4);
   - several folders open in new background tabs, one each;
   - Ctrl+Enter or Ctrl+double-click opens folders in new background tabs.
 - Middle-click on a folder opens it in a new background tab.
@@ -963,7 +975,8 @@ At least these, with concrete examples:
   `.` and `..` joined to a volume's path, behind `\\.\` too), telling a path
   from a command, comparing paths ignoring case, and which child of A leads
   to B (used to select the folder you came from), with `\\?\` in front of one
-  or both.
+  or both. A name that ends in a period or a blank is found anywhere in a path
+  (`C:\data.\x`), and `.` and `..` are none (5.4).
 - Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
   too), duplicates removed (letter case, trailing backslash), `.`, `-h`, `-?`,
   `--selftest`; unknown options (`-t` without `=` among them) are errors. The
@@ -1084,7 +1097,10 @@ result:
     is back in the address bar and the list has the focus.
 14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
     front, which the address bar then shows the plain way. A folder named
-    `data.` opens typed with `\\?\` in front (not `data`).
+    `data.` opens typed with `\\?\` in front (not `data`). Beside a `data`,
+    opened from the list, it shows its own file; and with a file `report.`
+    beside a `report`, Delete on `report.` deletes neither, and the status bar
+    says why.
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
     folder right away cancels it, and that folder is shown.
 16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.
@@ -1102,6 +1118,8 @@ result:
     dragging a file over the tab together return within 100 ms.
 21. Enter on a shortcut to a folder that doesn't exist: the status bar names that
     folder and the tab stays where it was. No window from any program appears.
+    Enter on two shortcuts to files that are gone returns at once, no window
+    appears either, and the status bar says why.
 22. Holding F5 (20 repeats) while a folder loads starts only one load.
 23. A change notification while a folder is being opened doesn't cancel the
     open, and the new folder is shown.

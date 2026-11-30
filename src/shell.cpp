@@ -15,7 +15,7 @@ Pidl pidlFromPath(const std::wstring& path) {
     PIDLIST_ABSOLUTE p = nullptr;
     if (path.empty())
         SHGetKnownFolderIDList(FOLDERID_ComputerFolder, 0, nullptr, &p);
-    else
+    else if (!losesNameEnd(path))   // the shell would take such a name for another one ("report." for "report", 5.4)
         SHParseDisplayName(path.c_str(), nullptr, &p, 0, nullptr);
     return Pidl(p);
 }
@@ -117,6 +117,7 @@ HRESULT uiObject(HWND owner, const std::wstring& dir, const std::vector<Item>& i
     std::vector<ChildPidl> owned;
     std::vector<PCUITEMID_CHILD> children;
     for (const Item& it : items) {
+        if (losesNameEnd(it.name)) return E_INVALIDARG;   // the folder takes it for another one too, as a path (5.4)
         WIN32_FIND_DATAW fd{};
         fd.dwFileAttributes = it.attrs;
         fd.ftLastWriteTime = it.modified;
@@ -422,8 +423,9 @@ bool shellExecute(HWND owner, ULONG mask, const wchar_t* verb, const wchar_t* fi
 }  // namespace
 
 void openFile(HWND owner, const std::wstring& path) {
-    // Windows shows its own "open with" / error dialog.
-    shellExecute(owner, 0, nullptr, path.c_str(), nullptr, parentPath(path).c_str());
+    // Windows shows its own "open with" / error dialog. It would open another item for a name that ends in a period or
+    // a blank (5.4).
+    if (!losesNameEnd(path)) shellExecute(owner, 0, nullptr, path.c_str(), nullptr, parentPath(path).c_str());
 }
 
 void openInExplorer(HWND owner, const std::wstring& dir, bool search) {
@@ -577,7 +579,8 @@ void dragOut(HWND owner, const std::wstring& dir, const std::vector<Item>& items
 // ---------------------------------------------------------------- shortcuts
 
 std::optional<ShortcutTarget> shortcutTarget(const std::wstring& lnkPath) {
-    if (extensionOf(lnkPath) != L".lnk") return std::nullopt;
+    // Read by its plain path, a shortcut in a folder whose name ends in a period or a blank would be another one (5.4).
+    if (extensionOf(lnkPath) != L".lnk" || losesNameEnd(lnkPath)) return std::nullopt;
     Com<IShellLinkW> link;
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(link.put()))))
         return std::nullopt;
@@ -612,6 +615,7 @@ namespace {
 // A shortcut to `folder` ("" for This PC) at `lnk`, made from the path and find data that say "folder": the
 // shortcut then says so too, even for a folder that can't be reached now.
 bool writeFolderShortcut(const std::wstring& lnk, const std::wstring& folder) {
+    if (losesNameEnd(folder)) return false;   // it would lead to another folder, or none (5.4)
     Com<IFileSystemBindData> known;
     Com<IBindCtx> bind = findDataBind(known);
     WIN32_FIND_DATAW fd{};

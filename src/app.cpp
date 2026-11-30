@@ -21,7 +21,7 @@ enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
     WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_CHANGED
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_CHANGED
 };
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
@@ -39,6 +39,11 @@ struct CommandDone {   // a typed command's reply from its worker (goToTyped)
 struct Deleted {   // a delete's reply from its worker (deleteSelection)
     UINT visit;      // the list's visit to the folder when it began (FileList::visit)
     ViewState view;  // what to select there afterwards
+};
+
+struct LinksFound {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
+    std::vector<std::wstring> there;   // the shortcuts whose file is there, to open
+    std::wstring why;                  // the first file that isn't, and why
 };
 
 constexpr size_t kMaxHistory = 100;
@@ -551,7 +556,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // These carry a heap object made on a worker in lParam. Another program broadcasting one of their numbers (apps
     // do broadcast in the WM_APP range) would hand a null or stray pointer; ignore one with no pointer (4.10).
     if (!lp && (msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
-                msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND))
+                msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
         acknowledgeChange(wp, lp);
@@ -703,6 +708,13 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_TERMINAL:   // Ctrl+`'s terminal was looked for and started on a worker (openTerminal)
         if (!wp) warn(L"Can't start a terminal");
         return 0;
+    case WM_APP_LINKS: {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
+        std::unique_ptr<LinksFound> found(reinterpret_cast<LinksFound*>(lp));
+        for (const std::wstring& lnk : found->there) openFile(wnd_, lnk);
+        if (!found->why.empty()) warn(found->why);
+        ++linksDone_;
+        return 0;
+    }
     case WM_APP_COMMAND: {   // a typed command was looked up and started on a worker (goToTyped)
         std::unique_ptr<CommandDone> c(reinterpret_cast<CommandDone*>(lp));
         ++commandsDone_;
@@ -746,7 +758,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_APP_RENAME: {   // what is selected then is the name Windows gave the item, which can differ from the typed
         Rename r = std::exchange(rename_, {});
-        if (r.path.empty()) return 0;
+        if (r.path.empty() || refused(r.path)) return 0;
         std::optional<std::wstring> made = renameItem(wnd_, r.path, r.name);
         // Closing the box can be a tab switch's doing: the folder's watch sees the change if it is shown again.
         if (made && r.visit == list_.visit()) refresh(ViewState::selecting(*made));
@@ -928,7 +940,7 @@ LRESULT App::onNotify(NMHDR* nm) {
         case LVN_BEGINDRAG:
         case LVN_BEGINRDRAG: {
             std::vector<Item> items = list_.selectedItems();
-            if (!items.empty()) dragOut(wnd_, list_.dir(), items);
+            if (!items.empty() && !refused(list_.dir(), items)) dragOut(wnd_, list_.dir(), items);
             break;
         }
         }
@@ -962,7 +974,7 @@ void App::onContextMenu(HWND from, POINT pt) {
         const MenuItems m = menuItems();
         if (m.names.empty()) {
             const std::wstring& dir = m.dir;
-            if (!dir.empty()) {
+            if (!dir.empty() && !refused(dir)) {
                 bool copied = canPaste();   // else Paste is greyed
                 auto paste = [&](bool shortcuts) { if (list_.shows(dir)) pasteInto(wnd_, dir, shortcuts); };
                 showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, nullptr,
@@ -974,14 +986,16 @@ void App::onContextMenu(HWND from, POINT pt) {
             }
             return;
         }
-        showMenu(wnd_, itemMenu(wnd_, m.dir, list_.selectedItems()).get(), pt,
+        std::vector<Item> items = list_.selectedItems();
+        if (refused(m.dir, items)) return;
+        showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt,
                  [&](const std::wstring& verb) { return itemVerb(verb, m); });
         return;
     }
     if (from == tree_.hwnd()) {
         std::wstring path;
         bool shortcut = false;
-        if (!tree_.pathAt(pt, &path, &shortcut)) return;
+        if (!tree_.pathAt(pt, &path, &shortcut) || refused(path)) return;
         if (keyboard) {
             RECT r{};
             GetWindowRect(tree_.hwnd(), &r);
@@ -1133,6 +1147,7 @@ bool App::onKey(const Key& key) {
         // A tab not available (4.3) or still switching shows a cleared list, which shows no folder, not This PC.
         if (!list_.shows(tab().path)) return true;
         std::vector<Item> items = list_.selectedItems();
+        if (refused(list_.dir(), items)) return true;
         Com<IContextMenu> menu = items.empty() ? itemMenu(wnd_, list_.dir()) : itemMenu(wnd_, list_.dir(), items);
         ++propertiesAsked_;
         invokeVerb(wnd_, menu.get(), "properties");
@@ -1197,7 +1212,7 @@ bool App::onKey(const Key& key) {
         if (ctrl && shift && k == 'C') { copyPaths(); return true; }
         if (ctrl && (k == 'C' || k == 'X')) {
             std::vector<Item> items = list_.selectedItems();
-            if (items.empty()) return true;
+            if (items.empty() || refused(list_.dir(), items)) return true;
             if (copyToClipboard(wnd_, list_.dir(), items, k == 'X')) {
                 setMessage(std::to_wstring(items.size()) + (k == 'X' ? L" item(s) cut" : L" item(s) copied"));
             } else {
@@ -1205,7 +1220,10 @@ bool App::onKey(const Key& key) {
             }
             return true;
         }
-        if (ctrl && k == 'V') { pasteInto(wnd_, list_.dir()); return true; }
+        if (ctrl && k == 'V') {
+            if (!refused(list_.dir())) pasteInto(wnd_, list_.dir());
+            return true;
+        }
         return false;
     }
     return false;
@@ -1438,7 +1456,7 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
             // A folder opens here, or in a background tab when a reply that came while it asked (Ctrl+O's saved tabs)
             // showed another tab; a program or web link is Windows' (4.4).
             openShortcut(listing.path, tab().id != p.tabId);
-        } else {
+        } else if (!refused(listing.path)) {
             openFile(wnd_, listing.path);
             showLocation(true);   // the tab stays: what the user types there meanwhile stays too (5.3)
         }
@@ -1548,6 +1566,7 @@ void App::goToTyped(bool notes) {
     // tab. With no folder shown (This PC, a tab not available or still being read) the home folder, as for Ctrl+`:
     // Windows would give the program Qoqdir's own working folder, System32 (5.3).
     std::wstring dir = terminalFolder();
+    if (refused(dir)) return stop();   // the program would start in another folder (5.4)
     if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
@@ -1566,6 +1585,7 @@ void App::activate(bool inNewTab) {
         return;
     }
     std::vector<std::wstring> dirs, files;
+    std::vector<std::pair<std::wstring, std::wstring>> links;   // a shortcut to a file, and that file
     for (int row : rows) {
         std::wstring path = list_.pathAt(row);
         bool folder = list_.at(row).isDir();
@@ -1573,15 +1593,35 @@ void App::activate(bool inNewTab) {
         if (!folder) {
             std::optional<ShortcutTarget> target = shortcutTarget(path);
             folder = opensInTab(target) && target->folder;
-            if (folder) path = target->path;
+            if (folder) {
+                path = target->path;
+            } else if (target && isAbsolutePath(target->path)) {
+                links.emplace_back(path, target->path);
+                continue;
+            }
         }
         (folder ? dirs : files).push_back(path);
     }
-    std::wstring many = L"Open " + std::to_wstring(files.size()) + L" files?";
+    size_t opened = files.size() + links.size();
+    std::wstring many = L"Open " + std::to_wstring(opened) + L" files?";
     auto box = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
     int asked = tab().id;   // a reply that comes while it asks (Ctrl+O's saved tabs) may show another tab
-    if (files.size() > 15 && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
-    for (const auto& f : files) openFile(wnd_, f);
+    if (opened > 15 && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
+    for (const auto& f : files)
+        if (!refused(f)) openFile(wnd_, f);
+    // Windows would look for a shortcut's file here, on the window's thread: one that is gone, or on a server that is
+    // off, holds the window, and Windows asks about it in a box (4.1, 4.4). A worker looks first, and the reply opens
+    // the shortcuts whose file is there, as the loader does for a shortcut opened alone.
+    if (!links.empty())
+        inBackground([wnd = wnd_, links] {
+            auto found = std::make_unique<LinksFound>();
+            for (const auto& [lnk, file] : links) {
+                DWORD error = GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0;
+                if (!error) found->there.push_back(lnk);
+                else if (found->why.empty()) found->why = displayName(file) + L": " + errorText(error);
+            }
+            post(wnd, WM_APP_LINKS, 0, std::move(found));
+        });
     if (dirs.size() == 1 && !inNewTab && tab().id == asked) {
         open(dirs[0], Nav::New);
     } else if (!dirs.empty()) {   // background tabs, also for one folder not to take over the tab shown now; the bar
@@ -1596,7 +1636,7 @@ void App::activate(bool inNewTab) {
 void App::openShortcut(const std::wstring& path, bool inNewTab) {
     std::optional<ShortcutTarget> target = shortcutTarget(path);
     if (!opensInTab(target)) {
-        openFile(wnd_, path);   // a web link, a program, a library...
+        if (!refused(path)) openFile(wnd_, path);   // a web link, a program, a library...
         return;
     }
     if (inNewTab && target->folder) newTab(target->path, false);
@@ -1823,6 +1863,13 @@ void App::addSavedTabs(const std::vector<std::wstring>& folders) {
 
 // ---------------------------------------------------------------- file commands
 
+bool App::refused(const std::wstring& path, const std::vector<Item>& items) {
+    bool lost = losesNameEnd(path) ||
+                std::any_of(items.begin(), items.end(), [](const Item& it) { return losesNameEnd(it.name); });
+    if (lost) warn(L"Windows can't take a name that ends in a period or a blank");
+    return lost;
+}
+
 void App::deleteSelection(bool permanently) {
     std::vector<int> rows = list_.selection();
     if (rows.empty() || list_.dir().empty()) return;
@@ -1832,6 +1879,7 @@ void App::deleteSelection(bool permanently) {
     v.top = list_.topRow();
     std::vector<Item> items = list_.selectedItems();
     std::wstring dir = list_.dir();
+    if (refused(dir, items)) return;   // nothing deleted, and the selection stays
     // Windows recycles on a worker, so the window stays responsive for a big delete (4.7) and the hang watch stays
     // quiet. The selection is cleared now, keeping the focus on the item that will follow the deleted ones: a second
     // Delete meanwhile acts on nothing (4.6). The reply selects that item once the folder is read again. Closing the
@@ -1852,7 +1900,7 @@ void App::onDeleted(UINT visit, ViewState view) {
 
 void App::newFolder() {
     const std::wstring& dir = list_.dir();   // the folder shown (none for This PC or an unavailable folder)
-    if (dir.empty()) return;
+    if (dir.empty() || refused(dir)) return;
     std::wstring name = L"New folder";
     for (int i = 2; !CreateDirectoryW(joinPath(dir, name).c_str(), nullptr); ++i) {
         DWORD error = GetLastError();
@@ -1884,6 +1932,7 @@ void App::copyPaths() {
 // Ctrl+` (5.3): a terminal in the folder shown. Finding the program reads the PATH, so it is found and started on a
 // worker, as a typed command is (4.1).
 void App::openTerminal() {
+    if (refused(terminalFolder())) return;   // it would open in another folder (5.4)
     inBackground([wnd = wnd_, dir = terminalFolder()] {
         std::optional<Terminal> t = terminalProgram();
         PostMessageW(wnd, WM_APP_TERMINAL, t && startTerminal(wnd, *t, dir), 0);

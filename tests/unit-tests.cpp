@@ -178,6 +178,10 @@ int main(int argc, char** argv) {
     CHECK_EQ(normalizePath(joinPath(L"\\\\.\\Volume{0}\\a", L"..\\b")), L"\\\\.\\Volume{0}\\b");
     // A closing period stays only behind "\\?\": behind "\\.\" Windows drops it too, so the plain way is the same.
     CHECK_EQ(normalizePath(L"\\\\.\\C:\\x\\data."), L"C:\\x\\data");
+    // Such a name anywhere in a path, whose end the plain way would lose (5.4); "." and ".." are no such names.
+    CHECK(losesNameEnd(L"C:\\x\\data.") && losesNameEnd(L"C:\\data.\\x") && losesNameEnd(L"C:\\x\\data "));
+    CHECK(losesNameEnd(L"report.") && !losesNameEnd(L"report.txt") && !losesNameEnd(L"C:\\x\\..\\.\\y"));
+    CHECK(!losesNameEnd(L"C:\\") && !losesNameEnd(L"\\\\server\\share\\") && !losesNameEnd(L""));
     {   // A long path too: with its front it could be listed, but no command of the shell's would work on it.
         std::wstring deep = L"C:\\" + std::wstring(300, L'a');
         CHECK_EQ(normalizePath(L"\\\\?\\" + deep), deep);

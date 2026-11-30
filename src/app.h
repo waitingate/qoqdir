@@ -159,6 +159,9 @@ private:
     void addSavedTabs(const std::vector<std::wstring>& folders);
 
     // File commands
+    // Windows' shell takes a name that ends in a period or a blank for another one ("report." for "report"): true, with
+    // the status bar saying why, when the path, or one of the items in it, has one. Such a name is not handed on (5.4).
+    bool refused(const std::wstring& path, const std::vector<Item>& items = {});
     void deleteSelection(bool permanently);
     void newFolder();
     void copyPaths();                 // Ctrl+Shift+C (5.4)
@@ -277,6 +280,7 @@ private:
     UINT uncountedLoad_ = 0;   // a read the self-test leaves stuck on a network timeout: in neither count
     int bookmarkNotices_ = 0;   // changes the Bookmarks watch passed on (self-test)
     int propertiesAsked_ = 0;   // Alt+Enters that got as far as asking Windows for the properties (self-test)
+    int linksDone_ = 0;   // replies about shortcuts opened with other items, done with (self-test)
 
     struct Rename {                 // done after the edit box has closed
         std::wstring path, name;

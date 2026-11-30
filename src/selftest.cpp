@@ -4165,6 +4165,88 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(dir, Nav::New);
         },
         [=, this] { return !exists(dotted) && at(dir) && !listed(L"data.") && !refreshQueued_; });
+    // Opened from the list, such a name is itself too, though Windows reads a plain path without that end ("data." as
+    // "data") and its shell takes the name for the other item (5.4). Beside the test folder: made and removed through
+    // "\\?\", and no later step reads its removal.
+    const std::wstring ends = dir + L"-ends", endsNamed = L"\\\\?\\" + ends;
+    auto removeEnds = [=] {
+        for (const wchar_t* name : {L"\\report.", L"\\report", L"\\data.\\in_data_period.txt", L"\\data\\in_data.txt"})
+            DeleteFileW((endsNamed + name).c_str());
+        for (const wchar_t* name : {L"\\data.", L"\\data", L""}) RemoveDirectoryW((endsNamed + name).c_str());
+        return !exists(ends);
+    };
+    add(L"(a folder beside the test folder, with data, data., report and report. in it)",
+        [=, this] {
+            CreateDirectoryW(ends.c_str(), nullptr);
+            CreateDirectoryW((ends + L"\\data").c_str(), nullptr);
+            writeFile(ends + L"\\data\\in_data.txt");
+            CreateDirectoryW((endsNamed + L"\\data.").c_str(), nullptr);
+            writeFile(endsNamed + L"\\data.\\in_data_period.txt");
+            writeFile(ends + L"\\report");
+            writeFile(endsNamed + L"\\report.");
+            open(ends, Nav::New);
+        },
+        [=, this] { return at(ends) && list_.count() == 4; });
+    add(L"a folder whose name ends in a period opens from the list as itself, not the folder without the period (5.4)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"data."}, L"data.");
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] { return at(ends + L"\\data.") && listed(L"in_data_period.txt") && !listed(L"in_data.txt"); });
+    add(L"(back to that folder)", [=, this] { open(ends, Nav::New); }, [=, this] { return at(ends); });
+    add(L"Delete on a file whose name ends in a period leaves both it and the file without the period, and the status "
+        L"bar says why (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"report."}, L"report.");
+            selfTestKey(VK_DELETE);
+        },
+        [=, this] {
+            bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
+            return GetTickCount64() - selfTest_->startTick >= 1500 && both &&
+                   message() == L"Windows can't take a name that ends in a period or a blank";
+        });
+    add(L"(back, and remove that folder)",
+        [=, this] {
+            open(dir, Nav::New);
+            removeEnds();
+        },
+        [=, this] { return removeEnds() && at(dir); });   // again, while the folder's watch still held it
+    // Shortcuts opened with other items, to files that are gone: Windows would look for each on the window's thread
+    // and ask about it in its "Problem with Shortcut" box (4.4). Beside the test folder, as above.
+    const std::wstring deadLinks = dir + L"-gone";
+    add(L"(a folder beside the test folder, with two shortcuts to files that are gone)",
+        [=, this] {
+            CreateDirectoryW(deadLinks.c_str(), nullptr);
+            for (const wchar_t* name : {L"\\a", L"\\b"}) {
+                writeFile(deadLinks + name + L".txt");
+                makeShortcut(deadLinks + name + L".lnk", deadLinks + name + L".txt");
+                DeleteFileW((deadLinks + name + L".txt").c_str());
+            }
+            open(deadLinks, Nav::New);
+        },
+        [=, this] { return at(deadLinks) && list_.count() == 2; });
+    add(L"Enter on two shortcuts whose files are gone shows no box and returns at once, and the status bar says why "
+        L"(4.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.selectAll();
+            t0 = nowMs();
+            selfTestKey(VK_RETURN);
+            keyMs = nowMs() - t0;
+        },
+        [=, this] {
+            selfTest_->note = L"Enter took " + std::to_wstring(int(keyMs)) + L" ms";
+            return keyMs < 100 && message() == L"a.txt: " + errorText(ERROR_FILE_NOT_FOUND);
+        });
+    add(L"(back, and remove that folder)", [=, this] { open(dir, Nav::New); },
+        [=, this] {
+            if (exists(deadLinks)) deleteTree(deadLinks);
+            return at(dir) && !exists(deadLinks);
+        });
     // A reply that comes while "Open N files?" is up (the saved tabs Ctrl+O read, say) may show another tab: the folder
     // chosen with the files then opens in a background tab, not over the folder of the tab shown (5.4). The files are
     // shortcuts to the probe, which opens no window.
@@ -4178,8 +4260,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(manyFiles, Nav::New);
         },
         [=, this] { return tabs_.size() == 2 && at(manyFiles) && list_.count() == 17; }, 20000);
+    // The shortcuts open when a worker has found their files, and Windows opens each in a loop of its own, in which the
+    // steps after this one would run and remove them: this one waits until they are open.
+    auto linksBefore = std::make_shared<int>(0);
     add(L"a folder chosen with many files opens in a background tab when another tab came up meanwhile (5.4)",
         [=, this] {
+            *linksBefore = linksDone_;
             if (!exists(path(kProbe))) return;   // the shortcuts would lead nowhere, and Windows would ask about them
             auto answersBefore = std::exchange(answers_, [this](const std::wstring&) {
                 switchTab(1);   // as the reply would
@@ -4192,7 +4278,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             bool apart = tabs_.size() == 3 && samePath(tabs_[2].path, joinPath(manyFiles, L"folder"));
-            return apart && active_ == 1 && at(path(L"sub"));
+            return apart && active_ == 1 && at(path(L"sub")) && linksDone_ > *linksBefore;
         });
     add(L"(close those tabs, and remove those files)",
         [=, this] {
