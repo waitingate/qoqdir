@@ -115,12 +115,16 @@ These describe what the user sees. Each must hold in every situation.
   its own shows until that comes (5.4): drawing a row asks Windows nothing.
 - Known limit: once a folder has loaded, its modified time is read and its
   change watch set up on the window thread, and opening a shortcut reads the
-  .lnk file there. A server that stops answering in those moments holds the
-  window for Windows' own timeout (about 20 s); one that was off from the start
-  never does, since the load itself fails on the loader thread. The same goes
-  for the notes (5.12), whose file lies next to the exe: it is read on the
-  window thread each time a window that only reads them comes to the front,
-  and written there each time they are saved.
+  .lnk file there. Files dragged over the list, or over a tab, ask that
+  folder's own drop target there too: a drag must be answered at once. A
+  server that stops answering in those moments holds the window for Windows'
+  own timeout (about 20 s); one that was off from the start never does, since
+  the load itself fails on the loader thread. The same goes for the notes
+  (5.12), whose file lies next to the exe: it is read on the window thread
+  each time a window that only reads them comes to the front, and written
+  there each time they are saved. And for the tabs saved as the window closes
+  (Yes to "Save these tabs?", 5.7): the window can't go before they are
+  written, and a tab on a server that is off holds it that long.
 
 ### 4.2 The newest request wins
 - A new navigation (another folder, Back, another tab) replaces any load still
