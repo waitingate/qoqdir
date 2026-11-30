@@ -541,7 +541,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   unreachable folder gives the status message, never a Windows popup. Choosing
   one with the keyboard opens only a folder shortcut; a program or web link
   needs a click, Enter, or the menu (5.5). Middle-click (or Open in new tab)
-  opens a folder in a new background tab.
+  opens a folder in a new background tab; on any other bookmark it does
+  nothing, as on a file in the list.
 - A shortcut made on the same drive as its target also remembers the way from
   itself to the target (Windows stores that). When the drive letter in the full
   path is gone, that way is tried, so bookmarks and saved tabs on a flash drive
@@ -1188,6 +1189,7 @@ result:
 30. Middle-click on a folder in the list opens a new background tab with that
     folder, and the current tab doesn't change.
 31. Middle-click on a tree node opens a new background tab with that folder.
+    On a bookmark of a program it starts nothing and opens no tab.
 32. The tree lists the drives under This PC.
 33. Expanding a tree folder lists exactly its subfolders (not the hidden ones).
 34. With a subfolder `one` and a shortcut `sub.lnk` in Bookmarks, rebuilding the

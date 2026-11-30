@@ -905,7 +905,10 @@ void App::onMiddleClick(HWND from, POINT screenPt) {
         int row = list_.rowAt(screenPt);
         if (row >= 0 && list_.at(row).isDir()) newTab(list_.pathAt(row), false);
     } else if (bool shortcut = false; from == tree_.hwnd() && tree_.pathAt(screenPt, &path, &shortcut)) {
-        openNode(path, true, shortcut);
+        // A folder, as in the list: a bookmark of a program, a file or a web page starts nothing here (5.5).
+        std::optional<ShortcutTarget> target = shortcut ? shortcutTarget(path) : std::nullopt;
+        if (!shortcut) newTab(path, false);
+        else if (opensInTab(target) && target->folder) newTab(target->path, false);
     }
 }
 

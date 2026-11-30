@@ -4005,6 +4005,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // A program's bookmark: arrowing onto it in the tree starts nothing, so Enter has to (5.5).
     add(L"(a bookmark of that program)", [=, this] { makeShortcut(path(L"Bookmarks\\probe.lnk"), path(kProbe)); },
         [=] { return bookmarkNodes() == L"one,two,probe,sub"; });
+    // A middle-click opens a folder in a new tab, as in the list; it is no way to start a program (5.5).
+    auto tabsThen = std::make_shared<size_t>(0);
+    add(L"a middle-click on a program's bookmark in the tree starts nothing and opens no tab (5.5)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            *tabsThen = tabs_.size();
+            HWND tv = tree_.hwnd();
+            HTREEITEM probe = TreeView_GetNextSibling(tv, TreeView_GetNextSibling(tv, one()));
+            TreeView_EnsureVisible(tv, probe);
+            RECT r{};
+            if (!probe || !TreeView_GetItemRect(tv, probe, &r, TRUE)) *tabsThen = 0;   // no row to click: a fail
+            SendMessageW(tv, WM_MBUTTONUP, 0, MAKELPARAM((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+        },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 3000 && tabs_.size() == *tabsThen && at(dir) &&
+                   !exists(said);
+        },
+        10000);
     add(L"Enter on a program's bookmark in the tree starts it (5.5)",
         [=, this] {
             DeleteFileW(said.c_str());
