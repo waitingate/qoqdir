@@ -128,6 +128,9 @@ void post(HWND window, UINT msg, WPARAM wp, std::unique_ptr<T> object) {
 // For the window procedure: true, once, for the object post() handed over with `msg`. Other programs broadcast in the
 // WM_APP range with anything in lParam: a stray value, or the address of something else, is taken for none (4.10).
 bool taken(UINT msg, LPARAM lp);
+// The folders among `paths` that are not on a drive of this PC's own and don't answer within `ms`, each asked on a
+// worker of its own: one on a server that stopped answering holds only that worker (4.1). The caller waits here.
+std::vector<std::wstring> unanswered(const std::vector<std::wstring>& paths, DWORD ms);
 
 // ---------------------------------------------------------------- folder watch
 
@@ -153,6 +156,9 @@ void acknowledgeChange(WPARAM wp, LPARAM lp);
 
 // ---------------------------------------------------------------- drag and drop
 
+// Whether a path is on a drive of this PC's own, not on a share or a mapped network drive: asking about it waits on
+// no server.
+bool onLocalDrive(const std::wstring& path);
 // The local folder a tree node or a shortcut in the list stands for when files are dropped on it: its own, or the
 // shortcut's target (read from the .lnk alone). None for This PC, a link to a file or a web page, a shortcut whose
 // folder is gone, and anything on the network: asking Windows about a server that is off would freeze the drag.

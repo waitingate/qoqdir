@@ -103,7 +103,17 @@ These describe what the user sees. Each must hold in every situation.
   the tree, a shortcut to a network folder, icons of files on a slow disk,
   refreshes, a new folder (made on a worker thread: a share that stopped
   answering after its folder was read would hold the window for Windows'
-  timeout).
+  timeout). Files dragged over a tab, or over the list, whose folder isn't on a
+  drive of this PC's own are let in only once a worker has found that folder's
+  server answering, asked the first time the drag comes over it: until then,
+  and for one that doesn't answer, the drop is refused. The folder's own drop
+  target, which a drag must be answered by at once, is asked for on the window
+  thread.
+- Yes to "Save these tabs?" (5.7) writes them as the window closes. A tab on a
+  network folder is asked about first, on workers, for 3 s at most (Windows
+  calls a window not responding after 5): one whose server hasn't answered by
+  then keeps the window and is named in the status bar, as a save that fails
+  does.
 - If a load takes more than about a quarter second, the status bar says
   "Loading…" until the folder arrives or the load is replaced. Then it says what
   it said before ("Refreshed" after F5), unless the tab moved: a move clears the
@@ -115,16 +125,13 @@ These describe what the user sees. Each must hold in every situation.
   its own shows until that comes (5.4): drawing a row asks Windows nothing.
 - Known limit: once a folder has loaded, its modified time is read and its
   change watch set up on the window thread, and opening a shortcut reads the
-  .lnk file there. Files dragged over the list, or over a tab, ask that
-  folder's own drop target there too: a drag must be answered at once. A
-  server that stops answering in those moments holds the window for Windows'
-  own timeout (about 20 s); one that was off from the start never does, since
-  the load itself fails on the loader thread. The same goes for the notes
-  (5.12), whose file lies next to the exe: it is read on the window thread
-  each time a window that only reads them comes to the front, and written
-  there each time they are saved. And for the tabs saved as the window closes
-  (Yes to "Save these tabs?", 5.7): the window can't go before they are
-  written, and a tab on a server that is off holds it that long.
+  .lnk file there. A server that stops answering in those moments holds the
+  window for Windows' own timeout (about 20 s); one that was off from the start
+  never does, since the load itself fails on the loader thread. So does one
+  that stops in the moment between a worker's answer and a drop or a save
+  above. The same goes for the notes (5.12), whose file lies next to the exe:
+  it is read on the window thread each time a window that only reads them
+  comes to the front, and written there each time they are saved.
 
 ### 4.2 The newest request wins
 - A new navigation (another folder, Back, another tab) replaces any load still
@@ -585,7 +592,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   or moves them into that tab's folder as dropping on that folder in Explorer
   would, asking first as 5.8 says (Shift, Ctrl and Alt work as usual). Not onto
   This PC, not onto a tab whose folder hasn't loaded here yet or failed, and not
-  back into the folder the files come from (4.8).
+  back into the folder the files come from (4.8). A tab on the network takes
+  the drop only once its server has answered in this drag (4.1).
 - Tabs aren't remembered between runs by themselves. Ctrl+S saves them as
   shortcuts in `Bookmarks\Tabs`, numbered in tab order ("1 logs.lnk"); it replaces
   the shortcuts there (the status bar says so) and leaves anything else. The new
@@ -603,7 +611,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   Ctrl+S still has going, so this set is all that is left) and closes, No
   closes, Cancel keeps the window. If Yes can't save them all (a Bookmarks
   folder that can't be written), the window stays and the status bar says
-  "Can't save every tab in Bookmarks\Tabs". With fewer tabs it closes at once;
+  "Can't save every tab in Bookmarks\Tabs"; if a tab's server doesn't answer
+  within 3 s (4.1), it stays and says "Can't reach \\server\share, so the tabs
+  are not saved", and nothing is written. With fewer tabs it closes at once;
   a shutdown never asks (5.11). A window closed while others stay open asks
   too: the set in it would be lost all the same. The self-test never shows a
   box that waits (7.2), so the box is checked by hand, and what follows from
@@ -654,7 +664,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   takes the drop, as it does over a shortcut whose folder is gone. In a folder
   on the network no row takes a drop, only the folder shown: each row would be
   asked about as the pointer crosses it, and a server that stops answering
-  would hold the window (4.1).
+  would hold the window (4.1). The folder shown takes it once its server has
+  answered in this drag (4.1).
 - While a drop would ask, the tip under the dragged files says "Copy or move to"
   the folder, with no icon, not Windows' "Move to" with its arrow: none of
   Windows' icons says that a menu comes. With Ctrl, Shift or Alt held it is
@@ -1152,7 +1163,12 @@ result:
     showing a network folder that stopped answering after it was read (set
     directly too), Ctrl+Shift+N keeps the window answering: for a second the
     timer's ticks never wait half a second. Once Windows gives up on the share,
-    the reply says why in the status bar, before any later step.
+    the reply says why in the status bar, before any later step. A tab whose
+    folder was shown, on a share whose server stopped answering since, refuses
+    a file dragged over it within 100 ms while a worker asks that server; it
+    takes the drop once the server has answered, in that drag only. Yes to
+    saving the tabs with a tab on a share that never answers comes back within
+    4 s, keeps the window and names that share.
 21. Enter on a shortcut to a folder that doesn't exist: the status bar names that
     folder and the tab stays where it was. No window from any program appears.
     Enter on two shortcuts to files that are gone returns at once, no window

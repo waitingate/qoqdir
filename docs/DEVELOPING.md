@@ -86,6 +86,13 @@ instead of corrupting data, and the crash log says where.
   finds there (`taken`): other programs broadcast in that range too.
   `FolderTree::fill()` asks Windows nothing that can block: even Desktop and
   Documents come from a worker, since one of them can live on a dead server.
+  One place waits for workers instead: Yes to "Save these tabs?" asks each
+  network tab's server on a worker and waits 3 s at most (`unanswered`), as
+  the window can't go before the save; a worker still waiting on a server
+  keeps what it shares (a `shared_ptr`, or a channel in Rust) after that.
+- A drag over a tab, or the list, whose folder isn't on a local drive asks a
+  worker first (`mayDropOn`, `WM_APP_REACHED`): only a server that answered in
+  this drag gets its folder's drop target asked for on the window thread.
 - The newest request wins. `open()` bumps `generation_` and older results are
   dropped (all but a tab switch's read a move took over, `kept_`, below); a
   replaced folder read stops within 256 entries. A tab's path, history

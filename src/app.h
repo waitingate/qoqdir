@@ -46,7 +46,7 @@ enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
     WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_CHANGED
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_REACHED, WM_APP_CHANGED
 };
 
 struct CommandDone {   // a typed command's reply from its worker (goToTyped)
@@ -178,6 +178,9 @@ private:
     void moveTab(int to);   // the current tab: Ctrl+Shift+PgUp / PgDn, or dragged along the bar
     void dragTab(int over, int x);
     std::optional<std::wstring> tabDropTarget(const POINT* screenPt);
+    bool mayDropOn(const std::wstring& dir);   // whether a drag's drop may go there now (reached_)
+    void onReached(const std::wstring& dir, bool answers);   // a worker asked a folder's server for a drag (mayDropOn)
+    void dragEnded();
     void showTabs();
     void bookmarkTab(int index);   // the tab's folder as a shortcut in Bookmarks (the tab's menu)
     void onDeleted(UINT visit, ViewState view);   // a delete's reply from its worker (deleteSelection)
@@ -244,6 +247,11 @@ private:
     Com<IDropTarget> treeDrop_;     // and on a folder in the tree, to that folder
     Com<IDropTarget> addressDrop_;  // text dropped on the address bar is put there (5.3)
     int dropTab_ = -1;              // tab highlighted during a drag
+    // A drop on a folder that isn't on a drive of this PC's own waits for a worker to find its server answering: its
+    // drop target, asked for on the window thread, would wait for one that stopped (4.1). Once in each drag.
+    std::vector<std::wstring> reachChecks_;   // folders a worker is asking about, each once at most
+    std::vector<std::wstring> reached_;       // folders whose server answered while this drag is on
+    bool dragOn_ = false;                     // a drag is over the list or the tab bar
     int wheel_ = 0;                 // mouse wheel turned over the tab bar, not yet a whole step (WHEEL_DELTA)
     Font font_, arrowFont_;
     UINT dpi_ = 96;

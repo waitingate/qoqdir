@@ -325,10 +325,12 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     SetWindowSubclass(tree_.hwnd(), middleClickProc, 1, 0);
     // Drops land in the folder row under the pointer (or a shortcut's folder), which lights up, or else in the folder
     // shown; never in This PC. The drop target itself refuses a folder the files would go back to (4.8): over a file's
-    // row or the empty space, the folder they come from, and the row of a folder they carry.
+    // row or the empty space, the folder they come from, and the row of a folder they carry. A folder shown on the
+    // network (whose rows take no drop) waits for its server to answer a worker (4.1).
     listDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto& dragged) -> std::optional<std::wstring> {
         std::optional<std::wstring> row = list_.dropFolder(pt, dragged);
-        if (!pt || list_.dir().empty()) return std::nullopt;
+        if (!pt) dragEnded();
+        if (!pt || list_.dir().empty() || (!row && !mayDropOn(list_.dir()))) return std::nullopt;
         return row ? row : list_.dir();
     });
     // Dropping on a tab puts the files in that tab's folder.
@@ -534,7 +536,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // (4.10).
     if ((msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
          msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
-         msg == WM_APP_NEWFOLDER) &&
+         msg == WM_APP_NEWFOLDER || msg == WM_APP_REACHED) &&
         !taken(msg, lp))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
@@ -696,6 +698,11 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         ++linksDone_;
         return 0;
     }
+    case WM_APP_REACHED: {   // a worker asked a folder's server for a drag (mayDropOn)
+        std::unique_ptr<std::wstring> dir(reinterpret_cast<std::wstring*>(lp));
+        onReached(*dir, wp != 0);
+        return 0;
+    }
     case WM_APP_NEWFOLDER: {   // New folder's worker made it, or says why not (newFolder)
         std::unique_ptr<FolderMade> made(reinterpret_cast<FolderMade*>(lp));
         if (wp) {
@@ -851,9 +858,19 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
 // the window stays and says so, as the set would be lost with it.
 bool App::closeWith(int answer) {
     if (answer == IDCANCEL) return false;
-    if (answer == IDYES && !saveFolderShortcuts(joinPath(tree_.bookmarks(), L"Tabs"), tabFolders())) {
-        warn(L"Can't save every tab in Bookmarks\\Tabs");
-        return false;
+    if (answer == IDYES) {
+        // Each tab is written as a shortcut, and one to a folder on a server that stopped answering would hold the
+        // window for Windows' timeout. Those servers are asked first, 3 s at most (a window is called not responding
+        // after 5): one that is late keeps the window, as a failed save does (4.1).
+        std::vector<std::wstring> folders = tabFolders();
+        if (std::vector<std::wstring> late = unanswered(folders, 3000); !late.empty()) {
+            warn(L"Can't reach " + late[0] + L", so the tabs are not saved");
+            return false;
+        }
+        if (!saveFolderShortcuts(joinPath(tree_.bookmarks(), L"Tabs"), folders)) {
+            warn(L"Can't save every tab in Bookmarks\\Tabs");
+            return false;
+        }
     }
     return true;
 }
@@ -1779,12 +1796,40 @@ std::optional<std::wstring> App::tabDropTarget(const POINT* screenPt) {
         TabCtrl_SetCurSel(tabBar_, hover >= 0 ? hover : active_);
         dropTab_ = hover;
     }
+    if (!screenPt) dragEnded();
     if (hover < 0 || hover >= int(tabs_.size())) return std::nullopt;
     const Tab& t = tabs_[size_t(hover)];
     // Not into This PC, and not into a folder that has not loaded here; the drop target itself refuses the one the
-    // files come from (4.8).
-    if (t.path.empty() || t.unavailable) return std::nullopt;
+    // files come from (4.8). One on the network waits for its server to answer a worker (4.1).
+    if (t.path.empty() || t.unavailable || !mayDropOn(t.path)) return std::nullopt;
     return t.path;
+}
+
+// Whether a drag's drop may go to `dir` now: at once on a drive of this PC's own, and elsewhere once a worker, sent
+// the first time the drag comes over it, has found its server answering. Its drop target, asked for on the window
+// thread, would hold the window for a server that stopped answering (4.1).
+bool App::mayDropOn(const std::wstring& dir) {
+    dragOn_ = true;
+    if (onLocalDrive(dir) || std::ranges::find(reached_, dir) != reached_.end()) return true;
+    if (std::ranges::find(reachChecks_, dir) == reachChecks_.end()) {
+        reachChecks_.push_back(dir);
+        inBackground([wnd = wnd_, dir] {
+            bool answers = GetFileAttributesW(dir.c_str()) != INVALID_FILE_ATTRIBUTES;
+            post(wnd, WM_APP_REACHED, answers, std::make_unique<std::wstring>(dir));
+        });
+    }
+    return false;
+}
+
+void App::onReached(const std::wstring& dir, bool answers) {
+    std::erase(reachChecks_, dir);
+    // One that comes between drags is too old for the next, which asks again.
+    if (answers && dragOn_ && std::ranges::find(reached_, dir) == reached_.end()) reached_.push_back(dir);
+}
+
+void App::dragEnded() {
+    dragOn_ = false;
+    reached_.clear();
 }
 
 // Every tab is as wide as the others: 150 (96-DPI units), all narrower when that many don't fit, down to 80, and

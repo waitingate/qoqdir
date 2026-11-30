@@ -7,6 +7,7 @@
 #include <shlwapi.h>
 
 #include <algorithm>
+#include <atomic>
 #include <unordered_map>
 
 // ---------------------------------------------------------------- shell objects
@@ -769,6 +770,38 @@ bool taken(UINT msg, LPARAM lp) {
     return found;
 }
 
+std::vector<std::wstring> unanswered(const std::vector<std::wstring>& paths, DWORD ms) {
+    // What the workers share with the caller, kept by whichever ends last: one waiting on a server outlives this call.
+    struct Asking {
+        std::vector<std::wstring> paths;
+        std::unique_ptr<std::atomic<bool>[]> back;   // each path's worker has come back
+        std::atomic<size_t> left = 0;
+        HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ~Asking() {
+            if (done) CloseHandle(done);
+        }
+    };
+    auto asking = std::make_shared<Asking>();
+    for (const std::wstring& p : paths)
+        if (!p.empty() && !onLocalDrive(p) && std::ranges::find(asking->paths, p) == asking->paths.end())
+            asking->paths.push_back(p);
+    size_t n = asking->paths.size();
+    if (n == 0) return {};
+    asking->back = std::make_unique<std::atomic<bool>[]>(n);
+    asking->left = n;
+    for (size_t i = 0; i < n; ++i)
+        inBackground([asking, i] {
+            GetFileAttributesW(asking->paths[i].c_str());   // found or not, an answer
+            asking->back[i] = true;
+            if (--asking->left == 0) SetEvent(asking->done);
+        });
+    WaitForSingleObject(asking->done, ms);
+    std::vector<std::wstring> late;
+    for (size_t i = 0; i < n; ++i)
+        if (!asking->back[i]) late.push_back(asking->paths[i]);
+    return late;
+}
+
 // ---------------------------------------------------------------- folder watch
 
 namespace {
@@ -811,13 +844,17 @@ void acknowledgeChange(WPARAM wp, LPARAM lp) {
 
 // ---------------------------------------------------------------- drag and drop
 
+bool onLocalDrive(const std::wstring& path) {
+    return path.size() >= 3 && path[1] == L':' && GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_REMOTE;
+}
+
 std::optional<std::wstring> localFolder(std::wstring path, bool shortcut) {
     if (shortcut) {
         std::optional<ShortcutTarget> target = shortcutTarget(path);
         if (!target || !target->folder) return std::nullopt;
         path = target->path;
     }
-    bool local = path.size() >= 3 && path[1] == L':' && GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_REMOTE;
+    bool local = onLocalDrive(path);
     // A shortcut still says folder when its folder is gone: only looking tells, which costs no more than the drop
     // target does, as it reads that folder next.
     if (local && shortcut) local = isDirectory(path);

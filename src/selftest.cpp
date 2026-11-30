@@ -1385,6 +1385,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         CommandDone command{};
         LinksFound links;
         FolderMade made{};
+        std::wstring reached;
     };
     auto strays = std::make_shared<Strays>();
     auto replies = [this] {   // what a reply taken for one would change
@@ -1396,13 +1397,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         L"handed over, does nothing and leaves the object as it was (4.10)",
         [=, this] {
             Strays& s = *strays;
-            s.listing.path = s.icons.dir = s.deleted.view.focus = s.command.text = s.links.why = s.made.name = L"stray";
+            s.listing.path = s.icons.dir = s.deleted.view.focus = s.command.text = s.links.why = s.made.name =
+                s.reached = L"stray";
             s.folders = {L"stray"};
             *repliesBefore = replies();
             for (auto [msg, object] : std::initializer_list<std::pair<UINT, const void*>>{
                      {WM_APP_LOADED, &s.listing}, {WM_APP_ICONS, &s.icons}, {WM_APP_TREE, &s.tree},
                      {WM_APP_TREE_ICONS, &s.icons}, {WM_APP_TABS_READ, &s.folders}, {WM_APP_DELETED, &s.deleted},
-                     {WM_APP_COMMAND, &s.command}, {WM_APP_LINKS, &s.links}, {WM_APP_NEWFOLDER, &s.made}}) {
+                     {WM_APP_COMMAND, &s.command}, {WM_APP_LINKS, &s.links}, {WM_APP_NEWFOLDER, &s.made},
+                     {WM_APP_REACHED, &s.reached}}) {
                 PostMessageW(wnd_, msg, 0, 1);
                 PostMessageW(wnd_, msg, 0, reinterpret_cast<LPARAM>(object));
             }
@@ -1411,7 +1414,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             const Strays& s = *strays;
             bool untouched = s.listing.path == L"stray" && s.icons.dir == L"stray" && s.folders.size() == 1 &&
                              s.deleted.view.focus == L"stray" && s.command.text == L"stray" && s.links.why == L"stray" &&
-                             s.made.name == L"stray";
+                             s.made.name == L"stray" && s.reached == L"stray";
             if (replies() != *repliesBefore) selfTest_->note = *repliesBefore + L" -> " + replies();
             return GetTickCount64() - selfTest_->startTick >= 300 && untouched && replies() == *repliesBefore &&
                    active_ == 1;
@@ -2576,6 +2579,49 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    list_.selectedNames() == std::vector<std::wstring>{L"file1.txt"} && statusHas(L"no such folder");
         });
     add(L"(close that one too)", [=, this] { closeTab(active_); }, oneTabHome);
+    // A tab whose folder was shown, on a server that stopped answering since: its drop target, asked for on the window
+    // thread, would hold the window for Windows' timeout. A worker asks the server first, and the tab waits (4.1).
+    add(L"(a tab on a share whose server stopped answering after its folder was shown)",
+        [=, this] {
+            newTab(L"\\\\192.0.2.4\\share", false);
+            tabs_[size_t(active_) + 1].unavailable = false;
+        },
+        [=, this] { return tabs_.size() == 2; });
+    add(L"a drag over a tab whose server stopped answering is refused at once, not waited for (4.1)",
+        [=, this] {
+            POINTL cursor = tabPoint(active_ + 1);
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make
+            keyMs = 1e9;
+            if (!data) return noData();
+            t0 = nowMs();
+            tabDrop_->DragEnter(data.get(), MK_LBUTTON, cursor, &dragEffect);
+            DWORD over = DROPEFFECT_COPY;
+            tabDrop_->DragOver(MK_LBUTTON, cursor, &over);
+            dragEffect |= over;
+            tabDrop_->DragLeave();
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    auto waited = std::make_shared<std::wstring>();
+    add(L"...and it takes a drop once a worker has found its server answering, in that drag only (4.1)",
+        [=, this] {
+            POINTL cursor = tabPoint(active_ + 1);
+            POINT pt{cursor.x, cursor.y};
+            const std::wstring share = tabs_[size_t(active_) + 1].path;
+            auto goesIn = [&] { return tabDropTarget(&pt) == share ? L"taken" : L"refused"; };
+            std::wstring seen = goesIn();   // a worker asks the server
+            onReached(share, true);         // as when the server answers
+            seen += std::wstring(L", ") + goesIn();
+            tabDropTarget(nullptr);         // the drag ends
+            onReached(share, true);         // an answer after it is no answer for the next drag
+            seen += std::wstring(L", ") + goesIn();
+            tabDropTarget(nullptr);
+            *waited = selfTest_->note = seen;
+        },
+        [=] { return *waited == L"refused, taken, refused"; });
+    add(L"(close that one)", [=, this] { closeTab(active_ + 1); }, oneTabHome);
     add(L"a drag over a tab whose folder was never shown is refused at once (nobody has checked that folder)",
         [=, this] {
             newTab(path(L"made"), false);   // a second tab, right of the current one, as from --tab= or a middle-click
@@ -3255,6 +3301,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             DeleteFileW(path(L"Bookmarks\\Tabs").c_str());
         },
         [=, this] { return *stays && message() == L"Can't save every tab in Bookmarks\\Tabs"; });
+    // Each tab is saved as a shortcut, and writing one to a folder on a server that stopped answering would hold the
+    // window for Windows' timeout. The servers are asked on workers first, for 3 s at most (4.1, 5.7).
+    add(L"Yes to saving the tabs keeps the window, and says why, when a tab's server doesn't answer within 3 s (5.7)",
+        [=, this] {
+            newTab(L"\\\\192.0.2.5\\share", false);   // a server no other step asks, so Windows has kept no answer
+            t0 = nowMs();
+            *stays = !closeWith(IDYES);
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] {
+            return *stays && keyMs < 4000 && message() == L"Can't reach \\\\192.0.2.5\\share, so the tabs are not saved";
+        });
+    add(L"(close that tab, and remove any set it saved)",   // saved, Bookmarks would show a Tabs folder from now on
+        [=, this] {
+            closeTab(active_ + 1);
+            deleteTree(path(L"Bookmarks\\Tabs"));
+        },
+        [=, this] { return oneTabHome() && !exists(path(L"Bookmarks\\Tabs")) && bookmarkNodes() == L"one,two,sub"; });
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).
     auto saves = std::make_shared<std::atomic<int>>(0);   // saves finished
