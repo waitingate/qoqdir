@@ -662,6 +662,9 @@ bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring
         ~Release() { ReleaseSRWLockExclusive(&saving); }
     } one;
     CreateDirectoryW(dir.c_str(), nullptr);   // fails harmlessly if it exists
+    // What a save cut short left goes first: no later save would write over its ".new" shortcuts.
+    for (const Item& it : listFolder(dir, true).items)
+        if (!it.isDir() && toLower(it.name).ends_with(L".lnk.new")) DeleteFileW(joinPath(dir, it.name).c_str());
     // The new set is written first, each shortcut with ".new" after its name (so no shortcut's name), and takes the
     // old one's place only once all of it is there: a write that fails, or a save cut short (a shutdown doesn't wait
     // for Ctrl+S's worker), leaves the set saved before (5.7).

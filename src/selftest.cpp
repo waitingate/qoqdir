@@ -3260,6 +3260,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return *overlap && left == std::vector<std::wstring>{L"1 made.lnk"};
         },
         30000);
+    auto savedAgain = std::make_shared<bool>(false);
+    add(L"a save of the tabs first removes the shortcuts a save cut short left, named with \".new\" after them (5.7)",
+        [=, this] {
+            writeFile(path(L"tabsrace\\7 left.lnk.new"));   // as a shutdown leaves a save on a worker
+            *savedAgain = saveFolderShortcuts(path(L"tabsrace"), {path(L"sub")});
+        },
+        [=, this] {
+            std::vector<std::wstring> left;
+            for (const Item& it : listFolder(path(L"tabsrace"), true).items) left.push_back(it.name);
+            selfTest_->note = std::to_wstring(left.size()) + L" file(s) there";
+            return *savedAgain && left == std::vector<std::wstring>{L"1 sub.lnk"};
+        });
     add(L"(remove them)", [=, this] { deleteTree(path(L"tabsrace")); },
         [=, this] { return !exists(path(L"tabsrace")); });
     heardAgain(L"(until Windows reports changes again: it doesn't while those 300 saves send notices)");

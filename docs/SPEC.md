@@ -589,7 +589,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   can't write every tab (a folder's name too long for a file name, a full disk)
   leaves the set saved before and says "Can't save every tab in
   Bookmarks\Tabs", and one cut short (a shutdown) leaves it too, perhaps with
-  some of the new shortcuts beside it, named as "1 logs.lnk.new". Ctrl+O
+  some of the new shortcuts beside it, named as "1 logs.lnk.new"; the next save
+  removes those first. Ctrl+O
   opens their folders as tabs after the open ones, skips any already open, and
   shows the first new one. Renaming the folder keeps a set. Both work on a worker
   thread, since a folder may be on a server that is off.
@@ -1225,7 +1226,8 @@ result:
     would be, Yes to saving the tabs keeps the window and says they can't be
     saved; No lets it go and Cancel keeps it. A second save
     that starts while one is still writing waits for it, and leaves only its own
-    shortcuts. While a program sends shell notices, as these 300 shortcut saves
+    shortcuts; the next one also removes a "7 left.lnk.new" that a save cut
+    short would leave. While a program sends shell notices, as these 300 shortcut saves
     do, Windows reports no other change to any program, and those changes are
     lost; so the test then makes a file each second until the list notices one.
 42. With a second tab (`sub`) right of the current one, Ctrl+Shift+PgDn twice
