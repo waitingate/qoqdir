@@ -44,9 +44,9 @@ Priorities, in order:
 - Platform: Windows 10 and 11, x64, with the native Win32 UI (standard Windows
   controls, so it looks like part of Windows). No web view, no UI framework, no
   .NET, no runtime to install.
-- Language: C++ or Rust (see 3.1). Build tools: MinGW-w64 GCC 13 (with CMake and
-  Ninja) and, for the Rust version, a Rust toolchain for the GNU target. Both run
-  from their own folders, with nothing installed system-wide and no Visual Studio.
+- Language: C++ (see 3.1). Build tools: MinGW-w64 GCC 13 (with CMake and Ninja),
+  run from its own folder, with nothing installed system-wide and no Visual
+  Studio.
 - Output: one `qoqdir.exe`, statically linked, with no DLLs beside it. Its
   embedded manifest asks for per-monitor DPI awareness (v2), long paths and the
   modern common controls. Well under 1 MB.
@@ -82,12 +82,12 @@ Qoqdir was first built twice, in C++ and in Rust, with the same features and tes
   at MinGW's `dlltool.exe` instead. COM objects in Rust (drop targets) also need
   the `windows-core` crate. C++ needed only MinGW, static linking and the manifest
   in a resource file.
-- Two versions double every change and every test run, and the second version
-  found only that one bug; the tests and code reviews found the rest. Both are
-  still kept and level, and both ship, each in a zip of its own. Each must stop
-  loudly on such mistakes: Rust does that by itself (with `overflow-checks` on
-  for release builds); C++ needs GCC's library checks (`_GLIBCXX_ASSERTIONS`)
-  and its signed overflow trap.
+- Two versions doubled every change and every test run, and the second version
+  found only that one bug; the tests and code reviews found the rest. Both were
+  kept level and shipped until 1 December 2026; since then only the C++ version
+  is kept (the Rust one is in the git history, last in commit 77b77c7). It must
+  stop loudly on such mistakes, which GCC's library checks
+  (`_GLIBCXX_ASSERTIONS`) and its signed overflow trap make it do.
 
 ## 4. Behavior rules
 
@@ -263,7 +263,7 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
   corrupt memory, and when it can, it writes the reason to
   `%TEMP%\qoqdir-crash.log`, after the time and the version, on one line: the
   fault's address, the failed check, or an exception nothing caught, with its
-  type and message (a panic's message and place in the Rust version). A fault
+  type and message. A fault
   inside a DLL (another program's shell extension, say) stops it and is logged
   in the same way, on any thread.
 - Another program's message is never taken for a reply of Qoqdir's own:
@@ -1049,11 +1049,10 @@ At least these, with concrete examples:
   A drop is held back on the folder the files are in, on a folder they carry
   and on a folder inside it, ignoring case and on network paths too, but not on
   a folder whose name only starts the same (`sub2` for `sub`).
-- The crash log: a program that throws an exception nothing catches (a panic in
-  the Rust version) ends with exit code 3, and the log line names the
-  exception's type and message (the panic's message and place, on one line,
-  as the failed check's is). In the C++
-  version a signed int that overflows ends it too, logged as exception
+- The crash log: a program that throws an exception nothing catches ends with
+  exit code 3, and the log line names the exception's type and message, on one
+  line, as the failed check's is. A signed int that overflows ends it too,
+  logged as exception
   0xC000001D, and so does a vector read past its end, with exit code 3 and the
   failed check: the build's own checks are in the code that runs.
 - The parent process: a program this one started names it (its exe file name,
@@ -1554,6 +1553,6 @@ Build and test in this order, each step passing its tests before the next:
    a README (build steps, command line, keys, Bookmarks, which files it writes).
 
 Done means every unit test and self-test step passes, the command-line checks
-pass, the exe checks pass on both exes (one file under 1 MB, importing no DLL
+pass, the exe checks pass (one file under 1 MB, importing no DLL
 that a file beside it could replace), no unexpected window appears during the
 self-test, and the code is small and readable.

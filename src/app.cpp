@@ -2111,7 +2111,7 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     askNotes_ = iniNumber(L"AskNotes", 1) != 0;
     showTree(iniNumber(L"TreeShown", 1) != 0);
     list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
-    int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11), as in Rust
+    int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11)
     list_.setSort(SortKey(sortCol >= 0 && sortCol <= 3 ? sortCol : 0), iniNumber(L"SortAscending", 1) != 0);
     const int defaults[] = {320, 150, 170, 90};
     std::vector<int> widths;

@@ -3,7 +3,6 @@
 # Qoqdir window until it shows what the check reads, and closes it again.
 #
 #   powershell -File tests\cli-checks.ps1 -Exe build\qoqdir.exe
-#   powershell -File tests\cli-checks.ps1 -Exe rust\target\release\qoqdir.exe
 param([Parameter(Mandatory)][string]$Exe)
 . "$PSScriptRoot\check.ps1"
 

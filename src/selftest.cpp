@@ -285,8 +285,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         ReleaseStgMedium(&med);
         return tip;
     };
-    // A drag step whose file an earlier failure took away says so and stops, as the Rust version does, rather than
-    // hand the drop target nothing: the run hung there.
+    // A drag step whose file an earlier failure took away says so and stops, rather than hand the drop target
+    // nothing: the run hung there.
     auto noData = [this] { selfTest_->note = L"no data object"; };
     // What an older program's drag carries: its file list in ANSI (DROPFILES.fWide false), in the code page.
     auto ansiDrag = [](const std::wstring& p) {
@@ -359,7 +359,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                std::all_of(names.begin(), names.end(),
                            [&](const std::wstring& n) { return std::find(sel.begin(), sel.end(), n) != sel.end(); });
     };
-    // A done check that presses Enter on the list once the refresh has selected exactly `names`, as the Rust build's.
+    // A done check that presses Enter on the list once the refresh has selected exactly `names`.
     auto enterWhen = [=, this](std::vector<std::wstring> names) {
         return [=, this] {
             if (!selectedExactly(names)) return false;
@@ -2572,7 +2572,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto dragOverNextTab = [=, this] {
         POINTL cursor = tabPoint(active_ + 1);
         Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
-        dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
+        dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make
         keyMs = 1e9;
         if (!data) return noData();
         t0 = nowMs();
@@ -3053,7 +3053,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             HTREEITEM pc = tree_.lastRoot();
             Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
-            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
+            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make
             if (!data) return noData();
             treeDrop_->DragEnter(data.get(), MK_LBUTTON, nodePoint(pc), &dragEffect);
             treeDrop_->DragLeave();

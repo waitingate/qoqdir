@@ -132,7 +132,7 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinPath(L"\\\\server", L"\\x"), L"\\\\server\\x");   // a server alone too
     CHECK_EQ(joinPath(L"\\\\?\\UNC\\srv\\share\\data.", L"\\x"), L"\\\\?\\UNC\\srv\\share\\x");   // "\\?\UNC\" too
     // A path with no plain way to write it ("\\?\Volume{...}"): "." and ".." in what is joined to it count by name,
-    // as in a plain path, where GetFullPathName takes them away, and as Rust's Path::join takes them.
+    // as in a plain path, where GetFullPathName takes them away.
     CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L"..\\b"), L"\\\\?\\Volume{0}\\b");
     CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L".\\b\\."), L"\\\\?\\Volume{0}\\a\\b");
     CHECK_EQ(joinPath(L"\\\\?\\Volume{0}\\a", L"..\\..\\.."), L"\\\\?\\Volume{0}\\");
@@ -240,7 +240,7 @@ int main(int argc, char** argv) {
     CHECK(!isRelativePath(L"C:\\Windows"));
     CHECK(!isRelativePath(L"\\\\server\\share"));
     CHECK(!isRelativePath(L""));
-    // A server without a share is a (bad) network path, not a place here: the same rule in both versions.
+    // A server without a share is a (bad) network path, not a place here.
     CHECK(isAbsolutePath(L"\\\\server") && !isRelativePath(L"\\\\server") && isAbsolutePath(L"C:\\"));
     CHECK(!isAbsolutePath(L"C:a") && !isAbsolutePath(L"\\a") && !isAbsolutePath(L"cmd") && !isAbsolutePath(L""));
 

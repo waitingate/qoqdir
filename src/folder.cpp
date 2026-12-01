@@ -99,17 +99,16 @@ const wchar_t* extPtr(const std::wstring& name) {
 
 std::wstring joinPath(const std::wstring& dir, const std::wstring& name) {
     if (dir.empty()) return name;
-    // A name from the root ("\Windows", as typed): on the folder's own drive or share, as Explorer takes it and as
-    // the Rust build's Path::join does.
+    // A name from the root ("\Windows", as typed): on the folder's own drive or share, as Explorer takes it.
     if (!name.empty() && isSep(name[0]) && !isUnc(name)) {
-        // "C:\" or "\\server\share", and for a "\\?\" path its root with that front ("\\?\C:"), as Path::join keeps it.
+        // "C:\" or "\\server\share", and for a "\\?\" path its root with that front ("\\?\C:").
         std::wstring root = isVerbatim(dir) ? dir.substr(0, verbatimRoot(dir)) : dir;
         while (!parentPath(root).empty()) root = parentPath(root);
         if (isSep(root.back())) root.pop_back();
         return root + name;
     }
     std::wstring joined = isSep(dir.back()) ? dir + name : dir + L'\\' + name;
-    return isVerbatim(dir) ? withoutDots(joined) : joined;   // as Rust's Path::join does there
+    return isVerbatim(dir) ? withoutDots(joined) : joined;   // "." and ".." go by name there, never past its root (5.3)
 }
 
 std::wstring parentPath(const std::wstring& path) {
@@ -264,9 +263,8 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args) {
 }
 
 namespace {
-// A text with no quote in it as one argument, in quotes. Backslashes before a quote escape it (CommandLineToArgvW and
-// Rust's std read them alike), so the ones the text ends in are doubled: "D:\\" comes back as D:\, where "D:\" would
-// end in a quote.
+// A text with no quote in it as one argument, in quotes. Backslashes before a quote escape it (as CommandLineToArgvW
+// reads them), so the ones the text ends in are doubled: "D:\\" comes back as D:\, where "D:\" would end in a quote.
 std::wstring quoted(const std::wstring& text) {
     std::wstring arg = L'"' + text;
     for (size_t i = text.size(); i > 0 && text[i - 1] == L'\\'; --i) arg += L'\\';
@@ -565,7 +563,7 @@ void listDrives(Listing& r) {
             it.icon = sfi->iIcon;
         }
         ULARGE_INTEGER freeBytes{}, total{};
-        // Free bytes available to the caller (respecting a quota), as Explorer shows and the Rust version reads.
+        // Free bytes available to the caller (respecting a quota), as Explorer shows.
         if (GetDiskFreeSpaceExW(it.name.c_str(), &freeBytes, &total, nullptr))
             type += L"  \u00b7  " + byteSize(freeBytes.QuadPart) + L" free of " + byteSize(total.QuadPart);
         if (!type.empty()) it.type = std::make_shared<const std::wstring>(std::move(type));

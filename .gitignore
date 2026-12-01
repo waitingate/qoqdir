@@ -4,7 +4,6 @@
 # CLion's and Visual Studio's default CMake folders (a comment after a rule would be part of it)
 /cmake-build-*/
 /out/
-/rust/target/
 /release/
 *.o
 *.obj

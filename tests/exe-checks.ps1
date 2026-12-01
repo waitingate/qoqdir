@@ -6,7 +6,6 @@
 # -Test, scripts\release.ps1 and the build on GitHub, so the rules live here once.
 #
 #   powershell -File tests\exe-checks.ps1 -Exe build\qoqdir.exe
-#   powershell -File tests\exe-checks.ps1 -Exe rust\target\release\qoqdir.exe
 param([Parameter(Mandatory)][string]$Exe)
 # A missing exe or an unreadable one must fail the check, not let the size and user-path checks pass on a null.
 $ErrorActionPreference = 'Stop'
@@ -45,9 +44,9 @@ function StartsWithStandIn([string]$dll) {
 }
 
 Check ($size -lt 1MB) "the exe is one file under 1 MB ($size bytes)"
-# A path under the user's folder holds the user's name, and the exe goes out to anyone. The builds name the compiler's
-# and cargo's folders by short names instead (docs\BUILDING.md, section 2). Its 8-bit strings and its UTF-16 ones (at
-# either byte offset), with either kind of slash.
+# A path under the user's folder holds the user's name, and the exe goes out to anyone. The build names the compiler's
+# folder by a short name instead (docs\BUILDING.md, section 2). Its 8-bit strings and its UTF-16 ones (at either byte
+# offset), with either kind of slash.
 $bytes = [IO.File]::ReadAllBytes($file.FullName)
 $texts = [Text.Encoding]::UTF8.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes),
   [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)

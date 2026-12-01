@@ -3,8 +3,8 @@
 A small, fast file explorer for Windows 10/11 with tabs, a folder tree and a
 detail list, made so that a slow disk or a dead server can't hold up the window.
 It is meant to be started from Windows Terminal. One portable exe of about 650
-KB, written in C++ and plain Win32 (there is a Rust version too): no runtime, no
-installer, and no network code (no updates, no telemetry).
+KB, written in C++ and plain Win32: no runtime, no installer, and no network
+code (no updates, no telemetry).
 
 ![The Qoqdir window: tabs, a folder tree with bookmarks, and the file list with two files selected](docs/screenshot.png)
 
@@ -104,8 +104,8 @@ keep working when the drive gets another letter.
 On the PC it is built on, a folder of 10,000 files loads in about 50 ms and
 sorts in about 5 ms. System32's 5,000 items are on screen 0.1 to 0.2 s after the
 start, with about 30 MB of memory in use. Every change has to pass a self-test
-of about 470 steps that drives the real program from inside, with speed limits
-among them, and the C++ and Rust versions must pass the same steps.
+of about 540 steps that drives the real program from inside, with speed limits
+among them.
 
 Thumbnails, previews, search across subfolders, dark mode, archive browsing,
 dual panes and plugins are left out on purpose, to keep it small. For thumbnails
@@ -117,12 +117,9 @@ Get `qoqdir-<version>.zip` from the [Releases](../../releases) page and unzip it
 into a folder you can write to: settings and Bookmarks are saved next to the exe,
 so not in Program Files. Then run `qoqdir.exe`. It needs Windows 10 or 11, x64.
 
-Beside it, `qoqdir-rust-<version>.zip` holds the same program written in Rust:
-the same window, keys and files, passing the same tests. Either one will do.
-
 The exe isn't signed, so the first start may show "Windows protected your PC":
-choose More info, then Run anyway. Each release lists the SHA-256 of both zips,
-which `Get-FileHash` on the zip you got should match.
+choose More info, then Run anyway. Each release lists the zip's SHA-256, which
+`Get-FileHash` on the zip you got should match.
 
 ## Command line
 
@@ -371,52 +368,28 @@ The result is `build\qoqdir.exe`, one statically linked file. To remove the
 compiler later, delete its folder.
 
 Without CMake and Ninja, `windres` and `g++` alone build it; both come with any
-MinGW-w64 GCC. `docs/BUILDING.md` section 2 has the commands, under "The C++
-version with GCC alone".
+MinGW-w64 GCC. `docs/BUILDING.md` section 2 has the commands, under "With GCC
+alone".
 
 Notes. `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`. The compiler can go
 in any folder whose path has no spaces, such as `C:\mingw64`; then write that
 folder's `bin` in the PATH line instead. `docs/BUILDING.md` has the tests,
-`scripts\build.ps1`, which builds and checks both versions, and the release
-steps. GitHub Actions builds and checks both versions on every push
-(`.github/workflows/build.yml`).
-
-### The Rust version
-
-`rust\` holds the same program in Rust. It needs Rust 1.91 or newer for the
-GNU target, plus the MinGW `bin` above on the PATH for `windres`, which builds
-the exe's manifest, icon and version block. This installs
-Rust in `%LOCALAPPDATA%\Programs\rust`, again without admin rights. In
-PowerShell:
-
-```powershell
-$R = "$env:LOCALAPPDATA\Programs\rust"; New-Item -ItemType Directory -Force $R
-Invoke-WebRequest https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe -OutFile $R\rustup-init.exe
-$env:RUSTUP_HOME = "$R\rustup"; $env:CARGO_HOME = "$R\cargo"
-& $R\rustup-init.exe -y --no-modify-path --profile minimal -c clippy --default-host x86_64-pc-windows-gnu --default-toolchain stable
-```
-
-Then put `%LOCALAPPDATA%\Programs\rust\cargo\bin` on the PATH too, and run
-`cargo build --release` in `rust\`. The result is
-`rust\target\release\qoqdir.exe`. `docs/BUILDING.md` section 1 has a short
-script that sets Rust's PATH in each new terminal.
+`scripts\build.ps1`, which builds and checks it, and the release steps. GitHub
+Actions builds and checks it on every push (`.github/workflows/build.yml`).
 
 ## Source
 
 - `src/` the program, `res/` its manifest and icon
-- `rust/` the same program in Rust
-- `tests/` the unit tests and the check scripts (the exe, the command line, the
-  self-test with its popup watch, and the comparison of the two self-test logs)
-- `scripts/` `build.ps1` builds and checks both versions, `release.ps1` makes a
-  release of both (both scripts find the tools through `find-tools.ps1`),
-  `make-icon.ps1` draws the icon
+- `tests/` the unit tests and the check scripts (the exe, the command line, and
+  the self-test with its popup watch)
+- `scripts/` `build.ps1` builds and checks it, `release.ps1` makes a release
+  (both scripts find the tools through `find-tools.ps1`), `make-icon.ps1` draws
+  the icon
 - `docs/` `BUILDING.md` (tools, building, testing, releases), `DEVELOPING.md`
   (notes for working on the code) and `SPEC.md` (what Qoqdir must do and
   how it must behave)
 
 ## License
 
-MIT, see `LICENSE`. Each exe also contains parts of MinGW-w64's runtime, and the
-Rust one also Rust's standard library and Microsoft's windows crates. Their
-licenses are in each zip's `THIRD-PARTY-NOTICES.txt` (here, in the top folder
-and in `rust/`).
+MIT, see `LICENSE`. The exe also contains parts of MinGW-w64's runtime, whose
+license is in the zip's `THIRD-PARTY-NOTICES.txt` (here, in the top folder).

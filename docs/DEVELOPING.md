@@ -6,12 +6,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 ## Working rules
 
-- Both versions stay level, as they have since 5 October 2026: a change goes into
-  `src/` and `rust/` alike, with the same self-test steps under the same names and
-  in the same order. `scripts\build.ps1 -Test` checks that the two self-test logs
-  match. The C++ version is the main one.
 - A change is done when `scripts\build.ps1 -Test` passes: no compiler warnings,
-  nothing from clippy, every test and check passing.
+  every test and check passing.
 - For a bug, first add a test that fails, then fix it.
 - Tests never touch the desktop: no global keys or mouse, no taking the focus, no
   dialogs, no beeps. The self-test calls `App::onKey` directly, works in its own
@@ -21,8 +17,6 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   window, says how it was started and ends (`launchProbe`).
 
 ## Layout
-
-### C++ (`src/`)
 
 - `util.h`: owners for Windows resources (`Com<T>`, `Pidl`, `Menu`, `Font`)
   and `kAppName`. Nothing is freed by hand.
@@ -49,33 +43,9 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   window's thread is when it stops answering.
 - `res/qoqdir.rc`, `res/qoqdir.manifest`, `res/qoqdir.ico` (next to `src/`): the
   manifest (modern controls, high DPI, long paths), the version block and the
-  icon, which `scripts/make-icon.ps1` draws (`BUILDING.md`, section 4). The Rust
-  build takes all three from there too.
-- `version.h`: the version, shown in both exes' Properties and in the C++ help
-  box and crash-log lines. The Rust help box and crash log take it from
-  `rust/Cargo.toml`, which `scripts/release.ps1` checks against `version.h`.
-
-### Rust (`rust/`)
-
-The same parts, file for file, written with Microsoft's `windows` crate:
-
-- `src/folder.rs`: paths, folder reading, sorting, filtering, with the unit tests
-- `src/shell.rs`: the Windows shell: menus, clipboard, delete, rename, icons,
-  drag and drop
-- `src/filelist.rs`, `src/tree.rs`: the file list and the folder tree
-- `src/app.rs`: main window, tabs, navigation, keys, settings
-- `src/selftest.rs`: the self-test (only in a build with the `selftest` feature)
-- `src/main.rs`, `src/crashlog.rs`: as in C++. The C runtime calls `main.rs`'s
-  own `main` (`#![no_main]`): under Rust's start-up, a fault inside a DLL on
-  the window thread ended the program before the crash log's filter saw it.
-- `src/util.rs`: UTF-16 strings, DPI scaling (Windows' `MulDiv`, as in C++),
-  and owners that free Windows resources
-- `build.rs`: builds `../res/qoqdir.rc` with `windres`, so the exe gets the C++
-  version's manifest, icon and version block
-
-Shared state is never borrowed across a call into Windows, because Windows can
-call straight back into the app. A mistake there stops the app (`panic = "abort"`)
-instead of corrupting data, and the crash log says where.
+  icon, which `scripts/make-icon.ps1` draws (`BUILDING.md`, section 4).
+- `version.h`: the version, shown in the exe's Properties, the help box and the
+  crash-log lines.
 
 ## How it works
 
@@ -89,7 +59,7 @@ instead of corrupting data, and the crash log says where.
   One place waits for workers instead: Yes to "Save these tabs?" asks each
   network tab's server on a worker and waits 3 s at most (`unanswered`), as
   the window can't go before the save; a worker still waiting on a server
-  keeps what it shares (a `shared_ptr`, or a channel in Rust) after that.
+  keeps what it shares (a `shared_ptr`) after that.
 - A drag over a tab, or the list, whose folder isn't on a local drive asks a
   worker first (`mayDropOn`, `WM_APP_REACHED`): only a server that answered in
   this drag gets its folder's drop target asked for on the window thread.
@@ -203,14 +173,11 @@ instead of corrupting data, and the crash log says where.
   with exit code 3. `_GLIBCXX_ASSERTIONS` and the signed overflow trap stay on.
 - Link only DLLs that Windows protects (its KnownDLLs list, or comctl32 through
   the manifest). Windows looks for any other imported DLL next to the exe first:
-  load it at run time from System32, as `setTheme` does with uxtheme.dll. The
-  one exception is the `bcryptprimitives.dll` that Rust's standard library
-  imports: Windows has its own loaded before the exe's imports, which
-  `tests\exe-checks.ps1` proves with a stand-in beside a copy of the exe.
+  load it at run time from System32, as `setTheme` does with uxtheme.dll.
+  `tests\exe-checks.ps1` checks each import, with a stand-in beside a copy of
+  the exe for any Windows doesn't protect.
 - "Qoqdir" in titles and messages, lowercase `qoqdir` in file names.
 - Git stores every file with LF line endings, whatever the PC's own setting
   (`.gitattributes`); Git for Windows shows them with CRLF in the working folder.
 - 4-space indent, lines up to about 120 columns, members end in `_`. Comments
   say why, not what.
-- Each file pair has the same section headers (`// ---- name`) in the same
-  order, so a function sits at the same place in both versions.
