@@ -85,7 +85,7 @@ Qoqdir was first built twice, in C++ and in Rust, with the same features and tes
 - Two versions doubled every change and every test run, and the second version
   found only that one bug; the tests and code reviews found the rest. Both were
   kept level and shipped until 1 December 2026; since then only the C++ version
-  is kept (the Rust one is in the git history, last in commit 77b77c7). It must
+  is kept (the Rust one was taken out of the git history too). It must
   stop loudly on such mistakes, which GCC's library checks
   (`_GLIBCXX_ASSERTIONS`) and its signed overflow trap make it do.
 
