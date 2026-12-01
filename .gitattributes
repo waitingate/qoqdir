@@ -2,3 +2,5 @@
 * text=auto
 *.ico binary
 *.png binary
+# GitHub's language list counts the headers as C++ (it took version.h, only #define lines, for C).
+*.h linguist-language=C++
