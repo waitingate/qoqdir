@@ -32,6 +32,9 @@ std::wstring normalizePath(std::wstring text);
 // Whether a name in the path ends in a period or a blank ("data.", as WSL can make one). Windows drops that end from a
 // plain path, which then names another item ("data") or none, and the shell takes such a name for that other item too.
 bool losesNameEnd(const std::wstring& path);
+// The path with "\\?\" in front when a name in it ends so, as a folder is read by: there Windows takes each name as it
+// is, and "." and ".." go by name (normalizePath, joinPath). Otherwise as it is.
+std::wstring asNamed(const std::wstring& path);
 
 // ---------------------------------------------------------------- typed text and the command line
 

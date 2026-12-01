@@ -582,8 +582,11 @@ bool copyText(HWND owner, const std::wstring& text) {
 void dragOut(HWND owner, const std::wstring& dir, const std::vector<Item>& items) {
     Com<IDataObject> obj = shellObject<IDataObject>(owner, dir, items);
     if (!obj) return;
+    // A drive of This PC's can be copied or linked to, as Explorer drags one, never moved: Windows gives a drive no
+    // SFGAO_CANMOVE, and a drop would offer to move all of it.
+    DWORD allowed = DROPEFFECT_COPY | DROPEFFECT_LINK | (dir.empty() ? 0 : DROPEFFECT_MOVE);
     DWORD effect = 0;
-    SHDoDragDrop(owner, obj.get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &effect);
+    SHDoDragDrop(owner, obj.get(), nullptr, allowed, &effect);
 }
 
 // ---------------------------------------------------------------- shortcuts
@@ -652,7 +655,7 @@ std::wstring shortcutName(const std::wstring& folder) {
 }
 }  // namespace
 
-bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders) {
+bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask) {
     // One save at a time: closing the window saves here and now while Ctrl+S's worker may still be writing (a folder
     // on a server that is off is slow), and the two would leave a mix of both sets. The later one waits and wins.
     // Windows' own lock: std::mutex links winpthreads in (35 KB).
@@ -661,6 +664,13 @@ bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring
     struct Release {
         ~Release() { ReleaseSRWLockExclusive(&saving); }
     } one;
+    // Asked while the lock is held, so that a save asked for later still waits for this one, but for 3 s at most: one
+    // stuck writing to a server that is off would hold it, and the close's save waiting for it, for Windows' timeout.
+    if (ask) {
+        std::vector<std::wstring> asked = folders;
+        asked.push_back(dir);
+        if (!unanswered(asked, 3000).empty()) return false;
+    }
     CreateDirectoryW(dir.c_str(), nullptr);   // fails harmlessly if it exists
     // What a save cut short left goes first: no later save would write over its ".new" shortcuts.
     for (const Item& it : listFolder(dir, true).items)
@@ -863,7 +873,7 @@ std::optional<std::wstring> localFolder(std::wstring path, bool shortcut) {
 namespace {
 
 // The paths of the files a drag carries, read once as it enters. None for items without one (from a zip folder or a
-// phone), and none for a drag that can only make shortcuts (a drive from This PC): a shortcut may go anywhere.
+// phone), and none for a drag that can only make shortcuts: a shortcut may go anywhere.
 std::vector<std::wstring> draggedPaths(IDataObject* data, DWORD allowed) {
     std::vector<std::wstring> paths;
     FORMATETC fmt{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
@@ -935,8 +945,10 @@ public:
         POINT p{pt.x, pt.y};
         if (helper_) helper_->Drop(data, &p, *effect);
         Com<IDropTarget> folder = std::exchange(folder_, {});   // it gets the drop, not a DragLeave
-        finish();   // the drag is over (e.g. remove highlights)
         if (!folder || FAILED(folder->Drop(data, dropKeys(keys, *effect), pt, effect))) *effect = DROPEFFECT_NONE;
+        // Only then is the drag over (e.g. remove highlights): Windows' menu (Copy here, Move here...) names no folder,
+        // so the row, node or tab it goes to stays lit while that asks (5.8).
+        finish();
         return S_OK;
     }
 

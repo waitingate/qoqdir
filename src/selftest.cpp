@@ -1,4 +1,4 @@
-// "qoqdir-test.exe --selftest": a scripted session in the real app. Keys go straight to App::onKey, never to
+// "qoqdir-test.exe --selftest": a scripted run of the real app. Keys go straight to App::onKey, never to
 // other windows. Only qoqdir-test.exe links this file in; users get qoqdir.exe without it.
 
 #include "app.h"
@@ -1413,6 +1413,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             for (UINT msg = WM_APP; msg < WM_APP + 64; ++msg) PostMessageW(wnd_, msg, 0, 0);
         },
         [=, this] { return GetTickCount64() - selfTest_->startTick >= 300 && tabs_.size() == 2 && active_ == 1; });
+    // The replies that carry only how it went, in wParam: broadcast, their numbers must not say that tabs were saved or
+    // a bookmark made, or beep about a terminal or a window that never failed to start (4.10).
+    auto bookmarkReplies = std::make_shared<int>(0);
+    add(L"those of the replies that carry no object, broadcast either way, say nothing in the status bar (4.10)",
+        [=, this] {
+            setMessage(L"untouched");
+            *bookmarkReplies = bookmarksDone_;
+            for (UINT msg : {WM_APP_TABS_SAVED, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_TERMINAL})
+                for (LPARAM lp : {LPARAM(0), LPARAM(1)}) {
+                    PostMessageW(wnd_, msg, 0, lp);
+                    PostMessageW(wnd_, msg, 1, lp);
+                }
+        },
+        [=, this] {
+            if (message() != L"untouched") selfTest_->note = message();
+            return GetTickCount64() - selfTest_->startTick >= 300 && message() == L"untouched" &&
+                   bookmarksDone_ == *bookmarkReplies;
+        });
     add(L"(close it)",
         [=, this] {
             closeTab(active_);
@@ -1588,18 +1606,51 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(a second tab, on sub, with a folder in it that no program is named as)",
         [=, this] {
             CreateDirectoryW(path(L"sub\\qoqheld").c_str(), nullptr);
+            CreateDirectoryW(path(L"sub\\qoqheld\\inner").c_str(), nullptr);
             newTab(path(L"sub"), false);
         },
-        [=, this] { return idle() && tabs_.size() == 2 && exists(path(L"sub\\qoqheld")); });
+        [=, this] { return idle() && tabs_.size() == 2 && exists(path(L"sub\\qoqheld\\inner")); });
     add(L"a subfolder's name typed while a tab switch reads the tab's folder opens that subfolder once it is read (5.3)",
         [=, this] {
             switchTab(1);
             goTo(L"qoqheld");   // before the tab's folder can have loaded
         },
         [=, this] { return at(path(L"sub\\qoqheld")); });
-    add(L"(close that tab, and remove its folder)", [=, this] { closeTab(active_); },
+    // Esc puts the path back: what was typed is asked for no more. Nor is it once the user went on elsewhere: taken up
+    // then, it would take the focus from there (5.3).
+    add(L"...but not after Esc in the address bar while the folder is read (5.3)",
+        [=, this] {
+            switchTab(0);
+            switchTab(1);   // its folder, sub\qoqheld, read again
+            goTo(L"inner");
+            selfTestKey(VK_ESCAPE);
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 500 && at(path(L"sub\\qoqheld")); });
+    add(L"...nor once the focus went on to another box while the folder is read (5.3)",
+        [=, this] {
+            switchTab(0);
+            switchTab(1);
+            goTo(L"inner");
+            SetFocus(notes_ ? notes_ : filter_);   // as a click into the notes
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 500 && at(path(L"sub\\qoqheld")); });
+    // Ctrl+` then opens the terminal in the tab's folder, not in the home folder: the list shows none yet (5.3).
+    auto terminalAt = std::make_shared<std::wstring>();
+    add(L"Ctrl+` while a tab switch reads the tab's folder opens the terminal in that folder (5.3)",
+        [=, this] {
+            switchTab(0);
+            switchTab(1);
+            *terminalAt = terminalFolder();
+        },
+        [=, this] { return at(path(L"sub\\qoqheld")) && samePath(*terminalAt, path(L"sub\\qoqheld")); });
+    add(L"(close that tab, and remove its folder)",
+        [=, this] {
+            closeTab(active_);
+            focusList();
+        },
         [=, this] {
             if (!oneTabHome()) return false;   // once the folder shown has its own watch, and none is on that one
+            RemoveDirectoryW(path(L"sub\\qoqheld\\inner").c_str());
             RemoveDirectoryW(path(L"sub\\qoqheld").c_str());
             return !exists(path(L"sub\\qoqheld"));
         });
@@ -1634,7 +1685,61 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             DeleteFileW(path(L"halfway.txt").c_str());   // there only if the half-typed name was given to the file
         },
         [=, this] { return list_.count() == list_.total(); });
+    // New folder's reply, late on a slow share, clears the filter to show the folder it made: that moves the rows too,
+    // and a rename box opened meanwhile goes as Esc closes it (4.2). Its name box then opens on the new folder (4.6).
+    add(L"New folder's reply that clears the filter drops the name typed so far in a rename box opened meanwhile (4.2)",
+        [=, this] {
+            SetWindowTextW(filter_, L"rep");
+            SetFocus(list_.hwnd());
+            list_.select({L"report.txt"}, L"report.txt");
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+            if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"halfway.txt");
+            CreateDirectoryW(path(L"made late").c_str(), nullptr);   // as its worker made it
+            post(wnd_, WM_APP_NEWFOLDER, 0, std::make_unique<FolderMade>(FolderMade{list_.visit(), L"made late"}));
+        },
+        [=, this] {
+            bool dropped = exists(path(L"report.txt")) && !exists(path(L"halfway.txt"));
+            return *boxOpen && dropped && idle() && windowText(filter_).empty() && editText() == L"made late";
+        });
+    add(L"(that box closed, and the folder removed)",
+        [=, this] {
+            cancelRename();
+            RemoveDirectoryW(path(L"made late").c_str());
+            DeleteFileW(path(L"halfway.txt").c_str());   // there only if the half-typed name was given to the file
+        },
+        [=, this] { return idle() && !list_.renaming() && !listed(L"made late") && !refreshQueued_; });
+    // Rename on a tree node opens the box in the list once the node's folder is read (renameNode): on a slow share the
+    // user may open a box of their own meanwhile, which the move then closes. No box opens for the node: what they type
+    // next would go into it, and their Enter rename the node's item (4.6).
+    add(L"a move that asks for a rename box opens none when the user opened a rename box meanwhile (4.6)",
+        [=, this] {
+            ViewState node = ViewState::selecting(L"sub");
+            node.rename = true;
+            open(dir, Nav::New, node);   // as Rename on a tree node: it lands after the box below opened
+            SetFocus(list_.hwnd());
+            list_.select({L"file1.txt"}, L"file1.txt");
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+        },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 500 && *boxOpen && at(dir) && !list_.renaming() &&
+                   exists(path(L"file1.txt"));
+        });
     removeListed(L"(remove that file)", L"report.txt");
+    // Delete on a tree node's menu recycles on a worker, as the list's Delete does: Windows' own menu command would do
+    // it on the window's thread, which then answers nothing until a big folder is gone (4.7). An empty folder here.
+    auto nodeDeleted = std::make_shared<bool>(false);
+    add(L"Delete on a tree node's menu returns at once, and the folder goes to the Recycle Bin on a worker (4.7, 5.5)",
+        [=, this] {
+            CreateDirectoryW(path(L"node gone").c_str(), nullptr);
+            t0 = nowMs();
+            *nodeDeleted = nodeVerb(L"delete", path(L"node gone"), false);   // Qoqdir's to do, not Windows' command
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] { return *nodeDeleted && keyMs < 100 && !exists(path(L"node gone")) && !listed(L"node gone"); },
+        10000);
     add(L"a typed path that fails while a rename box is open leaves the box alone",
         [=, this] {
             // The failure lands after the rename box opens (a dead share fails a minute later).
@@ -2326,6 +2431,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(generation_ - before) + L" load(s) started";
         },
         [=, this] { return at(path(L"sub")) && selfTest_->note == L"1 load(s) started"; });
+    add(L"holding Backspace goes up once while the folder above loads, not again at every repeat (4.2)",
+        [=, this] {
+            UINT before = generation_;
+            SetFocus(list_.hwnd());
+            selfTestKey(VK_BACK);
+            for (int i = 0; i < 19; ++i)   // its repeats, with the key down already
+                onKey({WM_KEYDOWN, VK_BACK, list_.hwnd(), false, false, false, true});
+            selfTest_->note = std::to_wstring(generation_ - before) + L" load(s) started";
+        },
+        [=, this] { return at(dir) && selfTest_->note == L"1 load(s) started"; });
     backHome(L"(back up to the test folder again)");
     add(L"a background refresh never cancels a folder being opened",
         [=, this] {
@@ -3291,6 +3406,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto stays = std::make_shared<bool>(false);
     add(L"answering Yes to saving the tabs keeps the window when they can't be saved, and says so (5.7)",
         [=, this] {
+            setMessage(L"");   // an earlier step's Ctrl+S left the same words there
             writeFile(path(L"Bookmarks\\Tabs"));   // a file where the folder would be: no shortcut can be written there
             *stays = !closeWith(IDYES) && closeWith(IDNO) && !closeWith(IDCANCEL);
             DeleteFileW(path(L"Bookmarks\\Tabs").c_str());
@@ -3315,6 +3431,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             deleteTree(path(L"Bookmarks\\Tabs"));
         },
         [=, this] { return oneTabHome() && !exists(path(L"Bookmarks\\Tabs")) && bookmarkNodes() == L"one,two,sub"; });
+    // Ctrl+S asks the servers first too. Stuck writing a shortcut to a folder on one that stopped answering, its save
+    // would hold the lock that a close's save then waits for, and the window with it, for Windows' timeout (4.1).
+    add(L"Ctrl+S with a tab whose server doesn't answer gives up within 3 s, writing nothing (5.7)",
+        [=, this] {
+            newTab(L"\\\\192.0.2.6\\share", false);   // a server no other step asks
+            setMessage(L"");
+            saveTabs();
+            closeTab(active_ + 1);   // as once its server is seen to be off
+        },
+        [=, this] {
+            // Not asked first, the save would have written the first tab's shortcut and be waiting on that server.
+            if (exists(path(L"Bookmarks\\Tabs\\1 ") + leafName(dir) + L".lnk.new")) selfTest_->note = L"it wrote";
+            return selfTest_->note.empty() && message() == L"Can't save every tab in Bookmarks\\Tabs";
+        },
+        10000);
+    add(L"...so Yes at a close then saves the tabs at once, not after it (4.1, 5.7)",
+        [=, this] {
+            t0 = nowMs();
+            *stays = !closeWith(IDYES);   // the tabs open now, all on this PC
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] {
+            return !*stays && keyMs < 2000 && exists(path(L"Bookmarks\\Tabs\\1 ") + leafName(dir) + L".lnk");
+        });
+    add(L"(remove the set it saved)", [=, this] { deleteTree(path(L"Bookmarks\\Tabs")); },
+        [=, this] { return !exists(path(L"Bookmarks\\Tabs")) && bookmarkNodes() == L"one,two,sub"; });
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).
     auto saves = std::make_shared<std::atomic<int>>(0);   // saves finished
@@ -4550,6 +4693,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] { return at(ends + L"\\data.") && listed(L"in_data_period.txt") && !listed(L"in_data.txt"); });
+    // Typed, such a name is itself too: GetFullPathName would drop its period on the way, there or in the folder it
+    // is in, and the folder without it would open (5.3, 5.4).
+    add(L"...and \".\" typed there is that folder still, not the one without the period (5.3)",
+        [=, this] { goTo(L"."); },
+        [=, this] { return idle() && samePath(tab().path, endsNamed + L"\\data.") && listed(L"in_data_period.txt"); });
+    add(L"(back to that folder)", [=, this] { open(ends, Nav::New); }, [=, this] { return at(ends); });
+    add(L"a subfolder's name that ends in a period, typed, opens that folder, not the one without the period (5.3)",
+        [=, this] { goTo(L"data."); },
+        [=, this] { return idle() && samePath(tab().path, endsNamed + L"\\data.") && listed(L"in_data_period.txt"); });
     add(L"(back to that folder)", [=, this] { open(ends, Nav::New); }, [=, this] { return at(ends); });
     add(L"Delete on a file whose name ends in a period leaves both it and the file without the period, and the status "
         L"bar says why (5.4)",
@@ -4603,6 +4755,64 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (exists(deadLinks)) deleteTree(deadLinks);
             return at(dir) && !exists(deadLinks);
         });
+    // A shortcut made while its folder was missing keeps saying "file", as Windows found it then: opened with other
+    // items, Windows would open that folder in Explorer (4.4). What is there decides: folders go to background tabs.
+    const std::wstring lateLinks = dir + L"-late";
+    add(L"(a folder beside the test folder, with two shortcuts to folders made while those were missing)",
+        [=, this] {
+            CreateDirectoryW(lateLinks.c_str(), nullptr);
+            CreateDirectoryW((lateLinks + L"\\later").c_str(), nullptr);
+            for (const wchar_t* name : {L"\\a", L"\\b"}) {
+                makeShortcut(lateLinks + name + L".lnk", lateLinks + L"\\later" + name);   // not there yet
+                CreateDirectoryW((lateLinks + L"\\later" + name).c_str(), nullptr);
+            }
+            open(lateLinks, Nav::New);
+        },
+        [=, this] { return at(lateLinks) && listed(L"a.lnk") && listed(L"b.lnk"); });
+    add(L"Enter on two shortcuts to folders that said \"file\" when they were made opens those folders in background "
+        L"tabs, not in Explorer (4.4)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"a.lnk", L"b.lnk"}, L"a.lnk");
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            return tabs_.size() == 3 && samePath(tabs_[1].path, lateLinks + L"\\later\\a") &&
+                   samePath(tabs_[2].path, lateLinks + L"\\later\\b");
+        });
+    add(L"(back, those tabs closed, and that folder removed)",
+        [=, this] {
+            while (tabs_.size() > 1) closeTab(int(tabs_.size()) - 1);
+            open(dir, Nav::New);
+        },
+        [=, this] {
+            if (exists(lateLinks)) deleteTree(lateLinks);
+            return oneTabHome() && !exists(lateLinks);
+        });
+    // A file on a server is looked for on a worker as well before Windows opens it: one whose server stopped answering
+    // since its folder was read would hold the window, and Windows would ask about it in a box (4.1, 4.4). The list
+    // shows a share of this PC's that isn't there, which answers at once.
+    auto fileReplies = std::make_shared<int>(0);
+    add(L"Enter on a file on a server opens it only once a worker found it there: one that isn't shows no box, and the "
+        L"status bar says why (4.1, 4.4)",
+        [=, this] {
+            Item file;
+            file.name = L"x.txt";
+            list_.setListing(Listing{L"\\\\localhost\\qoqdir-no-such-share", {file}});   // as read before it went
+            SetFocus(list_.hwnd());
+            list_.select({L"x.txt"}, L"x.txt");
+            setMessage(L"");
+            *fileReplies = linksDone_;
+            t0 = nowMs();
+            selfTestKey(VK_RETURN);
+            keyMs = nowMs() - t0;
+        },
+        [=, this] {
+            selfTest_->note = L"Enter took " + std::to_wstring(int(keyMs)) + L" ms";
+            return keyMs < 100 && linksDone_ > *fileReplies && statusHas(L"x.txt: ");
+        },
+        30000);
+    add(L"(the test folder shown again)", [=, this] { showTab(); }, [=, this] { return at(dir) && list_.shows(dir); });
     // A reply that comes while "Open N files?" is up (the saved tabs Ctrl+O read, say) may show another tab: the folder
     // chosen with the files then opens in a background tab, not over the folder of the tab shown (5.4). The files are
     // shortcuts to the probe, which opens no window.
@@ -4845,18 +5055,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             saveNotes();
         },
         [=, this] { return notesFile() == "kept" && !SendMessageW(notes_, EM_GETMODIFY, 0, 0); });
-    // A close that can't save them: the file is held elsewhere as well, and can't be opened afresh.
-    add(L"a window whose notes can't be saved stays when it is closed, once, and says so (5.12)",
+    // A close that can't save them: the file is held elsewhere as well, and can't be opened afresh. A rename box open
+    // in the list then is closed as Esc closes it, before anything else (4.2): whatever follows, no question can give
+    // its half-typed name to the file.
+    auto closingBox = std::make_shared<bool>(false);
+    add(L"a window whose notes can't be saved stays when it is closed, once, and says so, and a rename box open then "
+        L"is closed with its name dropped (5.12, 4.2)",
         [=, this] {
             unwritable();
             *other = CreateFileW(notesAt.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0,
                                  nullptr);
             SetWindowTextW(notes_, L"unsaved");
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            SetFocus(list_.hwnd());
+            list_.select({L"file1.txt"}, L"file1.txt");
+            selfTestKey(VK_F2);
+            *closingBox = list_.renaming();
+            if (*closingBox) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"closing.txt");
             SendMessageW(wnd_, WM_CLOSE, 0, 0);
         },
         [=, this] {
-            return IsWindow(wnd_) && message() == L"Can't save the notes: closing again loses what was typed in them";
+            bool dropped = *closingBox && !list_.renaming() && !exists(path(L"closing.txt"));
+            return IsWindow(wnd_) && dropped && exists(path(L"file1.txt")) &&
+                   message() == L"Can't save the notes: closing again loses what was typed in them";
         });
     add(L"(their file back, and the notes empty)",
         [=, this] {

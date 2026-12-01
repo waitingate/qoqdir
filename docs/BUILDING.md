@@ -138,12 +138,13 @@ What each one is:
   the spec, from inside its own process: its window doesn't take the focus, and
   it never sends keys to other windows. It works in its own folder in `%TEMP%`,
   never touches your `qoqdir.ini` or Bookmarks, replaces the clipboard and leaves
-  two small files in the Recycle Bin. Each step has a timeout, and a failure
-  doesn't stop the run, unless a folder load never ends: a step waits a minute
-  at most for one to finish, then the run stops there with a `FAIL`. A step's
-  timeout also stretches to that minute while a folder read is out, as a mapped
-  drive that doesn't answer holds This PC's read for 20 s or more. The log
-  (`%TEMP%\qoqdir-selftest.log`) gets an `ok` or `FAIL` line as each step ends.
+  two small files and an empty folder in the Recycle Bin. Each step has a
+  timeout, and a failure doesn't stop the run, unless a folder load never ends: a
+  step waits a minute at most for one to finish, then the run stops there with a
+  `FAIL`. A step's timeout also stretches to that minute while a folder read is
+  out, as a mapped drive that doesn't answer holds This PC's read for 20 s or
+  more. The log (`%TEMP%\qoqdir-selftest.log`) gets an `ok` or `FAIL` line as
+  each step ends.
   There is no way to run one step alone.
 - `tests\exe-checks.ps1` checks the exe that ships: one file under 1 MB, no path
   in it into your user folder (which would give away your user name), and no DLL
@@ -154,7 +155,9 @@ What each one is:
   settings stay untouched) with several command lines, a damaged `qoqdir.ini` and
   a folder it can't write to.
 - `tests\watch-windows.ps1` runs the self-test and lists every window that pops
-  up meanwhile, from any program. It only reports: it never closes a window.
+  up meanwhile, from any program. It only reports: it never closes a window. A
+  run still going after 30 minutes (a step waiting on a box of its own) is
+  ended, and fails.
 
 The same checks by hand, from the repository folder:
 

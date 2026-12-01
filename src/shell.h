@@ -108,8 +108,9 @@ struct ShortcutTarget {
 std::optional<ShortcutTarget> shortcutTarget(const std::wstring& lnkPath);
 // Saved tabs: shortcuts in 'dir' (Bookmarks\Tabs), numbered in tab order ("1 logs.lnk"); "" is This PC.
 // Saving replaces the shortcuts there and leaves anything else; a save that can't write them all leaves those
-// that were there. Worker thread: a folder may be on a server that is off.
-bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders);
+// that were there. Worker thread: a folder may be on a server that is off. With `ask`, the servers of the folders
+// and of 'dir' are asked first (unanswered): one that doesn't answer within 3 s makes it write nothing.
+bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask = false);
 std::vector<std::wstring> savedFolders(const std::wstring& dir);   // the folders they lead to, in order
 // A bookmark: a shortcut to 'folder' in 'dir' (Bookmarks), named after the folder; one that is there already stays.
 bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder);

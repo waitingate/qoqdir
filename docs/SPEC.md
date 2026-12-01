@@ -113,7 +113,11 @@ These describe what the user sees. Each must hold in every situation.
   network folder is asked about first, on workers, for 3 s at most (Windows
   calls a window not responding after 5): one whose server hasn't answered by
   then keeps the window and is named in the status bar, as a save that fails
-  does.
+  does. Ctrl+S's save asks the same way before it writes anything, so the
+  close, which waits for a save Ctrl+S still has going, never waits on a
+  server for it.
+- A file in a folder on the network is opened only once a worker has found it
+  there: its server may have stopped answering since the folder was read.
 - If a load takes more than about a quarter second, the status bar says
   "Loading…" until the folder arrives or the load is replaced. Then it says what
   it said before ("Refreshed" after F5), unless the tab moved: a move clears the
@@ -147,15 +151,19 @@ These describe what the user sees. Each must hold in every situation.
   shown meanwhile stays, so does what the address bar holds (5.3), and a read
   that comes back with an error shows the tab not available.
 - Refreshes never pile up: refreshing while the folder is still loading starts
-  nothing new, so holding F5 on a slow network folder starts one load.
+  nothing new, so holding F5 on a slow network folder starts one load. Nor do
+  the moves of a held key: a repeat of Backspace, Alt+Left, Alt+Right or
+  Alt+Up while the folder it went to still loads does nothing, so a held key
+  goes a folder at a time, each once it is there.
 - An automatic refresh (the folder changed on disk) never cancels a navigation or
   interrupts a rename. It waits until they are done.
 - A rename box open when a move lands goes with the rows of the folder that
   leaves, and the name typed so far is dropped, as by Esc: the move closed the
   box, not the user, so the file keeps its name. So it is when the saved tabs
   that Ctrl+O reads come in, when a path typed before turns out to be a file
-  to open, and when a move fails and the filter it cleared comes back (5.4),
-  which moves the rows.
+  to open, when a move fails and the filter it cleared comes back (5.4), and
+  when New folder's reply clears the filter to show the folder it made (5.8):
+  those move the rows.
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself. If the folder is unavailable
@@ -249,14 +257,14 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
   and wherever the drag comes from (this window, another Qoqdir window,
   Explorer), and so does a folder dropped on itself or on a folder inside it.
   Dropped on a folder in it, files go into that folder (5.8). A drag that can
-  only make shortcuts (a drive from This PC) is let through: a shortcut may go
-  anywhere.
+  only make shortcuts is let through: a shortcut may go anywhere.
 
 ### 4.9 Quiet
 - It beeps only for user errors (a bad path, an impossible action), and never in
   the self-test.
-- Background work started from Qoqdir (copies, Properties windows) may finish
-  after the main window closes. Closing the window doesn't kill it.
+- Background work started from Qoqdir (copies, Properties windows, a save of
+  the tabs, a delete, a new window, a terminal or a command being started) may
+  finish after the main window closes. Closing the window doesn't kill it.
 
 ### 4.10 Crashes
 - On an internal bug the program stops at once instead of running on with
@@ -269,7 +277,9 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 - Another program's message is never taken for a reply of Qoqdir's own:
   programs broadcast numbers in the range the window uses for its workers'
   replies, with anything in them, and the window takes the object a reply
-  carries only when its own worker handed that over.
+  carries only when its own worker handed that over. A reply that carries no
+  object, only how it went (Ctrl+S, a bookmark, a terminal, a new window), is
+  marked as its worker's own.
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
   exe offset or a DLL name, so a hung shell extension names itself. The program
@@ -361,7 +371,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     While a tab switch still reads the tab's folder, the list shows none, and
     a subfolder's name could not be told from a program's: Enter on anything
     but a full path or `..` waits until the folder is shown, then goes on as
-    above. Going anywhere meanwhile, or that read failing, drops it.
+    above. Going anywhere meanwhile, or that read failing, drops it, and so
+    does Esc, or going on to something else before the folder is shown: the
+    address bar no longer holding what was typed, or the focus gone from it
+    (from the notes, for a line of the notes). Taken up then, it would take the
+    focus from where the user went, or run what they put aside.
     One difference: text that starts with a full path is always a path, so
     `"C:\Tools\app.exe" file.txt` doesn't run (`C:\Tools\app.exe` alone does).
     A program named without a folder (`cmd`, `code`) is the one on the PATH, as
@@ -412,7 +426,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   focus, so that Enter goes there or runs it. The drop itself runs nothing,
   and it is a copy: the text stays where it came from.
 - Ctrl+` opens a terminal in the folder shown: Windows Terminal when it is
-  installed, else cmd. On This PC, or in a tab whose folder isn't available, it
+  installed, else cmd. While a tab switch still reads the tab's folder, it opens
+  in that folder. On This PC, or in a tab whose folder isn't available, it
   opens in the home folder. Like a typed command, it is found and started on a
   worker (4.1).
 
@@ -426,7 +441,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - Folders always come before files.
 - A name that ends in a period or a blank (`data.`, as WSL can make one) is
   listed and opens as itself: Windows reads a plain path without that end
-  (`data`), so such a folder is read with `\\?\` in front (5.3). Windows'
+  (`data`), so such a folder is read with `\\?\` in front (5.3). Typed in the
+  address bar as a subfolder's name, or a name or `.` typed in such a folder,
+  it goes with `\\?\` in front too, as named. Windows'
   shell takes the name for that other item, or for none, so it is not handed
   one: Delete, Rename, Copy, Cut, Paste, New folder, Properties, the menus, a
   drag, opening a file, and a command or terminal started in such a folder do
@@ -501,9 +518,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   dropped on it, or made in its folder by another program, shows at once (a
   group folder inside Bookmarks is followed while shown, like any other). After
   a command from a node's menu, the node's parent is read again, so a folder
-  deleted there leaves the tree. A change that comes while a node is being read
-  gets it read once more after, as that read may have listed the folder before
-  the change.
+  deleted there leaves the tree. Its Delete is done as the list's is (5.8), off
+  the window's thread (4.7), and the parent is read again once it is done. A
+  change that comes while a node is being read gets it read once more after, as
+  that read may have listed the folder before the change.
 - Clicking a node, or moving to it with the keyboard, opens it in this tab, and
   clicking the selected node opens it again. Middle-click opens a new background
   tab. Moving the selection with the keyboard opens a folder or a folder
@@ -607,7 +625,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   removes those first. Ctrl+O
   opens their folders as tabs after the open ones, skips any already open, and
   shows the first new one. Renaming the folder keeps a set. Both work on a worker
-  thread, since a folder may be on a server that is off.
+  thread, since a folder may be on a server that is off. A save asks each tab's
+  server first, for 3 s at most, as the close does (4.1): one that hasn't
+  answered makes it write nothing and say "Can't save every tab in
+  Bookmarks\Tabs".
 - Closing a Qoqdir window with four or more tabs open asks "Save these tabs in
   Bookmarks\Tabs before closing?": Yes saves them (here and now, after any save
   Ctrl+S still has going, so this set is all that is left) and closes, No
@@ -648,10 +669,13 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   (Send to, New, Open with, other programs' entries) must work.
 - Properties: Alt+Enter.
 - Drag and drop: drag files out of the list to any program or folder (copy,
-  move, link), and drop files from anywhere onto the list (the current folder),
+  move, link; a drive from This PC copy and link only, as in Explorer), and
+  drop files from anywhere onto the list (the current folder),
   onto a tab, or onto a folder in the tree (5.5). A right-drag gives Windows'
   drop menu, and so does a plain drop into Qoqdir that could move files (Copy
   here, Move here, Create shortcuts here, Cancel), so nothing moves by accident.
+  While that menu is up, the row, folder or tab the files were dropped on stays
+  lit: the menu doesn't name the folder.
   With Ctrl, Shift or Alt held, a drop copies, moves or makes shortcuts at once,
   as the key says, and one that can only copy (from a zip folder or a web page)
   copies at once. Dropped outside Qoqdir, files go as that program decides.
@@ -1101,8 +1125,9 @@ and exits with code 0 only if every step passed. It must:
   it fails and nothing in the test folder is deleted: the next run first moves
   the folder aside, whole (its name plus " kept"), and doesn't start while it
   can't;
-- leave nothing behind but the test folder and log in `%TEMP%` (two small files in
-  the Recycle Bin from the delete tests are fine). It may replace the clipboard.
+- leave nothing behind but the test folder and log in `%TEMP%` (two small files
+  and an empty folder in the Recycle Bin from the delete tests are fine). It may
+  replace the clipboard.
 
 The test folder starts with a few files (one with a Chinese name), a subfolder
 `sub` and the test Bookmarks folder. Each scenario is an action and the expected
@@ -1131,7 +1156,8 @@ result:
    that is done after the tab went on to `sub` leaves `sub` as it is: nothing
    is read again, and its selection stays. A delete's reply in a later visit to
    its folder leaves that visit's selection alone; in the visit it began in, it
-   selects what followed the deleted items.
+   selects what followed the deleted items. Delete on a tree node's menu returns
+   at once, and the folder goes to the Recycle Bin on a worker.
 10. Another program creates a file in the shown folder: it shows up by itself.
 11. Another program deletes the shown folder: the tab stays on it with an empty
     list and the "not available … (F5 tries again)" message. The folder comes
@@ -1143,7 +1169,9 @@ result:
 14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
     front, which the address bar then shows the plain way. A folder named
     `data.` opens typed with `\\?\` in front (not `data`). Beside a `data`,
-    opened from the list, it shows its own file; and with a file `report.`
+    opened from the list, it shows its own file, and so it does with `.`
+    typed there, and with `data.` typed as a subfolder's name beside the
+    `data`; and with a file `report.`
     beside a `report`, Delete on `report.` deletes neither, and the status bar
     says why.
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
@@ -1169,12 +1197,19 @@ result:
     a file dragged over it within 100 ms while a worker asks that server; it
     takes the drop once the server has answered, in that drag only. Yes to
     saving the tabs with a tab on a share that never answers comes back within
-    4 s, keeps the window and names that share.
+    4 s, keeps the window and names that share. Ctrl+S with such a tab writes
+    nothing and says so within a few seconds, and Yes at a close after that
+    tab is closed saves the other tabs at once, not after it.
 21. Enter on a shortcut to a folder that doesn't exist: the status bar names that
     folder and the tab stays where it was. No window from any program appears.
     Enter on two shortcuts to files that are gone returns at once, no window
-    appears either, and the status bar says why.
-22. Holding F5 (20 repeats) while a folder loads starts only one load.
+    appears either, and the status bar says why. So it is for a file in a
+    folder on the network that isn't there any more (a share of this PC's that
+    doesn't exist). Enter on two shortcuts to folders made while those were
+    missing, which say "file", opens those folders in background tabs, not in
+    Explorer.
+22. Holding F5 (20 repeats) while a folder loads starts only one load. Holding
+    Backspace goes up once while the folder above loads, not at every repeat.
 23. A change notification while a folder is being opened doesn't cancel the
     open, and the new folder is shown.
 24. A slow refresh shows "Loading…", which goes away afterwards, and what the
@@ -1268,7 +1303,9 @@ result:
     A worker's reply number broadcast with a stray pointer, or with the address
     of an object of its type that no worker handed over, does nothing and
     leaves the object as it was; the window's own message numbers, broadcast
-    with nothing in them, close, switch or move no tab. With one tab left, a
+    with nothing in them, close, switch or move no tab, and the replies that
+    carry no object (Ctrl+S's, a bookmark's, a terminal's, a new window's)
+    say nothing in the status bar. With one tab left, a
     double-click on it opens no tab; a double-click on the empty bar right of
     it opens one, as "+" does (the bar must claim that spot as its own in the
     hit test, or Windows hands the click to the window behind).
@@ -1383,7 +1420,9 @@ result:
     refresh asked for meanwhile reading nothing; a message shown meanwhile
     stays, the address bar is left alone, Enter there on the name of a
     subfolder of the tab's folder opens it once that folder is read (no
-    program of the name), a read that comes back with an error
+    program of the name), but not after Esc there, nor once the focus went on
+    to the notes; Ctrl+` then opens the terminal in that folder; a read that
+    comes back with an error
     shows the tab not available at once, and a move that lands after the
     switch's read was shown goes on from that folder; a change that read saw is
     not read again in the move's folder, and a hint of the move still waits for
@@ -1394,10 +1433,12 @@ result:
     loading, is not read again where the move lands, even on that same folder. A
     rename box opened while a move is out is gone when the move lands, and the
     name typed in it is not given to the file; so it is when the saved tabs come
-    in after Ctrl+O, and when a typed path fails and the filter it cleared comes
-    back; with no filter to come back, a typed path that fails leaves the box
-    alone. A rename that waits for a read opens no box once the
-    address bar has the focus. Enter on 400 folders opens their 400 background
+    in after Ctrl+O, when a typed path fails and the filter it cleared comes
+    back, and when New folder's reply clears the filter, whose new folder then
+    gets the name box; with no filter to come back, a typed path that fails
+    leaves the box alone. A rename that waits for a read opens no box once the
+    address bar has the focus, nor when the user opened a rename box of their
+    own meanwhile. Enter on 400 folders opens their 400 background
     tabs within a second, and a folder chosen with 16 files (shortcuts to the
     probe) opens in a background tab when another tab came up while "Open 16
     files?" was asked. A
@@ -1471,7 +1512,8 @@ result:
     why. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
     that it can't be opened, a close leaves the window standing and says that
-    the notes can't be saved.
+    the notes can't be saved, and a rename box open in the list then is
+    closed, the name typed in it not given to the file.
 70. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder).
 
@@ -1530,7 +1572,9 @@ program, not only Qoqdir, so a Windows error window caused by the app gets
 noticed. Only the test's own main window (and Windows' copy progress from the
 test's process) is expected. The script only reports: it never closes or touches
 another program's window, because other programs keep running and showing
-windows during the test.
+windows during the test. A dialog of the test's own is named as it comes up, and
+a run still going after 30 minutes (a step waiting on such a box never ends) is
+ended and fails, so the report still comes.
 
 ## 8. Build order
 

@@ -55,14 +55,16 @@ struct CommandDone {   // a typed command's reply from its worker (goToTyped)
     std::wstring text;   // as typed
 };
 
-struct Deleted {   // a delete's reply from its worker (deleteSelection)
+struct Deleted {   // a delete's reply from its worker (deleteSelection, deleteNode)
     UINT visit;      // the list's visit to the folder when it began (FileList::visit)
     ViewState view;  // what to select there afterwards
+    std::wstring node{};   // a tree node's: the folder it was in, whose nodes are read again
 };
 
-struct LinksFound {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
-    std::vector<std::wstring> there;   // the shortcuts whose file is there, to open
-    std::wstring why;                  // the first file that isn't, and why
+struct LinksFound {   // shortcuts to files opened with other items, and files on a server, looked for (activate)
+    std::vector<std::wstring> there;     // those whose file is there, to open
+    std::vector<std::wstring> folders;   // a shortcut's "file" that is a folder after all, to show in a tab
+    std::wstring why;                    // the first file that isn't, and why
 };
 
 struct FolderMade {   // New folder's reply from its worker (newFolder)
@@ -196,6 +198,7 @@ private:
     // the status bar saying why, when the path, or one of the items in it, has one. Such a name is not handed on (5.4).
     bool refused(const std::wstring& path, const std::vector<Item>& items = {});
     void deleteSelection(bool permanently);
+    void deleteNode(const std::wstring& path, bool permanently);   // a tree node's Delete, on its menu
     void newFolder();
     void copyPaths();                 // Ctrl+Shift+C (5.4)
     void openTerminal();              // Ctrl+` (5.3)

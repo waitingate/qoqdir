@@ -182,6 +182,17 @@ int main(int argc, char** argv) {
     CHECK(losesNameEnd(L"C:\\x\\data.") && losesNameEnd(L"C:\\data.\\x") && losesNameEnd(L"C:\\x\\data "));
     CHECK(losesNameEnd(L"report.") && !losesNameEnd(L"report.txt") && !losesNameEnd(L"C:\\x\\..\\.\\y"));
     CHECK(!losesNameEnd(L"C:\\") && !losesNameEnd(L"\\\\server\\share\\") && !losesNameEnd(L""));
+    // A path with such a name goes as named, with "\\?\" in front; one without stays as it is.
+    CHECK_EQ(asNamed(L"C:\\x\\data."), L"\\\\?\\C:\\x\\data.");
+    CHECK_EQ(asNamed(L"\\\\srv\\share\\data."), L"\\\\?\\UNC\\srv\\share\\data.");
+    CHECK_EQ(asNamed(L"C:\\x\\data"), L"C:\\x\\data");
+    CHECK_EQ(asNamed(L"\\\\?\\C:\\x\\data."), L"\\\\?\\C:\\x\\data.");
+    // So a name typed in such a folder, or "." there, keeps its period, which GetFullPathName would drop (5.3, 5.4).
+    CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x\\data.", L"logs"))), L"\\\\?\\C:\\x\\data.\\logs");
+    CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x\\data.", L"."))), L"\\\\?\\C:\\x\\data.");
+    CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x\\data.", L"..\\y"))), L"C:\\x\\y");
+    CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x", L"data."))), L"\\\\?\\C:\\x\\data.");
+    CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x", L"sub\\.."))), L"C:\\x");
     {   // A long path too: with its front it could be listed, but no command of the shell's would work on it.
         std::wstring deep = L"C:\\" + std::wstring(300, L'a');
         CHECK_EQ(normalizePath(L"\\\\?\\" + deep), deep);

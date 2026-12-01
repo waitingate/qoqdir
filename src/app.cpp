@@ -23,6 +23,8 @@ constexpr UINT kWatchMessages = 16;
 // The tab bar's own press and close carry this in lParam: their numbers are in the WM_APP range, which other
 // programs broadcast in too. A drag along the bar comes only while the bar holds the mouse.
 constexpr LPARAM kFromTabBar = 0x716F71;
+// So do the workers' replies that carry no object, only how it went in wParam (4.10).
+constexpr LPARAM kFromWorker = 0x716F72;
 
 constexpr size_t kMaxHistory = 100;
 
@@ -372,7 +374,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     applyFont();
     tree_.fill();
 
-    loadSettings(cmd, ask, cmd.selfTest || ask.quiet);   // a self-test never steals the focus
+    bool quiet = cmd.selfTest || ask.quiet;   // a self-test never steals the focus, however it was started (7.2)
+    loadSettings(cmd, ask, quiet);
     layout();
     showTab();
     // Only now, with the first folder's read out: these took 80 ms (the Bookmarks watch 57 of them), which the read
@@ -383,7 +386,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     RegisterDragDrop(tabBar_, tabDrop_.get());
     RegisterDragDrop(tree_.hwnd(), treeDrop_.get());
     RegisterDragDrop(address_, addressDrop_.get());
-    if (!ask.quiet) focusList();   // giving a control the focus activates the window, which a quiet start may not
+    if (!quiet) focusList();   // giving a control the focus activates the window, which a quiet start may not
     watchForHangs(wnd_);
     return true;
 }
@@ -670,13 +673,15 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         onMiddleClick(reinterpret_cast<HWND>(wp), {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)});
         return 0;
     case WM_APP_TABS_SAVED:
+        if (lp != kFromWorker) return 0;
         if (wp) setMessage(L"Tabs saved in Bookmarks\\Tabs, replacing the earlier set");
         else warn(L"Can't save every tab in Bookmarks\\Tabs");
         return 0;
     case WM_APP_NEWWINDOW:   // the new window did not start (openInNewWindow)
-        warn(L"Can't open a new window: " + errorText(DWORD(wp)));
+        if (lp == kFromWorker) warn(L"Can't open a new window: " + errorText(DWORD(wp)));
         return 0;
     case WM_APP_BOOKMARKED:   // the shortcut was written on a worker (bookmarkTab)
+        if (lp != kFromWorker) return 0;
         tree_.refreshFolder(tree_.bookmarks());
         if (wp) setMessage(L"Bookmarked");
         else warn(L"Can't make the bookmark");
@@ -684,16 +689,21 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_APP_DELETED: {   // the recycle finished on a worker (deleteSelection); select what followed (4.6)
         std::unique_ptr<Deleted> d(reinterpret_cast<Deleted*>(lp));
-        // Nothing deleted (No, or it failed): the selection was already cleared.
-        if (wp) onDeleted(d->visit, std::move(d->view));
+        // A tree node's (deleteNode): its folder's nodes are read again. Nothing deleted (No, or it failed): the
+        // selection was already cleared.
+        if (!d->node.empty()) tree_.refreshFolder(d->node);
+        else if (wp) onDeleted(d->visit, std::move(d->view));
         return 0;
     }
     case WM_APP_TERMINAL:   // Ctrl+`'s terminal was looked for and started on a worker (openTerminal)
-        if (!wp) warn(L"Can't start a terminal");
+        if (!wp && lp == kFromWorker) warn(L"Can't start a terminal");
         return 0;
-    case WM_APP_LINKS: {   // shortcuts to files, opened with other items, whose files a worker looked for (activate)
+    case WM_APP_LINKS: {   // shortcuts to files, and files on a server, whose files a worker looked for (activate)
         std::unique_ptr<LinksFound> found(reinterpret_cast<LinksFound*>(lp));
         for (const std::wstring& lnk : found->there) openFile(wnd_, lnk);
+        // Folders after all: background tabs, as the folders chosen with them got (activate).
+        for (const std::wstring& folder : found->folders) tabs_.push_back(makeTab(folder));
+        if (!found->folders.empty()) showTabs();
         if (!found->why.empty()) warn(found->why);
         ++linksDone_;
         return 0;
@@ -708,6 +718,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (wp) {
             warn(errorText(DWORD(wp)));   // 4.9: an impossible action beeps
         } else if (made->visit == list_.visit()) {   // the visit it was asked in: selected, with its name box (4.6)
+            // Unfiltered, to show it. A rename box opened meanwhile (a slow share) would close as the rows move, and
+            // give the name typed so far to its file: closed first as Esc closes it (4.2).
+            if (GetWindowTextLengthW(filter_) > 0) list_.dropRename();
             SetWindowTextW(filter_, L"");
             ViewState v = ViewState::selecting(made->name);
             v.rename = true;
@@ -821,6 +834,10 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         // A window going with many tabs offers to save them, so a set isn't lost by one click (5.7). Saved here and
         // now: a worker would die with the window. A self-test never asks.
         if (asking_) return 0;   // a second close while the question is up (a script's WinClose) would save twice
+        // A rename box open then is closed as Esc closes it, dropping the name typed so far (4.2), whatever follows:
+        // the question below would take the focus and so give that name to the file, even when the answer is Cancel,
+        // and with no question the name went with the window.
+        list_.dropRename();
         if (tabs_.size() >= 4 && !selfTest_) {
             asking_ = true;
             int answer = MessageBoxW(wnd_, L"Save these tabs in Bookmarks\\Tabs before closing?", kAppName,
@@ -1052,6 +1069,7 @@ bool App::nodeVerb(const std::wstring& verb, const std::wstring& path, bool shor
     else if (isNewTabVerb(verb)) openNode(path, true, shortcut);
     else if (is(verb, L"rename")) renameNode(path);
     else if (is(verb, L"opencontaining")) openTargetLocation(path);   // a bookmark's Open file location
+    else if (is(verb, L"delete")) deleteNode(path, GetKeyState(VK_SHIFT) < 0);   // as the Delete key in the list
     else return false;
     return true;
 }
@@ -1114,6 +1132,11 @@ bool App::onKey(const Key& key) {
     // A held Enter repeats: what it does is done once, at the first press, and goes on into nothing that takes the focus
     // then (the list after a folder's line, the question before a line runs). In the notes Enter alone types lines (5.9).
     if (key.repeat && k == VK_RETURN && (focus != notes_ || ctrl)) return true;
+    // A held Backspace, Alt+Left, Alt+Right or Alt+Up moves on once the folder it went to is there: a repeat while that
+    // is still read would read the same folder again, a slow one at every repeat, so that it lands nowhere (4.2).
+    bool move = (k == VK_BACK && (focus == list || focus == tree_.hwnd())) ||
+                (alt && (k == VK_LEFT || k == VK_RIGHT || k == VK_UP));
+    if (key.repeat && move && loading()) return true;
 
     // Anywhere in the window.
     if (ctrl && k == 'T') { newTab(tab().path, true); return true; }
@@ -1185,6 +1208,7 @@ bool App::onKey(const Key& key) {
     if (focus == address_) {
         if (k == VK_RETURN) { goToTyped(); return true; }
         if (k == VK_ESCAPE) {
+            heldTyped_.reset();   // and what was typed while a tab switch reads its folder goes with it (5.3)
             SetWindowTextW(address_, locationText(tab().path).c_str());
             focusList();
             return true;
@@ -1398,6 +1422,7 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     std::vector<std::wstring> treeNames = inTree ? list_.treeNames() : std::vector<std::wstring>{};
     // A rename box still open is on a row that leaves: closed as Esc closes it, so the name typed so far is dropped.
     // Closed with the rows, as below, it would be given to the file (4.2).
+    bool renaming = list_.renaming();
     list_.dropRename();
     list_.setListing(std::move(listing));
     if (inTree && treeNames != list_.treeNames()) tree_.refreshFolder(t.path);
@@ -1406,10 +1431,10 @@ void App::onLoaded(Listing&& listing, UINT generation) {
         row = list_.focusRow(std::min(view.focusRow, list_.count() - 1));   // the item in its place takes the focus
     if (view.top >= 0) list_.scrollToRow(view.top);   // a refresh keeps the scroll position (4.5)...
     if (view.top < 0 || requested) list_.ensureVisible(row);   // ...but what the user just made or renamed shows
-    // A rename the read made wait (a slow share) opens unless the user went on to type in a box meanwhile: what they
-    // typed there would go into the name, and their Enter rename the item.
+    // A rename the read made wait (a slow share) opens unless the user went on to type in a box meanwhile, a rename box
+    // of their own among them: what they typed there would go into the name, and their Enter rename the item.
     HWND focus = GetFocus();
-    bool typing = focus && (focus == address_ || focus == filter_ || focus == notes_);
+    bool typing = renaming || (focus && (focus == address_ || focus == filter_ || focus == notes_));
     if (view.rename && row >= 0 && !typing) list_.rename(row);
 
     // A move shows where the tab is now. A tab switch showed it when it began, and the address bar may hold what the
@@ -1434,12 +1459,17 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     // A change during the read, before the watch was there, is missed by both: the folder's own time tells (4.5).
     FILETIME now = folderWritten(t.path);
     if (CompareFileTime(&now, &written) != 0) queueRefresh(t.path);
-    // What was typed while a tab switch read this folder goes on now that it is shown (goToTyped).
+    // What was typed while a tab switch read this folder goes on now that it is shown (goToTyped), if the user is still
+    // where it was typed: the address bar still holding it, or the notes it came from. Gone on to something else, they
+    // would have it take the focus from there, or run what they typed over (5.3).
     if (heldTyped_ && list_.shows(t.path)) {
         Typed held = std::move(*heldTyped_);
         heldTyped_.reset();
-        SetWindowTextW(address_, held.text.c_str());
-        goToTyped(held.notes);
+        HWND where = GetFocus();
+        if (held.notes ? where && where == notes_ : where == address_ && windowText(address_) == held.text) {
+            SetWindowTextW(address_, held.text.c_str());
+            goToTyped(held.notes);
+        }
     }
 }
 
@@ -1577,9 +1607,11 @@ void App::goToTyped(bool notes) {
         heldTyped_ = Typed{text, notes};
         return;
     }
+    // GetFullPathName folds "." and ".." away, but it also drops the period or blank a name ends in ("data." would be
+    // "data"): with such a name in it the path goes as named, as such a folder is read and its row opens (5.4).
     if (path == L"..") path = parentPath(tab().path);
     else if (!tab().path.empty() && (list_.hasFolder(path) || list_.hasShortcut(path) || relative))
-        path = normalizePath(joinPath(tab().path, path));   // GetFullPathName folds "." and ".." away
+        path = normalizePath(asNamed(joinPath(tab().path, path)));
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
         open(path, Nav::New, {}, Origin::addressBar(asks, notes));
@@ -1601,8 +1633,9 @@ void App::goToTyped(bool notes) {
     if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
-    // puts the path back and goes to the list (WM_APP_COMMAND).
-    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir, used = fill.used, plain = fill.plain] {
+    // puts the path back and goes to the list (WM_APP_COMMAND). A close meanwhile doesn't stop it (holdProcess, 4.9).
+    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir, used = fill.used, plain = fill.plain,
+                  hold = holdProcess()] {
         Ran ran = used ? runFilled(wnd, typed, dir, plain) : runCommand(wnd, typed, dir) ? Ran::yes : Ran::no;
         post(wnd, WM_APP_COMMAND, 0, std::make_unique<CommandDone>(CommandDone{seq, ran, text}));
     });
@@ -1638,17 +1671,24 @@ void App::activate(bool inNewTab) {
     auto box = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
     int asked = tab().id;   // a reply that comes while it asks (Ctrl+O's saved tabs) may show another tab
     if (opened > 15 && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
-    for (const auto& f : files)
-        if (!refused(f)) openFile(wnd_, f);
-    // Windows would look for a shortcut's file here, on the window's thread: one that is gone, or on a server that is
-    // off, holds the window, and Windows asks about it in a box (4.1, 4.4). A worker looks first, and the reply opens
-    // the shortcuts whose file is there, as the loader does for a shortcut opened alone.
+    for (const auto& f : files) {
+        if (refused(f)) continue;
+        if (onLocalDrive(f)) openFile(wnd_, f);
+        else links.emplace_back(f, f);   // on a server, which may have stopped answering since the folder was read
+    }
+    // Windows would look for a shortcut's file here, on the window's thread, and for a file on a server: one that is
+    // gone, or on a server that is off, holds the window, and Windows asks about it in a box (4.1, 4.4). A worker looks
+    // first, and the reply opens those whose file is there, as the loader does for a shortcut opened alone.
     if (!links.empty())
         inBackground([wnd = wnd_, links] {
             auto found = std::make_unique<LinksFound>();
             for (const auto& [lnk, file] : links) {
-                DWORD error = GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0;
-                if (!error) found->there.push_back(lnk);
+                DWORD attrs = GetFileAttributesW(file.c_str());
+                DWORD error = attrs == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0;
+                // A shortcut made while its folder was missing says "file" for good: Windows would open that folder in
+                // Explorer (4.4). What is there decides.
+                if (!error && (attrs & FILE_ATTRIBUTE_DIRECTORY)) found->folders.push_back(file);
+                else if (!error) found->there.push_back(lnk);
                 else if (found->why.empty()) found->why = displayName(file) + L": " + errorText(error);
             }
             post(wnd, WM_APP_LINKS, 0, std::move(found));
@@ -1886,7 +1926,7 @@ void App::bookmarkTab(int index) {
     // On a worker: the tab's folder, and so writing the shortcut for it, may wait on a server that is off, as
     // saveTabs does. The reply shows the tree and the message.
     inBackground([wnd = wnd_, dir = tree_.bookmarks(), folder = tabs_[size_t(index)].path, hold = holdProcess()] {
-        PostMessageW(wnd, WM_APP_BOOKMARKED, bookmarkFolder(dir, folder), 0);
+        PostMessageW(wnd, WM_APP_BOOKMARKED, bookmarkFolder(dir, folder), kFromWorker);
     });
 }
 
@@ -1899,11 +1939,13 @@ std::vector<std::wstring> App::tabFolders() const {
 }
 
 // Both work on a worker thread: a tab's folder may be on a server that is off, and so may Bookmarks. A save goes on
-// to its end when the window closes meanwhile (holdProcess): cut short, it would leave the set saved before.
+// to its end when the window closes meanwhile (holdProcess): cut short, it would leave the set saved before. Its
+// servers are asked first, as the close asks them: a save stuck on one would hold the close's own save, which waits
+// for this one (4.1, 5.7).
 void App::saveTabs() {
     inBackground([wnd = wnd_, dir = joinPath(tree_.bookmarks(), L"Tabs"), folders = tabFolders(),
                   hold = holdProcess()] {
-        PostMessageW(wnd, WM_APP_TABS_SAVED, saveFolderShortcuts(dir, folders), 0);
+        PostMessageW(wnd, WM_APP_TABS_SAVED, saveFolderShortcuts(dir, folders, true), kFromWorker);
     });
 }
 
@@ -1959,6 +2001,19 @@ void App::deleteSelection(bool permanently) {
     });
 }
 
+// Delete on a tree node's menu, done as the list's: on a worker. Windows' own menu command would recycle a big folder
+// on the window's thread, which then answers nothing until it is done (4.7). Its folder's nodes are read again after.
+void App::deleteNode(const std::wstring& path, bool permanently) {
+    std::wstring dir = parentPath(path);
+    if (dir.empty()) return;   // a drive or a share: nothing Windows deletes
+    Item item;
+    item.name = leafName(path);
+    inBackground([wnd = wnd_, dir, item, permanently, hold = holdProcess()] {
+        bool ok = deleteItems(wnd, dir, {item}, permanently);
+        post(wnd, WM_APP_DELETED, ok, std::make_unique<Deleted>(Deleted{0, {}, dir}));
+    });
+}
+
 // A big delete takes minutes (4.7): once the list has left the folder, even to come back, the selection and scroll are
 // that visit's own (the folder's watch sees a change).
 void App::onDeleted(UINT visit, ViewState view) {
@@ -2001,13 +2056,16 @@ void App::copyPaths() {
 // worker, as a typed command is (4.1).
 void App::openTerminal() {
     if (refused(terminalFolder())) return;   // it would open in another folder (5.4)
-    inBackground([wnd = wnd_, dir = terminalFolder()] {
+    inBackground([wnd = wnd_, dir = terminalFolder(), hold = holdProcess()] {   // a close doesn't stop it (4.9)
         std::optional<Terminal> t = terminalProgram();
-        PostMessageW(wnd, WM_APP_TERMINAL, t && startTerminal(wnd, *t, dir), 0);
+        PostMessageW(wnd, WM_APP_TERMINAL, t && startTerminal(wnd, *t, dir), kFromWorker);
     });
 }
 
 std::wstring App::terminalFolder() const {
+    // While a tab switch reads the tab's folder the list shows none: that folder, which was there when last read.
+    const Tab& t = tabs_[size_t(active_)];
+    if (list_.dir().empty() && !t.path.empty() && !t.unavailable) return t.path;
     return list_.dir().empty() ? knownFolder(FOLDERID_Profile) : list_.dir();   // This PC, or a folder not available
 }
 
@@ -2071,8 +2129,9 @@ App::NewWindow App::newWindow(const std::wstring& dir) const {
 }
 
 void App::openInNewWindow(const std::wstring& dir) {
-    // On a worker thread: the exe may live on a server, which can be slow to answer.
-    inBackground([wnd = wnd_, w = newWindow(dir)]() mutable {
+    // On a worker thread: the exe may live on a server, which can be slow to answer. A close meanwhile doesn't stop it
+    // (holdProcess, 4.9).
+    inBackground([wnd = wnd_, w = newWindow(dir), hold = holdProcess()]() mutable {
         STARTUPINFOW si{};
         si.cb = sizeof si;
         si.dwFlags = STARTF_USEPOSITION | STARTF_USESIZE | STARTF_USESHOWWINDOW;
@@ -2085,7 +2144,7 @@ void App::openInNewWindow(const std::wstring& dir) {
         // The exe named apart: read from the command line, its path could be no longer than MAX_PATH.
         if (!CreateProcessW(w.exe.c_str(), w.commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si,
                             &pi)) {
-            PostMessageW(wnd, WM_APP_NEWWINDOW, GetLastError(), 0);
+            PostMessageW(wnd, WM_APP_NEWWINDOW, GetLastError(), kFromWorker);
             return;
         }
         CloseHandle(pi.hThread);

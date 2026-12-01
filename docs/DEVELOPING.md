@@ -53,7 +53,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   short-lived worker threads that share nothing and post their result (`Listing`,
   `TreeBatch`, `IconBatch`) to the main window as `WM_APP_*` messages.
   `post()` notes each object it hands over, and the window takes only one it
-  finds there (`taken`): other programs broadcast in that range too.
+  finds there (`taken`): other programs broadcast in that range too. A reply
+  that carries no object, only how it went, has `kFromWorker` in lParam.
   `FolderTree::fill()` asks Windows nothing that can block: even Desktop and
   Documents come from a worker, since one of them can live on a dead server.
   One place waits for workers instead: Yes to "Save these tabs?" asks each

@@ -209,6 +209,11 @@ bool losesNameEnd(const std::wstring& path) {
     return false;
 }
 
+std::wstring asNamed(const std::wstring& path) {
+    if (isVerbatim(path) || !losesNameEnd(path)) return path;
+    return isUnc(path) ? L"\\\\?\\UNC\\" + path.substr(2) : L"\\\\?\\" + path;
+}
+
 // ---------------------------------------------------------------- typed text and the command line
 
 std::wstring expandVars(const std::wstring& text) {
@@ -543,13 +548,6 @@ namespace {
 struct FindCloser {
     void operator()(HANDLE h) const { FindClose(h); }
 };
-
-// The path a folder is read by: with "\\?\" in front when a name in it ends in a period or a blank, which the plain
-// way drops, reading another folder (5.4).
-std::wstring asNamed(const std::wstring& p) {
-    if (isVerbatim(p) || !losesNameEnd(p)) return p;
-    return isUnc(p) ? L"\\\\?\\UNC\\" + p.substr(2) : L"\\\\?\\" + p;
-}
 
 void listDrives(Listing& r) {
     for (std::wstring& root : driveRoots()) {
