@@ -6,7 +6,7 @@ It is meant to be started from Windows Terminal. One portable exe of about 700
 KB, written in C++ and plain Win32: no runtime, no installer, and no network
 code (no updates, no telemetry).
 
-![The Qoqdir window: tabs, a folder tree with bookmarks, and the file list with two files selected](docs/screenshot.png)
+![The Qoqdir window: tabs, a folder tree with bookmarks and the notes under it, and the file list with two files selected](docs/screenshot.png)
 
 [Download](#download) | [Why it exists](#why-it-exists) | [See it work](#see-it-work) | [Keys](#keys) | [Build](#build)
 
@@ -45,10 +45,10 @@ of the bar for a new one, and drag a tab to move it.
 
 Start typing and the list narrows to the names that match, at about 10 ms a key
 in a folder of 10,000 files. Patterns work too, several at once
-(`*.png; *.mp4`). A word from an input method goes in whole. Esc shows all
+(`*.pdf; *.mp4`). A word from an input method goes in whole. Esc shows all
 again.
 
-![Typing tom narrows 30 files to 7, Esc shows all again, and the patterns for png and mp4 files leave 3](docs/filter.gif)
+![Typing tom narrows 30 files to 7, Esc shows all again, and the patterns for pdf and mp4 files leave 3](docs/filter.gif)
 
 ### Files drop where you point
 
