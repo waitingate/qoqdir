@@ -181,6 +181,7 @@ private:
     bool mayDropOn(const std::wstring& dir);   // whether a drag's drop may go there now (reached_)
     void onReached(const std::wstring& dir, bool answers);   // a worker asked a folder's server for a drag (mayDropOn)
     void dragEnded();
+    void treeWhyGone();
     void showTabs();
     void bookmarkTab(int index);   // the tab's folder as a shortcut in Bookmarks (the tab's menu)
     void onDeleted(UINT visit, ViewState view);   // a delete's reply from its worker (deleteSelection)
@@ -252,6 +253,7 @@ private:
     std::vector<std::wstring> reachChecks_;   // folders a worker is asking about, each once at most
     std::vector<std::wstring> reached_;       // folders whose server answered while this drag is on
     bool dragOn_ = false;                     // a drag is over the list or the tab bar
+    const wchar_t* treeWhy_ = nullptr;        // why a tree node refused the drag, as the status bar says (5.5)
     int wheel_ = 0;                 // mouse wheel turned over the tab bar, not yet a whole step (WHEEL_DELTA)
     Font font_, arrowFont_;
     UINT dpi_ = 96;

@@ -330,6 +330,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     listDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto& dragged) -> std::optional<std::wstring> {
         std::optional<std::wstring> row = list_.dropFolder(pt, dragged);
         if (!pt) dragEnded();
+        else treeWhyGone();   // the drag is over the list now (5.5)
         if (!pt || list_.dir().empty() || (!row && !mayDropOn(list_.dir()))) return std::nullopt;
         return row ? row : list_.dir();
     });
@@ -337,9 +338,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     tabDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto&) { return tabDropTarget(pt); });
     // And on a folder in the tree, in that folder. A node that refuses says why in the status bar (5.5).
     // dropBack walks all the paths dragged: worked out once for each node, not at every move of the mouse.
-    treeDrop_ = newDropTarget(wnd_, [this, seen = std::optional<std::wstring>(), back = std::optional<DropBack>(),
-                                     told = false](const POINT* pt, const auto& dragged) mutable
-                                        -> std::optional<std::wstring> {
+    treeDrop_ = newDropTarget(wnd_, [this, seen = std::optional<std::wstring>(), back = std::optional<DropBack>()](
+                                        const POINT* pt, const auto& dragged) mutable -> std::optional<std::wstring> {
         std::optional<std::wstring> dir = tree_.dropTarget(pt);
         if (!pt) {   // the drag is over: the next one carries other paths
             seen.reset();
@@ -351,12 +351,12 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         }
         std::wstring over;
         if ((!dir || back) && pt && tree_.pathAt(*pt, &over)) {
-            setMessage(back == DropBack::source ? L"The files come from there"
+            treeWhy_ = back == DropBack::source ? L"The files come from there"
                        : back                    ? L"A folder can't go into itself"
-                                                 : L"Only a folder on this PC takes a drop");
-            told = true;
-        } else if (dir && !back && std::exchange(told, false)) {
-            setMessage(L"");   // over a node that takes the drop: the why of one before goes
+                                                 : L"Only a folder on this PC takes a drop";
+            setMessage(treeWhy_);
+        } else if (dir && !back) {
+            treeWhyGone();   // over a node that takes the drop: the why of one before goes
         }
         return dir;
     });
@@ -1797,6 +1797,7 @@ std::optional<std::wstring> App::tabDropTarget(const POINT* screenPt) {
         dropTab_ = hover;
     }
     if (!screenPt) dragEnded();
+    else treeWhyGone();   // the drag is over the tab bar now (5.5)
     if (hover < 0 || hover >= int(tabs_.size())) return std::nullopt;
     const Tab& t = tabs_[size_t(hover)];
     // Not into This PC, and not into a folder that has not loaded here; the drop target itself refuses the one the
@@ -1830,6 +1831,13 @@ void App::onReached(const std::wstring& dir, bool answers) {
 void App::dragEnded() {
     dragOn_ = false;
     reached_.clear();
+}
+
+// The tree's why a node refuses a drop goes once the drag is over a node that takes it, the list or a tab, while the
+// status bar still says it (5.5). A drag released over that node keeps it: then it says why nothing was dropped.
+void App::treeWhyGone() {
+    if (treeWhy_ && message() == treeWhy_) setMessage(L"");
+    treeWhy_ = nullptr;
 }
 
 // Every tab is as wide as the others: 150 (96-DPI units), all narrower when that many don't fit, down to 80, and

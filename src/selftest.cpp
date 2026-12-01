@@ -3095,6 +3095,22 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             treeDrop_->DragLeave();
         },
         [=, this] { return selfTest_->note == L"status: "; });
+    // Released over This PC, the drop is refused and the why stays to say so (the step before last). Moved on to the
+    // list, or a tab, the drag is over the tree no more: the why goes, or it would stay after a drop there.
+    add(L"...and when the drag moves on from the tree to the list (5.5)",
+        [=, this] {
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            if (!data) return noData();
+            DWORD effect = DROPEFFECT_COPY;
+            treeDrop_->DragEnter(data.get(), MK_LBUTTON, nodePoint(tree_.lastRoot()), &effect);
+            treeDrop_->DragLeave();
+            std::wstring said = statusMessage();
+            effect = DROPEFFECT_COPY;
+            listDrop_->DragEnter(data.get(), MK_LBUTTON, rowPoint(L"sub"), &effect);
+            selfTest_->note = said + L" -> " + statusMessage();
+            listDrop_->DragLeave();
+        },
+        [=, this] { return selfTest_->note == L"Only a folder on this PC takes a drop -> "; });
     add(L"(the folder two opened first, as by its arrow)",
         [=, this] {
             CreateDirectoryW(path(L"Bookmarks\\two\\inner").c_str(), nullptr);

@@ -522,7 +522,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   the files would go back to (4.8). While the drag is over a node that refuses,
   the status bar says why: "Only a folder on this PC takes a drop", "The files
   come from there" or "A folder can't go into itself". Over a node that takes
-  the drop, that goes.
+  the drop, or once the drag is over the list or a tab, that goes. A drag
+  released over the node that refuses leaves it, saying why nothing was
+  dropped.
 - Backspace in the tree goes up.
 - The splitter sets the tree's width, which is remembered; a drag past the
   window's edge keeps the width shown, not one past it.
@@ -1272,8 +1274,9 @@ result:
     it opens one, as "+" does (the bar must claim that spot as its own in the
     hit test, or Windows hands the click to the window behind).
 47. In the tree (a drag simulated inside the process): This PC refuses a file,
-    and the status bar's why goes when the drag moves on to a folder that takes
-    it; a closed folder in Bookmarks, one opened and closed before, lights up,
+    and the status bar's why stays after the drag leaves there, goes when the
+    drag moves on to a folder that takes it, and goes when it moves on from the
+    tree to the list; a closed folder in Bookmarks, one opened and closed before, lights up,
     opens after a moment while the drag is held over it, and a drop copies the
     file into it.
 48. A drop on the bookmark shortcut to `sub` in the tree copies the file into `sub`.
