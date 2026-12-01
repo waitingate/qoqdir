@@ -30,8 +30,7 @@ built with it.
    (216 MB) or the `.7z` (94 MB) from
    https://github.com/brechtsanders/winlibs_mingw/releases/tag/13.2.0posix-18.1.5-11.0.1-ucrt-r8.
    A `.sha256` file is beside it. On winlibs.com it is the Win64 link "without
-   LLVM/Clang/LLD/LLDB" under GCC 13.2.0, UCRT, release 8: Win64, UCRT runtime,
-   POSIX threads.
+   LLVM/Clang/LLD/LLDB" under GCC 13.2.0, UCRT, release 8 (POSIX threads).
 2. Unpack it. The archive holds one folder, `mingw64`. Put it in
    `%LOCALAPPDATA%\Programs`, so that
    `%LOCALAPPDATA%\Programs\mingw64\bin\g++.exe` exists. No admin rights are
@@ -132,8 +131,8 @@ It takes about five minutes, most of it the self-test.
 What each one is:
 
 - Unit tests (`tests\unit-tests.cpp`): paths, the command line, sorting,
-  filtering and reading folders. One `main()` of `CHECK` macros that prints
-  `FAIL line N` and keeps going.
+  filtering, reading folders, the notes' variables and the crash log. One
+  `main()` of `CHECK` macros that prints `FAIL line N` and keeps going.
 - The self-test drives the real program through every scenario in section 7.2 of
   the spec, from inside its own process: its window doesn't take the focus, and
   it never sends keys to other windows. It works in its own folder in `%TEMP%`,
@@ -199,7 +198,7 @@ settings" has "Override high DPI scaling behavior" ticked, scaled by System.
 bookmark ribbon over its front, and Qoqdir's mark, a white Q, on the ribbon.
 Every shape is drawn in the script from numbers, nothing is taken from another
 icon, and there is a picture for each size Windows asks for at 100 to 200%
-scaling, the small ones set pixel by pixel. After changing it, run
+scaling, the Q set pixel by pixel at 24 and 32. After changing it, run
 `powershell -File scripts\make-icon.ps1`; the next build takes the new icon in.
 
 ## 5. Release
@@ -210,11 +209,12 @@ Raise the version in `src\version.h` (both lines), commit, then:
 powershell -File scripts\release.ps1
 ```
 
-It stops if the two lines of `version.h` disagree, or if the repository's path
-has a space (the build flags name a folder in it, and they are split at
-spaces), and builds that commit in a clean copy. It runs the unit tests, the
-exe checks and the command-line checks on the exe that ships, and the self-test
-on `qoqdir-test.exe`. It takes about five minutes and leaves in `release\`:
+It stops if the two lines of `version.h` disagree, if that version is built or
+tagged already, if a build setting such as `CXXFLAGS` is in the environment, or
+if the repository's path has a space (the build flags name a folder in it, and
+they are split at spaces), and builds that commit in a clean copy. It runs the
+unit tests, the exe checks and the command-line checks on the exe that ships,
+and the self-test on `qoqdir-test.exe`. It takes about five minutes and leaves in `release\`:
 
 - `qoqdir-<version>.zip` to publish: the exe, README, LICENSE and the
   third-party notices. It prints the zip's SHA-256 for the release notes.

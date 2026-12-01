@@ -53,7 +53,7 @@ again.
 ### Files drop where you point
 
 A folder's row lights up and takes the drop. A tab shows as the current one
-while files are over it, and takes them too. So does any folder or bookmark in
+while files are over it, and takes them too. So does a folder or bookmark in
 the tree, where a closed folder opens if you hold the drag over it.
 
 ![Files dragged over the folder plans, the tab photos and the bookmark invoices: each lights up, and the tip names it](docs/drop.gif)
@@ -85,7 +85,7 @@ keep working when the drive gets another letter.
   other threads. Enter on a dead network path comes back in milliseconds, the
   next folder you pick takes over from the read still running, and holding F5 on
   a slow share starts one read, not a pile of them. (`docs/SPEC.md` 4.1 names
-  the one narrow case where it can still wait.)
+  the few narrow cases where it can still wait.)
 - It lives beside the terminal. `qoqdir .` opens the folder you are in,
   `qoqdir report.pdf` opens its folder with the file selected, and Ctrl+` opens
   a terminal in the folder shown. The address bar runs commands too, and a
@@ -104,7 +104,7 @@ keep working when the drive gets another letter.
 On the PC it is built on, a folder of 10,000 files loads in about 50 ms and
 sorts in about 5 ms. System32's 5,000 items are on screen 0.1 to 0.2 s after the
 start, with about 30 MB of memory in use. Every change has to pass a self-test
-of about 540 steps that drives the real program from inside, with speed limits
+of about 560 steps that drives the real program from inside, with speed limits
 among them.
 
 Thumbnails, previews, search across subfolders, dark mode, archive browsing,
@@ -114,8 +114,9 @@ and search, the right-click menu has Open in Explorer and Search in Explorer.
 ## Download
 
 Get `qoqdir-<version>.zip` from the [Releases](../../releases) page and unzip it
-into a folder you can write to: settings and Bookmarks are saved next to the exe,
-so not in Program Files. Then run `qoqdir.exe`. It needs Windows 10 or 11, x64.
+into a folder you can write to: settings, notes and Bookmarks are saved next to
+the exe, so not in Program Files. Then run `qoqdir.exe`. It needs Windows 10 or
+11, x64.
 
 The exe isn't signed, so the first start may show "Windows protected your PC":
 choose More info, then Run anyway. Each release lists the zip's SHA-256, which
@@ -212,7 +213,7 @@ has the notes to write and the others show them to read only, so no window
 writes over another's text; when the first is closed, another takes them over.
 A notes file that another editor saved in an encoding other than UTF-8 is shown
 to read only and left as it is, and a window whose notes can't be saved stays
-open once when you close it, and says so.
+open the first time you close it, and says so.
 
 The notes can hold text you did not type yourself: something dragged or pasted
 in, or written into the file by another program. So before Ctrl+Enter runs a
@@ -326,20 +327,18 @@ Explorer window) and press Ctrl+Z. A Shift+Delete can't be undone.
 
 ## Files it writes
 
-Next to `qoqdir.exe`: `qoqdir.ini` (window size, tree and column widths, the
-notes' height, sort order, the tree, the notes and hidden files on or off; never
-tabs or paths),
+Next to `qoqdir.exe`: `qoqdir.ini` (window place and size, tree and column
+widths, the notes' height, sort order, the tree, the notes and hidden files on
+or off, and whether a notes line asks before it runs; never tabs or paths),
 `qoqdir-notes.txt` (the text of the notes) and the `Bookmarks` folder. Nothing
 goes in the registry or AppData. The only other file is
 `%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or hangs.
 
 ## Bugs
 
-If Qoqdir stops on a bug, the last line of `%TEMP%\qoqdir-crash.log` says what
-happened. A window that answers nothing for 5 seconds gets a line there too,
-saying where it was stuck (often inside a shell extension of another program),
-and then goes on. Please open an issue with that line (it holds the Qoqdir
-version) and your Windows version.
+If Qoqdir stops on a bug or hangs, the last line of `%TEMP%\qoqdir-crash.log`
+says what happened or where it was stuck. Please open an issue with that line
+(it holds the Qoqdir version) and your Windows version.
 
 ## Build
 
@@ -372,10 +371,10 @@ MinGW-w64 GCC. `docs/BUILDING.md` section 2 has the commands, under "With GCC
 alone".
 
 Notes. `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`. The compiler can go
-in any folder whose path has no spaces, such as `C:\mingw64`; then write that
-folder's `bin` in the PATH line instead. `docs/BUILDING.md` has the tests,
-`scripts\build.ps1`, which builds and checks it, and the release steps. GitHub
-Actions builds and checks it on every push (`.github/workflows/build.yml`).
+in another folder that only you can write to and whose path has no spaces; then
+write that folder's `bin` in the PATH line instead. `docs/BUILDING.md` has the
+tests, `scripts\build.ps1`, which builds and checks it, and the release steps.
+GitHub Actions builds and checks it on every push (`.github/workflows/build.yml`).
 
 ## Source
 

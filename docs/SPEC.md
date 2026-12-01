@@ -36,7 +36,7 @@ Priorities, in order:
 - Tests never touch the desktop session: no global keystrokes or mouse input, no
   taking the focus, no dialogs, no sounds. They drive the app from inside its own
   process, and they never close windows or delete files they didn't create.
-- Run the unit tests and the self-test before calling a change done. For a bug,
+- Run every check (8) before calling a change done. For a bug,
   first add a test that fails, then fix it.
 
 ## 3. Hard constraints
@@ -54,6 +54,7 @@ Priorities, in order:
   - `qoqdir.ini` for the settings, created on the first save. If the folder is
     read-only, nothing is saved, and that is not an error.
   - `Bookmarks\`, created at start if missing.
+  - `qoqdir-notes.txt` for the notes (5.12), created at start if missing.
   - Nothing in the registry or AppData. The one exception is the crash log in
     `%TEMP%` (4.10).
 - Names: "Qoqdir" in window titles and messages, lowercase `qoqdir` in every file
@@ -131,9 +132,9 @@ These describe what the user sees. Each must hold in every situation.
   change watch set up on the window thread, and opening a shortcut reads the
   .lnk file there. A server that stops answering in those moments holds the
   window for Windows' own timeout (about 20 s); one that was off from the start
-  never does, since the load itself fails on the loader thread. So does one
-  that stops in the moment between a worker's answer and a drop or a save
-  above. The same goes for the notes (5.12), whose file lies next to the exe:
+  never does, since the load itself fails on the loader thread. One that stops
+  between a worker's answer and a drop or a save (above) holds it too. The same
+  goes for the notes (5.12), whose file lies next to the exe:
   it is read on the window thread each time a window that only reads them
   comes to the front, and written there each time they are saved.
 
@@ -163,7 +164,8 @@ These describe what the user sees. Each must hold in every situation.
   that Ctrl+O reads come in, when a path typed before turns out to be a file
   to open, when a move fails and the filter it cleared comes back (5.4), and
   when New folder's reply clears the filter to show the folder it made (5.8):
-  those move the rows.
+  those move the rows. So it is when the window closes, as the question it may
+  ask (5.7) would take the focus and so give the file that name.
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself. If the folder is unavailable
@@ -181,12 +183,13 @@ These describe what the user sees. Each must hold in every situation.
   it, so Back and Forward can move past it.
 
 ### 4.4 No surprise windows
-- Qoqdir shows no message boxes of its own in normal use. Errors go to the status
+- Qoqdir shows no message boxes of its own for errors: they go to the status
   bar with a short beep. The only dialogs are the ones Windows shows for file
   operations the user started (progress, overwrite questions, confirming a
-  permanent delete, Properties, Open With), the command-line help, the
-  question before opening many files (5.4), and the question before a line of
-  the notes runs a command or opens a file (5.12).
+  permanent delete, Properties, Open With), the help (F1's keys and the
+  command line's), and three questions: before closing a window with four or
+  more tabs (5.7), before opening many files (5.4), and before a line of the
+  notes runs a command or opens a file (5.12).
 - An unreachable place never causes a Windows "can't access" window. A shortcut to
   a folder on a server that is off, for example, gives the status message; it is
   not handed to Windows.
@@ -224,13 +227,13 @@ These describe what the user sees. Each must hold in every situation.
 
 ### 4.7 Fast with big folders
 Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine):
-- Open and show the folder: under 1 s (about 0.4 s measured).
+- Open and show the folder: under 1 s.
 - Filter as you type: under 0.1 s per key.
-- Sort by any column: under 0.1 s (0.02 to 0.07 s measured). Names compare by sort
+- Sort by any column: under 0.1 s. Names compare by sort
   keys made once per name, in exactly the order Explorer uses. A folder is sorted
   as it is read, off the window's thread, so showing it costs no sort.
 - Copy all 10,000 selected files to the clipboard (Ctrl+C): under 3 s, without
-  freezing longer than that (1.5 to 2.5 s measured). Starting a drag, Delete or
+  freezing longer than that. Starting a drag, Delete or
   the context menu on 10,000 selected files also takes a few seconds at most.
 - The copy or delete itself runs at Windows' speed (minutes for 10,000 small
   files), and the window keeps responding meanwhile.
@@ -661,10 +664,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   does what Ctrl+V does), Open in new window (the folder in a second Qoqdir
   window, a title bar down and right of this one and the same size, maximized
   if this one is; back at the top left of the screen where it would go off
-  it), Open in Explorer and Search in Explorer (Windows
-  Search scoped to the folder: both for what Qoqdir leaves to Explorer, 6), then
-  the folder's own menu from Windows (New, Properties...). Windows' folder menu has neither of those two, because Explorer
-  adds them itself, so Qoqdir adds them too. Like Explorer, Ctrl+C marks the files
+  it), Open in Explorer and Search in Explorer (Windows Search scoped to the
+  folder: both for what Qoqdir leaves to Explorer, 6), then the folder's own
+  menu from Windows (New, Properties...). Windows' folder menu has no Paste or
+  Paste shortcut, because Explorer adds them itself, so Qoqdir adds them too. Like Explorer, Ctrl+C marks the files
   "copy or link"; otherwise Windows refuses Paste shortcut. The Menu key or
   Shift+F10 opens the menu for the focused item. Owner-drawn and cascading menus
   (Send to, New, Open with, other programs' entries) must work.
@@ -817,12 +820,12 @@ qoqdir [options] [folder ...]
   treats it as an unknown option. It isn't in the help.
 
 ### 5.11 Settings (`qoqdir.ini`)
-Saved when the window closes and loaded at start:
+Saved when the window closes or Windows shuts down, and loaded at start:
 - window position and size (the normal, restored size, on the screen: a taskbar
   at the top or left doesn't move it at each start) and whether it was
   maximized (also when it was minimized from maximized). Windows maximizes a
   window only by giving it the focus, so one a script starts with no focus
-  (5.10) shows at its normal place; as it closes, a saved "maximized" stays,
+  (7.3) shows at its normal place; as it closes, a saved "maximized" stays,
   unless it was maximized meanwhile;
 - tree width, the notes' height, and whether the tree and the notes are shown;
 - column widths (stored independent of DPI);
@@ -1113,7 +1116,7 @@ and exits with code 0 only if every step passed. It must:
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
   still running. A step that must wait on such a server uses one no step before
-  it has asked (`192.0.2.2`, then `192.0.2.3`): for half a minute or so after
+  it has asked (`192.0.2.2` to `192.0.2.6`): for half a minute or so after
   Windows gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step;
 - share the clipboard with whatever else runs, so the user can go on copying and
@@ -1532,6 +1535,7 @@ own, so never in the user's crash log):
   After closing it, `qoqdir.ini` holds no tabs or paths, and a `Bookmarks` folder
   exists next to the exe.
 - No arguments: the home folder is shown.
+- A file opens its folder: `"%WINDIR%\win.ini"` gives a window titled "Windows".
 - With its output sent to a pipe, `--help` writes the command-line help (the
   version first, no line over 72 columns) and exits with code 0; `-x` writes the
   error, then the help, and exits with code 1.

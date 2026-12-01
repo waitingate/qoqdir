@@ -18,8 +18,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 ## Layout
 
-- `util.h`: owners for Windows resources (`Com<T>`, `Pidl`, `Menu`, `Font`)
-  and `kAppName`. Nothing is freed by hand.
+- `util.h`: owners that free COM objects, ID lists, menus and fonts (`Com<T>`,
+  `Pidl`, `Menu`, `Font`), and `kAppName`.
 - `folder.cpp` (library `core`): paths, command line, the notes' variables,
   `listFolder`, sorting,
   filtering, and the small helpers everything else shares (`fileInfo` around
@@ -35,9 +35,10 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   of `App` so it can reach private state; only `qoqdir-test.exe` links it in,
   with the same compiled app code as `qoqdir.exe` (CMake's `app` object library),
   so the self-test checks the very code that ships.
-- `main.cpp`: command line, help box, message loop. It turns off Windows' "No Disk"
-  box and, after reading the command line, moves the working folder to System32,
-  so the start folder can still be renamed or ejected.
+- `main.cpp`: command line, the two help texts (F1's keys and `--help`), message
+  loop. It turns off Windows' "No Disk" box and, after reading the command line,
+  moves the working folder to System32, so the start folder can still be renamed
+  or ejected.
 - `crashlog.cpp`: writes `%TEMP%\qoqdir-crash.log` on a crash, a failed library
   check, an exception nothing caught or `abort()`, and a line saying where the
   window's thread is when it stops answering.
@@ -164,8 +165,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 - Keep it small: one mechanism rather than special cases, and nothing outside the
   spec without asking first.
-- No message boxes of our own in normal use. Errors go to the status bar with a
-  beep (`warn(text)`), never during the self-test.
+- No error boxes of our own: errors go to the status bar with a beep
+  (`warn(text)`), never during the self-test.
 - Anything that can block (reading a folder, `SHGetFileInfoW` on a real path, any
   network path) runs on a worker thread.
 - No exceptions of our own: nothing is thrown or caught in the app's code. The
@@ -178,7 +179,7 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `tests\exe-checks.ps1` checks each import, with a stand-in beside a copy of
   the exe for any Windows doesn't protect.
 - "Qoqdir" in titles and messages, lowercase `qoqdir` in file names.
-- Git stores every file with LF line endings, whatever the PC's own setting
+- Git stores every text file with LF line endings, whatever the PC's own setting
   (`.gitattributes`); Git for Windows shows them with CRLF in the working folder.
 - 4-space indent, lines up to about 120 columns, members end in `_`. Comments
   say why, not what.
