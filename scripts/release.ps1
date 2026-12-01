@@ -13,7 +13,7 @@ if ($PWD.Path.Contains(' ')) {
 # A build setting left in the environment would change the shipped exe where no check can see it: a compiler flag or
 # launcher CMake reads, another toolchain, or a folder GCC searches. Refuse to build with any of them set.
 foreach ($name in (Get-ChildItem Env:).Name) {
-    if ($name -match '^CMAKE_\w+_COMPILER_LAUNCHER$' -or
+    if ($name -match '^CMAKE_\w+_(COMPILER|LINKER)_LAUNCHER$' -or
         $name -in 'CC', 'CXX', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'RC', 'RCFLAGS', 'CMAKE_TOOLCHAIN_FILE', 'CPATH',
             'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'LIBRARY_PATH', 'GCC_EXEC_PREFIX', 'COMPILER_PATH') {
         throw "Unset $name first: it would change the shipped exe, and no check would catch it."

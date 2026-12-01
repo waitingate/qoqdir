@@ -656,14 +656,21 @@ std::wstring shortcutName(const std::wstring& folder) {
 }  // namespace
 
 bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask) {
-    // One save at a time: closing the window saves here and now while Ctrl+S's worker may still be writing (a folder
-    // on a server that is off is slow), and the two would leave a mix of both sets. The later one waits and wins.
-    // Windows' own lock: std::mutex links winpthreads in (35 KB).
-    static SRWLOCK saving = SRWLOCK_INIT;
-    AcquireSRWLockExclusive(&saving);
+    // One save at a time, in every window: closing one saves here and now while Ctrl+S's worker, its own or another
+    // window's, may still be writing (a folder on a server that is off is slow), and the two would leave a mix of both
+    // sets, or neither. The later one waits and wins. The windows are processes of their own, so the lock is a named
+    // mutex; one a window that stopped still held is free again (WAIT_ABANDONED).
+    HANDLE saving = CreateMutexW(nullptr, FALSE, kTabSaveLock);
+    if (saving) WaitForSingleObject(saving, INFINITE);
     struct Release {
-        ~Release() { ReleaseSRWLockExclusive(&saving); }
-    } one;
+        HANDLE lock;
+        ~Release() {
+            if (lock) {
+                ReleaseMutex(lock);
+                CloseHandle(lock);
+            }
+        }
+    } one{saving};
     // Asked while the lock is held, so that a save asked for later still waits for this one, but for 3 s at most: one
     // stuck writing to a server that is off would hold it, and the close's save waiting for it, for Windows' timeout.
     if (ask) {

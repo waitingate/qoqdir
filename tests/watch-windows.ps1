@@ -5,7 +5,8 @@
 # from the test's own process) are expected. A run still going after 30 minutes is ended.
 #
 #   powershell -File tests\watch-windows.ps1 -Exe build\qoqdir-test.exe
-param([Parameter(Mandatory)][string]$Exe, [string]$Log = (Join-Path $env:TEMP 'qoqdir-selftest.log'))
+# The log is in the temp folder as Windows gives it to the exe: TMP first, then TEMP.
+param([Parameter(Mandatory)][string]$Exe, [string]$Log = (Join-Path ([IO.Path]::GetTempPath()) 'qoqdir-selftest.log'))
 
 Add-Type @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;

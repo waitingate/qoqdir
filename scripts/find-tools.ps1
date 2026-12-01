@@ -12,4 +12,5 @@ if (-not (Get-Command g++ -ErrorAction SilentlyContinue)) {
 }
 
 function RunScript([string]$file) { powershell -NoProfile -ExecutionPolicy Bypass -File $file @args }
-$selfTestLog = "$env:TEMP\qoqdir-selftest.log"
+# In the temp folder as Windows gives it to the exe (TMP first, then TEMP), where the self-test writes it.
+$selfTestLog = Join-Path ([IO.Path]::GetTempPath()) 'qoqdir-selftest.log'

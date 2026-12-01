@@ -3500,6 +3500,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(left.size()) + L" file(s) there";
             return *savedAgain && left == std::vector<std::wstring>{L"1 sub.lnk"};
         });
+    // Another window is another process: its save holds the same lock, played here by this thread, and a save here
+    // waits for it to let go, or the two could leave a mix of both sets, or neither (5.7).
+    struct OtherWindow {
+        HANDLE lock = nullptr;            // held while its save "writes"
+        std::atomic<int> saved = 0;       // this window's save, on a worker, has returned
+    };
+    auto otherWindow = std::make_shared<OtherWindow>();
+    add(L"a save of the tabs waits while another window's save holds the lock (5.7)",
+        [=, this] {
+            deleteTree(path(L"tabsrace"));
+            otherWindow->lock = CreateMutexW(nullptr, FALSE, kTabSaveLock);
+            if (otherWindow->lock) WaitForSingleObject(otherWindow->lock, 0);
+            inBackground([dir = path(L"tabsrace"), sub = path(L"sub"), otherWindow] {
+                saveFolderShortcuts(dir, {sub});
+                ++otherWindow->saved;
+            });
+        },
+        [=, this] {
+            selfTest_->note = otherWindow->saved ? L"saved at once" : L"waiting";
+            return GetTickCount64() - selfTest_->startTick >= 500 && otherWindow->lock && !otherWindow->saved &&
+                   !exists(path(L"tabsrace\\1 sub.lnk"));
+        });
+    add(L"...and saves once that one lets go (5.7)",
+        [=] {
+            if (otherWindow->lock) {
+                ReleaseMutex(otherWindow->lock);
+                CloseHandle(std::exchange(otherWindow->lock, nullptr));
+            }
+        },
+        [=, this] { return otherWindow->saved == 1 && exists(path(L"tabsrace\\1 sub.lnk")); });
     add(L"(remove them)", [=, this] { deleteTree(path(L"tabsrace")); },
         [=, this] { return !exists(path(L"tabsrace")); });
     heardAgain(L"(until Windows reports changes again: it doesn't while those 300 saves send notices)");

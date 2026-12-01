@@ -367,5 +367,11 @@ Check ($title -eq 'Public' -and $box -eq [IntPtr]::Zero -and $p.ExitCode -eq 0 -
 $crashLog = Join-Path $temp 'qoqdir-crash.log'
 $crashed = if (Test-Path $crashLog) { (Get-Content -LiteralPath $crashLog -TotalCount 1) } else { '' }
 Check (-not $crashed) "no copy logged a crash or a hang$(if ($crashed) { ": $crashed" })"
-Remove-Item -LiteralPath $dir -Recurse -Force
+# A crash's whole log is shown, and the copies' folder kept for a look (the next run clears it first).
+if ($crashed) {
+  Get-Content -LiteralPath $crashLog | ForEach-Object { "  $_" }
+  "the copies' folder is kept: $dir"
+} else {
+  Remove-Item -LiteralPath $dir -Recurse -Force
+}
 FinishChecks

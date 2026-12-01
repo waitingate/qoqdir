@@ -111,6 +111,8 @@ std::optional<ShortcutTarget> shortcutTarget(const std::wstring& lnkPath);
 // that were there. Worker thread: a folder may be on a server that is off. With `ask`, the servers of the folders
 // and of 'dir' are asked first (unanswered): one that doesn't answer within 3 s makes it write nothing.
 bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask = false);
+// The lock a save of the tabs holds, shared by every Qoqdir window of the user's logon: a named mutex.
+inline constexpr wchar_t kTabSaveLock[] = L"Local\\qoqdir-tab-save";
 std::vector<std::wstring> savedFolders(const std::wstring& dir);   // the folders they lead to, in order
 // A bookmark: a shortcut to 'folder' in 'dir' (Bookmarks), named after the folder; one that is there already stays.
 bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder);

@@ -631,7 +631,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   Bookmarks\Tabs".
 - Closing a Qoqdir window with four or more tabs open asks "Save these tabs in
   Bookmarks\Tabs before closing?": Yes saves them (here and now, after any save
-  Ctrl+S still has going, so this set is all that is left) and closes, No
+  Ctrl+S still has going, in this window or another, so this set is all that
+  is left) and closes, No
   closes, Cancel keeps the window. If Yes can't save them all (a Bookmarks
   folder that can't be written), the window stays and the status bar says
   "Can't save every tab in Bookmarks\Tabs"; if a tab's server doesn't answer
@@ -1282,7 +1283,8 @@ result:
     would be, Yes to saving the tabs keeps the window and says they can't be
     saved; No lets it go and Cancel keeps it. A second save
     that starts while one is still writing waits for it, and leaves only its own
-    shortcuts; the next one also removes a "7 left.lnk.new" that a save cut
+    shortcuts; so does one while another window's save holds the lock (played
+    by the test); the next one also removes a "7 left.lnk.new" that a save cut
     short would leave. While a program sends shell notices, as these 300 shortcut saves
     do, Windows reports no other change to any program, and those changes are
     lost; so the test then makes a file each second until the list notices one.

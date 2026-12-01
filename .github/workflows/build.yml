@@ -49,7 +49,7 @@ jobs:
           # The self-test's own crash log lives in its folder, which stays behind only when a step crashed or hung.
           $logs = 'qoqdir-selftest.log', 'qoqdir-crash.log', 'qoqdir-selftest\qoqdir-crash.log'
           foreach ($f in $logs) {
-            $p = Join-Path $env:TEMP $f
+            $p = Join-Path ([IO.Path]::GetTempPath()) $f   # as Windows gives it to the exe: TMP first
             if (Test-Path $p) { Copy-Item $p (Join-Path 'logs' ($f -replace '\\', '-')) }
           }
           Get-ChildItem logs
