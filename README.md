@@ -2,7 +2,7 @@
 
 A small, fast file explorer for Windows 10/11 with tabs, a folder tree and a
 detail list, made so that a slow disk or a dead server can't hold up the window.
-It is meant to be started from Windows Terminal. One portable exe of about 650
+It is meant to be started from Windows Terminal. One portable exe of about 700
 KB, written in C++ and plain Win32: no runtime, no installer, and no network
 code (no updates, no telemetry).
 

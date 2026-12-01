@@ -85,7 +85,7 @@ cmake -S . -B build -G Ninja      # once; Release unless told otherwise
 cmake --build build
 ```
 
-`qoqdir.exe` is statically linked: one file of about 600 KB, with no DLLs beside
+`qoqdir.exe` is statically linked: one file of about 700 KB, with no DLLs beside
 it. GCC's runtime checks are on, so a bad index or a signed integer overflow
 stops the program and writes the reason to `%TEMP%\qoqdir-crash.log` instead of
 running on with wrong data. A build to step through with `gdb` (it comes with
