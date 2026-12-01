@@ -336,7 +336,8 @@ HGLOBAL globalCopy(const void* bytes, size_t size) {
     return h;
 }
 
-// Puts the bytes into a data object as 'format', which then owns them; false if it took nothing.
+}  // namespace
+
 bool setData(IDataObject* data, UINT format, const void* bytes, size_t size) {
     FORMATETC fmt{CLIPFORMAT(format), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
     STGMEDIUM med{};
@@ -347,8 +348,6 @@ bool setData(IDataObject* data, UINT format, const void* bytes, size_t size) {
     ReleaseStgMedium(&med);
     return false;
 }
-
-}  // namespace
 
 bool copyToClipboard(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool cut) {
     Com<IDataObject> obj = shellObject<IDataObject>(owner, dir, items);

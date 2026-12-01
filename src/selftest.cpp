@@ -290,23 +290,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto noData = [this] { selfTest_->note = L"no data object"; };
     // What an older program's drag carries: its file list in ANSI (DROPFILES.fWide false), in the code page.
     auto ansiDrag = [](const std::wstring& p) {
-        Com<IDataObject> data;
-        if (FAILED(SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put())))) return data;
         int n = WideCharToMultiByte(CP_ACP, 0, p.c_str(), -1, nullptr, 0, nullptr, nullptr);   // with its zero
-        HGLOBAL h = GlobalAlloc(GHND, sizeof(DROPFILES) + size_t(n) + 1);                      // and the list's
-        if (auto* files = h ? static_cast<DROPFILES*>(GlobalLock(h)) : nullptr) {
-            files->pFiles = sizeof(DROPFILES);
-            WideCharToMultiByte(CP_ACP, 0, p.c_str(), -1, reinterpret_cast<char*>(files + 1), n, nullptr, nullptr);
-            GlobalUnlock(h);
-        }
-        FORMATETC fmt{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-        STGMEDIUM med{};
-        med.tymed = TYMED_HGLOBAL;
-        med.hGlobal = h;
-        if (!h || FAILED(data->SetData(&fmt, &med, TRUE))) {
-            if (h) GlobalFree(h);
+        std::string files(sizeof(DROPFILES) + size_t(n) + 1, '\0');                             // and the list's
+        DROPFILES head{};
+        head.pFiles = sizeof head;   // where the list starts
+        memcpy(files.data(), &head, sizeof head);
+        WideCharToMultiByte(CP_ACP, 0, p.c_str(), -1, files.data() + sizeof head, n, nullptr, nullptr);
+        Com<IDataObject> data;
+        if (SUCCEEDED(SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()))) &&
+            !setData(data.get(), CF_HDROP, files.data(), files.size()))
             data.reset();
-        }
         return data;
     };
     auto caption = [this](int index) {   // a tab's name as the tab bar shows it
@@ -809,14 +802,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     };
     auto textDrag = [](const std::wstring& text) {   // what a drag of text carries
         Com<IDataObject> data;
-        SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()));
-        size_t bytes = (text.size() + 1) * sizeof(wchar_t);
-        STGMEDIUM med{};
-        med.tymed = TYMED_HGLOBAL;
-        med.hGlobal = GlobalAlloc(GMEM_FIXED, bytes);
-        memcpy(med.hGlobal, text.c_str(), bytes);
-        FORMATETC format{CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-        if (data) data->SetData(&format, &med, TRUE);
+        if (SUCCEEDED(SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()))) &&
+            !setData(data.get(), CF_UNICODETEXT, text.c_str(), (text.size() + 1) * sizeof(wchar_t)))
+            data.reset();
         return data;
     };
     const Answers copied{DROPEFFECT_COPY, DROPEFFECT_COPY, DROPEFFECT_COPY};
@@ -2579,6 +2567,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    list_.selectedNames() == std::vector<std::wstring>{L"file1.txt"} && statusHas(L"no such folder");
         });
     add(L"(close that one too)", [=, this] { closeTab(active_); }, oneTabHome);
+    // A file dragged over the tab right of the current one, entering and moving on it: what the tab let it do, and how
+    // long the window was busy with it. Both steps that use it want it refused, at once.
+    auto dragOverNextTab = [=, this] {
+        POINTL cursor = tabPoint(active_ + 1);
+        Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+        dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
+        keyMs = 1e9;
+        if (!data) return noData();
+        t0 = nowMs();
+        tabDrop_->DragEnter(data.get(), MK_LBUTTON, cursor, &dragEffect);
+        DWORD over = DROPEFFECT_COPY;
+        tabDrop_->DragOver(MK_LBUTTON, cursor, &over);
+        dragEffect |= over;   // refused as the drag enters, and as it moves
+        tabDrop_->DragLeave();
+        keyMs = nowMs() - t0;
+        selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+    };
+    auto refusedAtOnce = [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; };
     // A tab whose folder was shown, on a server that stopped answering since: its drop target, asked for on the window
     // thread, would hold the window for Windows' timeout. A worker asks the server first, and the tab waits (4.1).
     add(L"(a tab on a share whose server stopped answering after its folder was shown)",
@@ -2587,23 +2593,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             tabs_[size_t(active_) + 1].unavailable = false;
         },
         [=, this] { return tabs_.size() == 2; });
-    add(L"a drag over a tab whose server stopped answering is refused at once, not waited for (4.1)",
-        [=, this] {
-            POINTL cursor = tabPoint(active_ + 1);
-            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
-            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make
-            keyMs = 1e9;
-            if (!data) return noData();
-            t0 = nowMs();
-            tabDrop_->DragEnter(data.get(), MK_LBUTTON, cursor, &dragEffect);
-            DWORD over = DROPEFFECT_COPY;
-            tabDrop_->DragOver(MK_LBUTTON, cursor, &over);
-            dragEffect |= over;
-            tabDrop_->DragLeave();
-            keyMs = nowMs() - t0;
-            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
-        },
-        [=, this] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    add(L"a drag over a tab whose server stopped answering is refused at once, not waited for (4.1)", dragOverNextTab,
+        refusedAtOnce);
     auto waited = std::make_shared<std::wstring>();
     add(L"...and it takes a drop once a worker has found its server answering, in that drag only (4.1)",
         [=, this] {
@@ -2625,21 +2616,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a drag over a tab whose folder was never shown is refused at once (nobody has checked that folder)",
         [=, this] {
             newTab(path(L"made"), false);   // a second tab, right of the current one, as from --tab= or a middle-click
-            POINTL cursor = tabPoint(active_ + 1);
-            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
-            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make (as in Rust)
-            keyMs = 1e9;
-            if (!data) return noData();
-            t0 = nowMs();
-            tabDrop_->DragEnter(data.get(), MK_LBUTTON, cursor, &dragEffect);
-            DWORD over = DROPEFFECT_COPY;
-            tabDrop_->DragOver(MK_LBUTTON, cursor, &over);
-            dragEffect |= over;   // refused as the drag enters, and as it moves
-            tabDrop_->DragLeave();
-            keyMs = nowMs() - t0;
-            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+            dragOverNextTab();
         },
-        [=, this] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+        refusedAtOnce);
     add(L"(show that tab once)", [=, this] { switchTab(active_ + 1); }, [=, this] { return at(path(L"made")); });
     add(L"(and come back)", [=, this] { switchTab(active_ - 1); }, [=, this] { return at(dir); });
     add(L"dropping a file on a tab puts it in that tab's folder; while the file is over it, that tab shows as the "

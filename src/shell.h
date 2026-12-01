@@ -59,6 +59,8 @@ void invokeVerb(HWND owner, IContextMenu* menu, const char* verb);
 
 // ---------------------------------------------------------------- file operations
 
+// Puts the bytes into a data object as `format`, which then owns them; false if it took nothing.
+bool setData(IDataObject* data, UINT format, const void* bytes, size_t size);
 // False when the clipboard could not be set: a path too long for the shell, or another program holds it.
 bool copyToClipboard(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool cut);
 void pasteInto(HWND owner, const std::wstring& dir, bool shortcuts = false);   // shortcuts: "Paste shortcut"
