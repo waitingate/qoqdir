@@ -31,7 +31,7 @@ const char* exeBase = nullptr;
 SIZE_T exeSize = 0;
 bool logged = false;
 
-// "exe+0x1234" for an address in the exe; the bare address for one in a system DLL or a shell extension.
+// "exe+0x1234" for an address in the exe; "0x... (outside the exe)" for one in a system DLL or a shell extension.
 const char* describe(const void* p, char* out, size_t size) {
     auto a = static_cast<const char*>(p);
     if (a >= exeBase && a < exeBase + exeSize)

@@ -1,4 +1,4 @@
-// Tests for the path and folder rules. Run: ctest --test-dir build  (or build\unit_tests.exe)
+// Tests for the path and folder rules. Run: build\unit_tests.exe (ctest --test-dir build runs the self-test too).
 #include "crashlog.h"
 #include "folder.h"
 
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
         GetEnvironmentVariableW(L"SystemRoot", windir, MAX_PATH);
         CHECK(samePath(normalizePath(expandVars(L"%SystemRoot%")), windir));
     }
-    // A folder may really be named "%TEMP%": only typed text has its variables expanded (P14).
+    // A folder may really be named "%TEMP%": only typed text has its variables expanded (5.3).
     CHECK_EQ(normalizePath(L"C:\\a\\%TEMP%\\.\\sub"), L"C:\\a\\%TEMP%\\sub");
     CHECK_EQ(resolveArgument(L"C:\\a\\%TEMP%"), L"C:\\a\\%TEMP%");   // "qoqdir ." in such a folder
     // and a relative name ("qoqdir x\%TEMP%"), which goes through the current folder

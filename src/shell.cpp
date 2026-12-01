@@ -752,8 +752,8 @@ DWORD WINAPI worker(void* job) {
     return 0;
 }
 
-// What post() handed over that no window procedure has taken yet, with its message, under Windows' own lock (as
-// saveFolderShortcuts'). Never freed: a worker can still post while the process ends, after static objects are gone.
+// What post() handed over that no window procedure has taken yet, with its message, under Windows' own lock (a
+// std::mutex links winpthreads in). Never freed: a worker can post while the process ends, after static objects go.
 SRWLOCK g_handedLock = SRWLOCK_INIT;
 auto& g_handed = *new std::vector<std::pair<UINT, const void*>>;
 }  // namespace

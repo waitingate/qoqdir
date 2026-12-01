@@ -262,7 +262,6 @@ private:
     UINT dpi_ = 96;
     int rowHeight_ = 0, tabHeight_ = 0;
     int treeWidth_ = 220;           // in 96-DPI units
-    int splitterX_ = 0;
     RECT lines_[2] = {};            // where drawLines draws (layout)
     static constexpr int kSplitterWidth = 5;   // in 96-DPI units
     bool treeShown_ = true;         // Ctrl+B hides the tree and the splitter (5.5)

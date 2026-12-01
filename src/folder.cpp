@@ -80,9 +80,9 @@ std::wstring withoutDots(const std::wstring& p) {
 
 const wchar_t kBlanks[] = L" \t\r";   // "\r": a line of the notes, as their box gives them, ends in one
 
-std::wstring_view trimmed(std::wstring_view s) {
-    size_t from = s.find_first_not_of(kBlanks);
-    return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(kBlanks) - from + 1);
+std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks = kBlanks) {
+    size_t from = s.find_first_not_of(blanks);
+    return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(blanks) - from + 1);
 }
 
 // Pointer to the extension inside name (".txt"), or to the terminating zero. As Windows finds one: none with a blank or
@@ -181,11 +181,7 @@ bool isRelativePath(const std::wstring& text) {
 }
 
 std::wstring normalizePath(std::wstring p) {
-    auto junk = [](wchar_t c) { return c == L' ' || c == L'\t' || c == L'"'; };
-    while (!p.empty() && junk(p.back())) p.pop_back();
-    size_t start = 0;
-    while (start < p.size() && junk(p[start])) ++start;
-    p.erase(0, start);
+    p = std::wstring(trimmed(p, L" \t\""));   // blanks and quotes round it go
     if (p.empty() || equalNoCase(p.c_str(), -1, L"This PC", -1)) return L"";
     std::replace(p.begin(), p.end(), L'/', L'\\');
     p = plainPath(p);
@@ -723,9 +719,7 @@ ItemFilter::ItemFilter(const std::wstring& text) : text_(text) {
     std::wstring lower = toLower(text) + L';';
     for (size_t at = 0, end; (end = lower.find(L';', at)) != std::wstring::npos; at = end + 1) {
         // Spaces round a pattern ("*.jpg ; *.png") are no part of it: no name ends in one.
-        size_t start = lower.find_first_not_of(L' ', at), stop = end;   // never past the ';'
-        while (stop > start && lower[stop - 1] == L' ') --stop;
-        patterns_.push_back(lower.substr(start, stop - start));
+        patterns_.emplace_back(trimmed(std::wstring_view(lower).substr(at, end - at), L" "));
     }
 }
 

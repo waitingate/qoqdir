@@ -80,7 +80,8 @@ void deleteWordBefore(HWND edit) {
     SendMessageW(edit, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(L""));
 }
 
-// A shortcut's target that opens in a tab: a folder path, or This PC (""). Anything else is for Windows.
+// A shortcut's target that opens in a tab: a full path, of a folder or a file (the loader tells which, on its thread),
+// or This PC (""). Anything else is for Windows.
 bool opensInTab(const std::optional<ShortcutTarget>& target) {
     return target && (target->path.empty() || isAbsolutePath(target->path));
 }
@@ -497,7 +498,6 @@ void App::layout() {
         InvalidateRect(wnd_, &lines_[i], TRUE);
     }
     place(list_.hwnd(), listX, y, w - listX, bodyH);
-    splitterX_ = treeW;
     RECT bar{};
     GetClientRect(tabBar_, &bar);
     if (d) EndDeferWindowPos(d);
@@ -832,7 +832,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_CLOSE: {
         // A window going with many tabs offers to save them, so a set isn't lost by one click (5.7). Saved here and
-        // now: a worker would die with the window. A self-test never asks.
+        // now: when that fails the window stays and says so (closeWith). A self-test never asks.
         if (asking_) return 0;   // a second close while the question is up (a script's WinClose) would save twice
         // A rename box open then is closed as Esc closes it, dropping the name typed so far (4.2), whatever follows:
         // the question below would take the focus and so give that name to the file, even when the answer is Cancel,

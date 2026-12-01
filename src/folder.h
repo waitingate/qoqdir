@@ -48,7 +48,7 @@ bool isPowerShellPrompt(std::wstring_view text);
 // The command line: qoqdir [switches] [folders...] (see 5.10 in docs/SPEC.md).
 struct CommandLine {
     std::vector<std::wstring> folders;   // -t= / --tab= folders and plain folders, in order, each once
-    bool help = false;                   // -h or -?
+    bool help = false;                   // -h, --help or -?
     bool selfTest = false;               // --selftest
     std::wstring error;                  // a mistake to show with the help
 };

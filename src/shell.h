@@ -37,7 +37,7 @@ std::wstring knownFolder(REFKNOWNFOLDERID id);
 
 // ---------------------------------------------------------------- menus
 
-// One item, given by its full path, as a shell data object (what copy, drag and drop hand around).
+// One item, given by its full path, as a shell data object, as copy and drag hand them around (the self-test's drags).
 Com<IDataObject> dataObject(HWND owner, const std::wstring& path);
 // Below, taking the list's items (not paths) spares the shell a disk query per item.
 // Context menus for items of one folder, for one item by its full path, or for a folder's background.

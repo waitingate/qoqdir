@@ -63,8 +63,8 @@ public:
     // The line under each row (5.2): drawn while the list paints, in this colour (CLR_NONE: none).
     void setLineColor(COLORREF color);
     COLORREF lineColor() const { return lineColor_; }
-    // The own icons read so far for the folder shown (the self-test).
     int arrivalSorts() const { return arrivalSorts_; }   // listings it had to sort itself, as they came (the self-test)
+    // The own icons read so far for the folder shown (the self-test).
     size_t ownIconCount() const { return ownIcons_.size(); }
     bool ownIconKnown(const std::wstring& name) const { return ownIcons_.count(name) > 0; }
     // The row at a screen point, or -1: none over the column header, which Windows' hit test gives to the first row or

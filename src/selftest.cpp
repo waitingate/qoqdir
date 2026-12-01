@@ -632,7 +632,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             RECT rc{};
             GetClientRect(wnd_, &rc);
             int y = rc.bottom / 2, before = treeWidth_;
-            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(splitterX_ + 1, y));
+            // Just right of the tree, where the line above the notes (lines_[1]) ends.
+            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(lines_[1].right + 1, y));
             SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(rc.right + 1000, y));
             *drag = {before, treeWidth_};
             SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(scale(before, dpi_), y));   // and back
@@ -730,7 +731,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             UpdateWindow(wnd_);   // nothing left to draw from the steps before
             RECT was = lines_[0];
             int y = (was.top + was.bottom) / 2, x = scale(treeWidth_, dpi_);
-            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(splitterX_ + 1, y));
+            SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(lines_[1].right + 1, y));
             SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x + scale(2, dpi_), y));   // one step of a slow drag
             HRGN todo = CreateRectRgn(0, 0, 0, 0);
             GetUpdateRgn(wnd_, todo, FALSE);
@@ -745,7 +746,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto lift = std::make_shared<std::pair<int, int>>();
     add(L"dragging the line above the notes changes their height, the tree keeping its least, and back (5.12)",
         [=, this] {
-            int x = splitterX_ / 2, before = notesHeight_, back = lines_[0].bottom - scale(before, dpi_);
+            int x = lines_[1].right / 2, before = notesHeight_, back = lines_[0].bottom - scale(before, dpi_);
             SendMessageW(wnd_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, lines_[1].top));
             SendMessageW(wnd_, WM_MOUSEMOVE, MK_LBUTTON, MAKELPARAM(x, 0));
             *lift = {before, notesHeight_};
@@ -2177,7 +2178,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(dir) && !list_.hasFolder(L"%TEMP%"); });
 
-    // Reliability plan: hidden items, the filter during a load, a refresh queued before a failure.
+    // Hidden items, the filter during a load, a refresh queued before a failure.
     add(L"(add a hidden file and a hidden folder)",
         [=, this] {
             writeFile(path(L"secret.txt"));

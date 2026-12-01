@@ -1,5 +1,5 @@
 #pragma once
-// Shared includes, and owners that free every Windows resource the app holds. (UNICODE and NOMINMAX
+// Shared includes, and owners that free the app's COM objects, ID lists, menus and fonts. (UNICODE and NOMINMAX
 // come from CMakeLists.txt.)
 
 #include <windows.h>
@@ -56,7 +56,7 @@ struct FontDeleter {
 };
 using Font = std::unique_ptr<std::remove_pointer_t<HFONT>, FontDeleter>;
 
-// The app's name: window title, settings file, logs. (The exe name is set in CMakeLists.txt.)
+// The app's name: window class, box titles, the settings, notes and log files. (The exe name is set in CMakeLists.txt.)
 constexpr wchar_t kAppName[] = L"Qoqdir";
 
 inline std::wstring exePath() {
