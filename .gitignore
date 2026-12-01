@@ -1,4 +1,4 @@
-# Build output (rebuilt from source), also from a build with g++ alone (README.md)
+# Build output (rebuilt from source), also from a build with g++ alone (docs/BUILDING.md)
 /build/
 /build-*/
 # CLion's and Visual Studio's default CMake folders (a comment after a rule would be part of it)
@@ -13,6 +13,7 @@
 
 # What the program writes next to its exe when run from here, and logs
 *.ini
+qoqdir-notes.txt
 Bookmarks/
 *.lnk
 *.url
