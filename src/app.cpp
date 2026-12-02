@@ -1360,7 +1360,7 @@ void App::onLoaded(Listing&& listing, UINT generation) {
         queueRefresh(list_.dir(), false, queued_.view.asks() ? ViewState{} : std::move(p.view));
         return;
     }
-    // A move's hint (5.3), said once it lands; an error takes its place. A move still out keeps its own.
+    // A move's hint (5.4), said once it lands; an error takes its place. A move still out keeps its own.
     const wchar_t* hint = moving ? nullptr : std::exchange(lateHint_, nullptr);
     Tab& t = tab();
 
@@ -1396,7 +1396,7 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     if (t.forward.size() > kMaxHistory) t.forward.erase(t.forward.begin());
 
     ViewState view = std::move(p.view);
-    if (!listing.file.empty()) {   // the tab's own folder turned out to be a file (5.10)
+    if (!listing.file.empty()) {   // the tab's own folder turned out to be a file (4.3)
         view = ViewState::selecting(listing.file);
         // Another folder than the one a refresh began in, so it starts unfiltered (5.4). A tab switch cleared the
         // filter as it began, and what was typed since stays.

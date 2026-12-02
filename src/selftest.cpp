@@ -1206,7 +1206,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(a file to rename)", [=, this] { writeFile(path(L"spaced.txt")); refresh(); },
         [=, this] { return idle() && listed(L"spaced.txt"); });
     add(L"after a rename that Windows names otherwise than typed (it drops trailing spaces), the item it made is "
-        L"selected (5.4)",
+        L"selected (4.6)",
         [=, this] {
             SetFocus(list_.hwnd());
             list_.select({L"spaced.txt"}, L"spaced.txt");
@@ -1586,7 +1586,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(path(L"sub")) && windowText(address_) == L"typed meanwhile"; });
     firstTab();
-    add(L"...and so does one whose folder turns out not to be available (4.3)",
+    add(L"...and so does one whose folder turns out not to be available (5.3)",
         [=, this] {
             switchTab(1);
             SetWindowTextW(address_, L"typed meanwhile");
@@ -1953,7 +1953,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(generation_ - *readsBefore) + L" read(s)";
             return at(path(L"Bookmarks")) && !refreshQueued_ && generation_ == *readsBefore + 2;
         });
-    add(L"...not even when the move lands on the folder that refresh was reading (4.5)",
+    add(L"...not even when the move lands on the folder that refresh was reading",
         [=, this] {
             *readsBefore = generation_;
             refresh();
@@ -3170,7 +3170,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             TreeView_Expand(tree_.hwnd(), one(), TVE_EXPAND);
         },
         [=, this] { return TreeView_GetChild(tree_.hwnd(), one()) != nullptr; });   // "deep" is shown
-    add(L"collapsing a folder while F5 reads it again leaves it collapsed, with its arrow (4.5)",
+    add(L"collapsing a folder while F5 reads it again leaves it collapsed, with its arrow (5.5)",
         [=, this] {
             TreeView_SelectItem(tree_.hwnd(), one());   // open, with "deep"
             selfTestKey(VK_F5);                                        // reads every open node again, "one" among them
@@ -3943,7 +3943,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             list_.setSort(SortKey::Name, true);
         },
         [=, this] { return list_.count() == 10000 && keyMs < 200; });   // 4.7: each under 0.1 s, with a margin
-    add(L"sorts 10,000 files with all of them selected, and they stay selected (4.7)",
+    add(L"sorts 10,000 files with all of them selected, and they stay selected (4.7, 5.4)",
         [=, this] {
             list_.selectAll();
             keyMs = 0;
@@ -4345,7 +4345,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"big")) && active_ == 1 && !refreshQueued_ && generation_ == *reads + 2; });
     // The move's own hint, said once it lands (5.3), is still to come when the switch's read fails before it.
     firstTab();
-    add(L"a hint of the move waits for it when the switch's read fails first (5.3)",
+    add(L"a hint of the move waits for it when the switch's read fails first (5.4)",
         [=, this] {
             overtake(L"sub");
             lateHint_ = L"the move's own hint";
@@ -4367,7 +4367,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"big")) && active_ == 1; });
     add(L"(close that tab)", [=, this] { closeTab(1); }, oneTabHome);
     // A refresh a move replaced goes with the move: if the move fails, the refresh is asked for again (4.5).
-    add(L"a refresh that a failed move replaced is asked for again (4.5)",
+    add(L"a refresh that a failed move replaced is asked for again",
         [=, this] {
             *reads = generation_;
             refresh();
@@ -4378,7 +4378,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // starts unfiltered (5.4). Stood in for by what the read would bring back: a folder that is shown can't be removed
     // and made again at once while its watch holds it.
     add(L"(on to sub)", [=, this] { open(path(L"sub"), Nav::New); }, [=, this] { return at(path(L"sub")); });
-    add(L"a refresh that finds a file in its folder's place shows the folder that file is in, unfiltered (5.10)",
+    add(L"a refresh that finds a file in its folder's place shows the folder that file is in, unfiltered (4.3)",
         [=, this] {
             SetWindowTextW(filter_, L"nothing like it");
             refresh();
@@ -4522,7 +4522,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             refresh();
         },
         [=, this] { return idle() && listed(kProbe); });
-    add(L"Enter on a program starts it, in its own folder (5.4)",
+    add(L"Enter on a program starts it, in its own folder",
         [=, this] {
             SetFocus(list_.hwnd());
             list_.select({kProbe}, kProbe);
@@ -4534,7 +4534,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=] { return bookmarkNodes() == L"one,two,probe,sub"; });
     // A middle-click opens a folder in a new tab, as in the list; it is no way to start a program (5.5).
     auto tabsThen = std::make_shared<size_t>(0);
-    add(L"a middle-click on a program's bookmark in the tree starts nothing and opens no tab (5.5)",
+    add(L"a middle-click on a program's bookmark in the tree starts nothing and opens no tab (5.6)",
         [=, this] {
             DeleteFileW(said.c_str());
             *tabsThen = tabs_.size();

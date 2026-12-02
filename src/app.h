@@ -282,7 +282,7 @@ private:
     std::function<int(const std::wstring&)> answers_;   // a test's answer to that, or "Open N files?", for the user
     int notesHeight_ = 190;         // in 96-DPI units; their splitter sets it
     bool notesVisible() const { return notes_ && treeShown_ && notesShown_; }
-    bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.3)
+    bool hintedFilter_ = false, hintedUp_ = false;   // the two things Explorer users don't expect, said once (5.4)
     Splitter dragging_ = kNoSplitter;   // the splitter being moved
     bool asking_ = false;          // the "Save these tabs?" box is up: a second WM_CLOSE is ignored (5.7)
     bool lossTold_ = false;        // a close was held back once: the notes can't be saved (5.12)

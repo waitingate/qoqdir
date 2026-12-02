@@ -43,8 +43,8 @@ of the bar for a new one, and drag a tab to move it.
 
 ### Typing filters the list
 
-Start typing and the list narrows to the names that match, at about 10 ms a key
-in a folder of 10,000 files. Patterns work too, several at once
+Start typing and the list narrows to the names that match, in well under a
+tenth of a second a key in a folder of 10,000 files. Patterns work too, several at once
 (`*.pdf; *.mp4`). A word from an input method goes in whole. Esc shows all
 again.
 
@@ -101,8 +101,8 @@ keep working when the drive gets another letter.
   aside), so it runs from a flash drive, with nothing in the registry or
   AppData.
 
-On the PC it is built on, a folder of 10,000 files loads in about 50 ms and
-sorts in about 5 ms. System32's 5,000 items are on screen 0.1 to 0.2 s after the
+On an ordinary laptop with an SSD, a folder of 10,000 files loads in under 0.1 s
+and sorts in about 10 ms. System32's 5,000 items are on screen 0.1 to 0.2 s after the
 start, with about 30 MB of memory in use. Every change has to pass a self-test
 of about 560 steps that drives the real program from inside, with speed limits
 among them.

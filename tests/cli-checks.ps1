@@ -52,7 +52,7 @@ public class QoqdirHelp {
   public static bool OnScreen(IntPtr h) { return MonitorFromWindow(h, 0) != IntPtr.Zero; }   // MONITOR_DEFAULTTONULL
   // Runs a command line. flags 8 (DETACHED_PROCESS): no console, so what starts has no terminal in reach, as from a
   // shortcut. show 4 (SW_SHOWNOACTIVATE): a window that takes no focus, so the checks never pull the keyboard away
-  // from whoever is typing (7.2). Returns the process id, 0 when it didn't start.
+  // from whoever is typing (7.3). Returns the process id, 0 when it didn't start.
   public static int Start(string cmd, uint flags, short show) { return Start(cmd, flags, show, 0, 0, 0, 0); }
   // The same with a place and size for its window (w > 0), as Open in new window gives one (5.8).
   public static int Start(string cmd, uint flags, short show, int x, int y, int w, int h) {

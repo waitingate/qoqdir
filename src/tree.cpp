@@ -358,7 +358,7 @@ bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut, bool* k
     }
     case TVN_ITEMEXPANDEDW: {
         // Forget the subfolders of a collapsed node: the next expand reads them fresh. A read of them still in
-        // flight (F5, a drag held over it) is dropped too: its result would open the node again (4.5).
+        // flight (F5, a drag held over it) is dropped too: its result would open the node again (5.5).
         auto* tv = reinterpret_cast<NMTREEVIEWW*>(nm);
         if (tv->action & TVE_COLLAPSE) {
             forgetReads(tv->itemNew.hItem);

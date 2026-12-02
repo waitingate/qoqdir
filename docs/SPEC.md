@@ -175,7 +175,10 @@ These describe what the user sees. Each must hold in every situation.
   ask (5.7) would take the focus and so give the file that name.
 
 ### 4.3 Tabs keep their folder
-- A tab never changes its folder by itself. If the folder is unavailable
+- A tab never changes its folder by itself, but for one whose folder has become
+  a file (a refresh or a tab switch finds one there): that one shows the file's
+  folder with the file selected, as a tab made on a file does.
+  If the folder is unavailable
   (deleted, drive removed, network not connected yet), the tab stays on it with an
   empty list, and the status bar says
   `"<folder>" is not available: <Windows error text>   (F5 tries again)`.
@@ -463,7 +466,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - Click a column header to sort, and click again to reverse. Name and Type start A
   to Z, Date and Size start with the newest or largest. Numbers in names sort
   naturally (`file2` before `file10`), ties go by name, and Type sorts by the type
-  text shown in the column. The header shows the sort arrow.
+  text shown in the column. The header shows the sort arrow. What is selected
+  stays selected.
 - Hidden files are hidden unless "show hidden" is on (Ctrl+H; the status bar says
   "Showing hidden files" or "Hiding hidden files").
 - Filter: typing a character while the list has the focus moves it into the
@@ -473,7 +477,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   several (`*.jpg; *.png`), the blanks round each no part of it. Matches show
   from the top, except that a highlighted item that matches stays highlighted
   and in view. Esc clears the filter, Down moves to the list, and Enter opens
-  the focused item. Going to another folder clears the filter; refreshing the
+  the focused item. Going to another folder clears the filter as the move
+  starts, and letters typed while that folder loads filter it; refreshing the
   same folder keeps it. A folder that fails to open leaves the filter of the
   folder still shown, also when that move took over from another that was
   still loading.
@@ -664,7 +669,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   both ways. Paste is Windows' own paste (progress, conflicts, undo). The status
   bar says "N item(s) copied" or "N item(s) cut".
 - Delete goes to the Recycle Bin without a question; Shift+Delete deletes for
-  good after Windows' question.
+  good after Windows' question. Where there is no Recycle Bin (a network share,
+  some USB sticks), Windows asks before it deletes for good.
 - Rename: F2 (5.4). On a name already taken Windows asks, as in Explorer, whether
   to use "b (2).txt", and it asks about a changed extension too. The self-test
   never shows a box that waits (7.2), so those are checked by hand.
@@ -879,7 +885,10 @@ that is on a monitor.
   go to or to run (5.3).
 - Ctrl+Enter takes the line the caret is in (with lines selected, the first of
   them) to the address bar and goes on
-  from there, as if it had been typed (5.3): a folder opens, a command runs. An
+  from there, as if it had been typed (5.3): a folder opens, a command runs.
+  It goes on from the folder shown when it was taken: when another tab came
+  up while it asked, a command runs in that folder all the same, and a
+  shortcut to a folder opens it in a background tab. An
   empty line, or one of only blanks and quotes, does nothing. The line is not
   left in the address bar, however it ends (a path that can't be read, a
   program not found, a no): the folder's path is back there at once, as Enter
@@ -1288,7 +1297,8 @@ result:
 37. A 10,000-file folder loads within the target of 4.7.
 38. Filtering while scrolled to the bottom shows the matches from the top.
 39. Filtering and sorting 10,000 files are within the targets of 4.7, sorting
-    also with all of them selected, which then stay selected. A folder's read
+    also with all of them selected, which then stay selected. Each speed step
+    allows twice its target, as a busy PC can be slower. A folder's read
     comes back sorted, so the window does not sort it again, unless the sort
     changed while it was read: then it shows in the new order.
 40. Copying 10,000 selected files to the clipboard is within the target of 4.7,
