@@ -5510,8 +5510,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"a window thread stuck for 7 s leaves a line in the crash log naming where it is",
         [=] { crashLog = readCrashLog(); Sleep(7000); },
-        [=] {
+        [=, this] {
             std::string added = readCrashLog().substr(crashLog.size());
+            selfTest_->note.assign(added.begin(), added.begin() + std::min<ptrdiff_t>(ptrdiff_t(added.size()), 300));
+            std::replace_if(selfTest_->note.begin(), selfTest_->note.end(), [](wchar_t c) { return c < L' '; }, L' ');
             return added.find("Not responding") != std::string::npos && added.find("exe+0x") != std::string::npos;
         }, 15000);
 
