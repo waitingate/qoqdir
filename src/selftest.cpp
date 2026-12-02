@@ -1112,6 +1112,44 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             refresh();
         },
         [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    add(L"with a \"New folder\" there, Ctrl+Shift+N makes \"New folder (2)\" and starts renaming it (5.8)",
+        [=, this] {
+            CreateDirectoryW(path(L"New folder").c_str(), nullptr);
+            SetFocus(list_.hwnd());
+            selfTestKey('N', true, true);
+        },
+        [=, this] {
+            return idle() && list_.renaming() && list_.focusedName() == L"New folder (2)" &&
+                   isDirectory(path(L"New folder (2)"));
+        });
+    add(L"(cancel that rename and remove both folders)",
+        [=, this] {
+            cancelRename();
+            RemoveDirectoryW(path(L"New folder").c_str());
+            RemoveDirectoryW(path(L"New folder (2)").c_str());
+            refresh();
+        },
+        [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    // A click on a column header sorts by it (5.4): names and types start A to Z, dates and sizes with the newest or
+    // largest, and a second click on the same column turns the order round. The list's own notice, as a click sends it.
+    auto sortsSeen = std::make_shared<std::wstring>();
+    add(L"a column header's click sorts by it, dates and sizes newest or largest first, and a second click turns the "
+        L"order round (5.4)",
+        [=, this] {
+            sortsSeen->clear();
+            list_.setSort(SortKey::Name, true);   // as a run starts
+            for (SortKey key : {SortKey::Size, SortKey::Size, SortKey::Modified, SortKey::Name, SortKey::Name,
+                                SortKey::Type, SortKey::Name}) {
+                NMLISTVIEW click{};
+                click.hdr = {list_.hwnd(), UINT_PTR(GetDlgCtrlID(list_.hwnd())), UINT(LVN_COLUMNCLICK)};
+                click.iSubItem = int(key);
+                onNotify(&click.hdr);
+                *sortsSeen += std::to_wstring(int(list_.sortKey())) + (list_.sortAscending() ? L"+ " : L"- ");
+            }
+            selfTest_->note = *sortsSeen;
+        },
+        // Size, Size again, Modified, Name, Name again, Type, Name: the last leaves the list as it was, by name A to Z.
+        [=] { return *sortsSeen == L"3- 3+ 1- 0+ 0- 2+ 0+ "; });
     add(L"F2 selects the name without its extension",
         [=, this] { SetFocus(list_.hwnd()); selfTestType(L"file2"); selfTestKey(VK_DOWN); selfTestKey(VK_F2); },
         [=, this] {
@@ -2072,6 +2110,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
 
     add(L"(open This PC)", [=, this] { open(L"", Nav::New); }, [=, this] { return at(L""); });
+    // Drives can't be renamed here (5.4): no box for F2, nor for the list's own edit, as Rename on a menu would ask.
+    add(L"F2 on a drive opens no rename box, and neither does the list's own rename (5.4)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({list_.at(0).name}, list_.at(0).name);
+            selfTestKey(VK_F2);
+            selfTest_->note = list_.renaming() ? L"F2 opened a box" : L"";
+            ListView_EditLabel(list_.hwnd(), 0);
+            if (list_.renaming()) selfTest_->note += L" the list opened a box";
+            cancelRename();
+        },
+        [=, this] { return at(L"") && selfTest_->note.empty() && !list_.renaming(); });
     add(L"typing . on This PC says Can't find (not handed to Windows, which opens Explorer)",
         [=, this] { setMessage(L""); goTo(L"."); },
         [=, this] {

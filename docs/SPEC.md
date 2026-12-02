@@ -1175,7 +1175,8 @@ result:
    one per line, and with nothing selected the folder's path.
 6. Backspace goes up and selects `sub`. Alt+Left goes back, Alt+Right forward.
 7. Ctrl+Shift+N creates "New folder" in rename mode. Typing a name and Enter
-   renames it, and the new name is selected.
+   renames it, and the new name is selected. With a "New folder" there
+   already, it makes "New folder (2)".
 8. F2 on `name.txt` selects only `name`, and typing a new name keeps `.txt`.
    Rename on the item menu (picked as the menu would pick it), with the focus
    moved off the selected file as Ctrl+Down moves it, renames the selected file,
@@ -1252,7 +1253,11 @@ result:
     two screenfuls were read in all. A cursor file (`.cur`, a type no step met
     before), its row drawn, shows its type's icon without the window asking
     Windows about the type.
-26. Sorting by Type puts the Type column in order.
+26. Sorting by Type puts the Type column in order. A click on a column header
+    (the list's own notice, as a click sends it) sorts sizes and dates largest
+    and newest first, names and types A to Z, and a second click on the same
+    column turns the order round. On This PC, F2 on a drive opens no rename
+    box, and neither does the list's own rename.
 27. The Bookmarks folder exists and is the first tree root, labelled "Bookmarks".
     While it is empty it keeps its arrow, and F5 lists a folder made in it.
 28. Context menus can be built for This PC, a drive and a file. A shortcut's
@@ -1621,6 +1626,17 @@ another program's window, because other programs keep running and showing
 windows during the test. A dialog of the test's own is named as it comes up, and
 a run still going after 30 minutes (a step waiting on such a box never ends) is
 ended and fails, so the report still comes.
+
+### 7.5 Deeper checks
+By hand, after a big change and before a release (`docs/BUILDING.md`, section 3,
+has the commands):
+- Coverage: a build with gcov's counters runs the unit tests, the command-line
+  checks and the self-test, and the lines none of them ran are read for a rule
+  a test could check. On 2026-12-03, 90% of the lines of the shipped code ran.
+  The rest were menus, dialogs, the mouse and other programs' windows, which
+  tests may not show (7.2), the crash handlers (they run in copies that end
+  there, which write no counts), and three rules that have tests since (7.2,
+  scenarios 7 and 26).
 
 ## 8. Build order
 

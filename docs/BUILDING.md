@@ -188,6 +188,25 @@ cmake --build build-checked
 powershell -File tests\watch-windows.ps1 -Exe build-checked\qoqdir-test.exe
 ```
 
+Coverage (SPEC 7.5): a debug build with gcov's counters, which writes them as
+each program ends. `selftest.cpp` then holds more sections than a plain object
+file can, hence `-mbig-obj`. The last line prints, for each source file, the
+share of its lines that ran; a file built into two programs (main.cpp,
+crashlog.cpp) is shown for each.
+
+```powershell
+cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=--coverage -Wa,-mbig-obj" "-DCMAKE_EXE_LINKER_FLAGS=--coverage"
+cmake --build build-cov
+build-cov\unit_tests.exe
+powershell -File tests\cli-checks.ps1 -Exe build-cov\qoqdir.exe
+powershell -File tests\watch-windows.ps1 -Exe build-cov\qoqdir-test.exe
+Get-ChildItem build-cov -Recurse -Filter *.gcda | ForEach-Object { gcov -n $_.FullName } | Select-String -Context 0,1 "src[\\/]\w+\.cpp'$"
+```
+
+`gcov -n -b` adds branches. To see which lines never ran, run `gcov` without
+`-n` in an empty folder: it writes a `.gcov` copy of each source file with
+`#####` in front of them.
+
 The self-test must also pass at 100% scaling. On a screen scaled higher, run it
 on a copy of `qoqdir-test.exe` whose Properties, Compatibility, "Change high DPI
 settings" has "Override high DPI scaling behavior" ticked, scaled by System.
