@@ -176,6 +176,9 @@ before blaming the code.
 
 ### Deeper checks
 
+These go with a big change and a release (SPEC 7.5); a release also has the
+checks by hand of SPEC 7.6.
+
 A build with extra runtime checks catches mistakes the normal build lets pass:
 the undefined-behaviour checker, a stack protector and libstdc++'s debug mode.
 Debug mode brings its own `__glibcxx_assert_fail`, which `crashlog.cpp`

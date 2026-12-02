@@ -1677,6 +1677,31 @@ has the commands):
   folder, Windows' work for its thousands of icons and types or the heap round
   its 5,000-item listing, not memory Qoqdir keeps.
 
+### 7.6 By hand, before a release
+What no test may do, as it needs the screen, the keyboard and other people.
+Note what goes wrong, with the step:
+1. People: three who use Explorer, one at a time and without help, each doing
+   five tasks in a demo folder: open a folder by typing its path; find a file
+   among hundreds by typing part of its name; copy two files into the folder of
+   another tab; bookmark a folder and open it again from the tree; save the
+   open tabs, close Qoqdir, start it and open them again. Watch where each one
+   stops, guesses or asks, and what they say. A task that two of the three get
+   wrong is a finding.
+2. Narrator (Ctrl+Win+Enter): Tab and Shift+Tab go through the address bar,
+   the filter box, the tree, the notes and the list, and each says what it is.
+   The four buttons and the filter box are read with their keys ("Back
+   (Alt+Left)"), and in the list the focused item's name is read.
+3. High contrast (Left Alt+Left Shift+Print Screen), turned on while Qoqdir
+   runs: the theme's colours replace the gray at once, and the selected row, the
+   focus, and the lines between the panels and under the rows all show.
+4. 200% scaling (Settings, System, Display), set while Qoqdir runs, then 100%
+   again: fonts, icons, row heights and column widths follow, with nothing cut
+   off or blurred.
+5. Two monitors at different scaling (100% and 150%): the window dragged from
+   one to the other and back redraws at each one's scale, sharp. Closed on the
+   second and started again, it opens there; with that monitor unplugged, on
+   one that is there.
+
 ## 8. Build order
 
 Build and test in this order, each step passing its tests before the next:
