@@ -986,8 +986,8 @@ LRESULT App::onNotify(NMHDR* nm) {
     }
     if (nm->hwndFrom == tree_.hwnd()) {
         std::wstring path;
-        bool shortcut = false;
-        if (tree_.onNotify(nm, &path, &shortcut)) openNode(path, false, shortcut);
+        bool shortcut = false, keyed = false;
+        if (tree_.onNotify(nm, &path, &shortcut, &keyed)) openNode(path, false, shortcut, keyed);
         return 0;
     }
     if (nm->hwndFrom == tabBar_) {
@@ -1715,14 +1715,16 @@ void App::activate(bool inNewTab) {
 
 // A shortcut to a folder or This PC opens here, or in a background tab; Windows opens anything else.
 // Whether the target really is a folder, the loader finds out on its thread (it may be on a network).
-void App::openShortcut(const std::wstring& path, bool inNewTab) {
+void App::openShortcut(const std::wstring& path, bool inNewTab, bool keyed) {
     std::optional<ShortcutTarget> target = shortcutTarget(path);
     if (!opensInTab(target)) {
         if (!refused(path)) openFile(wnd_, path);   // a web link, a program, a library...
         return;
     }
     if (inNewTab && target->folder) newTab(target->path, false);
-    else open(target->path, Nav::New, {}, Origin::fromShortcut(path));
+    // Moved onto with the keyboard, it opens as a folder or not at all: a "folder" that turns out to be a file is not
+    // handed to Windows, so arrowing through Bookmarks starts nothing (5.6).
+    else open(target->path, Nav::New, {}, keyed ? Origin{} : Origin::fromShortcut(path));
 }
 
 // A shortcut's Open file location (the menu's opencontaining): the folder its target is in, shown here with the target
@@ -1744,8 +1746,8 @@ void App::renameNode(const std::wstring& path) {
 
 // A node in the tree: a folder, or a bookmark shortcut (the tree says which, so a folder named "x.lnk" opens as a
 // folder, not through the shell as a link, 5.6).
-void App::openNode(const std::wstring& path, bool inNewTab, bool shortcut) {
-    if (shortcut) openShortcut(path, inNewTab);
+void App::openNode(const std::wstring& path, bool inNewTab, bool shortcut, bool keyed) {
+    if (shortcut) openShortcut(path, inNewTab, keyed);
     else if (inNewTab) newTab(path, false);
     else open(path, Nav::New);
 }

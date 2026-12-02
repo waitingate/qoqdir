@@ -47,7 +47,7 @@ public:
     // the drag left or ended).
     std::optional<std::wstring> dropTarget(const POINT* screenPt);
     // Returns true and sets 'open' when the user chose a folder (or a bookmark shortcut).
-    bool onNotify(NMHDR* nm, std::wstring* open, bool* shortcut);
+    bool onNotify(NMHDR* nm, std::wstring* open, bool* shortcut, bool* keyed);
 
 private:
     HTREEITEM add(HTREEITEM parent, const std::wstring& path, const std::wstring& text, int icon, bool shortcut = false,

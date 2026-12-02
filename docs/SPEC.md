@@ -536,7 +536,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   clicking the selected node opens it again. Middle-click opens a new background
   tab. Moving the selection with the keyboard opens a folder or a folder
   shortcut, but not a shortcut to a program or a web page: those open only on a
-  click, Enter, or the menu, so arrowing through Bookmarks starts nothing.
+  click, Enter, or the menu, so arrowing through Bookmarks starts nothing. A
+  shortcut that says it leads to a folder but leads to a file (a stale one, one
+  saved for a tab that was a file) opens nothing when moved onto that way.
 - Right-click gives Windows' context menu for that folder (Open opens here, Open
   in new tab or window opens a background tab).
 - Files dropped on a folder in the tree are copied or moved there as dropping on
@@ -1267,7 +1269,8 @@ result:
 30. Middle-click on a folder in the list opens a new background tab with that
     folder, and the current tab doesn't change.
 31. Middle-click on a tree node opens a new background tab with that folder.
-    On a bookmark of a program it starts nothing and opens no tab.
+    On a bookmark of a program it starts nothing and opens no tab. Arrowing
+    onto a bookmark that says folder but leads to a file starts nothing.
 32. The tree lists the drives under This PC.
 33. Expanding a tree folder lists exactly its subfolders (not the hidden ones).
 34. With a subfolder `one` and a shortcut `sub.lnk` in Bookmarks, rebuilding the

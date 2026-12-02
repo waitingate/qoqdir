@@ -343,7 +343,7 @@ std::optional<std::wstring> FolderTree::dropTarget(const POINT* screenPt) {
 
 // ---------------------------------------------------------------- notifications
 
-bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut) {
+bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut, bool* keyed) {
     auto chose = [&](HTREEITEM node) {   // report the node and whether it is a shortcut
         *open = pathOf(node);
         *shortcut = shortcutNode(node);
@@ -383,6 +383,7 @@ bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut) {
             std::optional<ShortcutTarget> target = shortcutTarget(pathOf(node));
             if (!target || !target->folder) return false;
         }
+        *keyed = tv->action == TVC_BYKEYBOARD;   // a "folder" that is a file then opens nothing (App::openShortcut)
         return chose(node);
     }
     case NM_CLICK: {

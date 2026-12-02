@@ -3073,6 +3073,48 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_DOWN, 0);   // to "sub", as the user would
         },
         [=, this] { return at(path(L"sub")); });
+    // A shortcut may say "folder" and lead to a file: one Qoqdir wrote for a tab that was a file, a stale one, one put
+    // there. Moved onto with the keyboard it opens as a folder or not at all, never through Windows (5.6).
+    auto nodesBefore = std::make_shared<std::wstring>();
+    auto keyedOrigin = std::make_shared<std::wstring>(L"-");
+    const std::wstring stale = dir + L"-stale\\was a folder";   // beside the test folder: its own lists stay as they are
+    add(L"(a bookmark to a folder that has become a file since: the shortcut still says \"folder\")",
+        [=, this] {
+            *nodesBefore = bookmarkNodes();
+            CreateDirectoryW(parentPath(stale).c_str(), nullptr);
+            CreateDirectoryW(stale.c_str(), nullptr);
+            bookmarkFolder(path(L"Bookmarks"), stale);
+            RemoveDirectoryW(stale.c_str());
+            writeFile(stale);
+            tree_.refreshFolder(tree_.bookmarks());
+        },
+        [=, this] { return bookmarkNodes().find(L"was a folder") != std::wstring::npos; });
+    add(L"arrowing onto a bookmark that says folder but leads to a file starts nothing (5.6)",
+        [=, this] {
+            HTREEITEM node = one();
+            while (node && nodeText(node) != L"was a folder") node = TreeView_GetNextSibling(tree_.hwnd(), node);
+            HTREEITEM from = TreeView_GetPrevSibling(tree_.hwnd(), node);
+            TreeView_SelectItem(tree_.hwnd(), from ? from : TreeView_GetParent(tree_.hwnd(), node));   // opens nothing
+            UINT before = pending_.generation;
+            SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_DOWN, 0);   // onto it, as the user would: it says "folder", so a
+                                                                  // read of it starts, and must not lead to Windows
+            *keyedOrigin = TreeView_GetSelection(tree_.hwnd()) != node ? L"not reached"
+                           : pending_.generation == before           ? L"nothing started"
+                                                                     : pending_.origin.shortcut;
+            open(dir, Nav::New);   // the newest request wins: what that started is dropped
+        },
+        [=, this] {
+            selfTest_->note = *keyedOrigin;
+            return at(dir) && keyedOrigin->empty();
+        });
+    add(L"(that bookmark and its file removed)",
+        [=, this] {
+            DeleteFileW(path(L"Bookmarks\\was a folder.lnk").c_str());
+            DeleteFileW(stale.c_str());
+            RemoveDirectoryW(parentPath(stale).c_str());
+            tree_.refreshFolder(tree_.bookmarks());
+        },
+        [=, this] { return bookmarkNodes() == *nodesBefore && !exists(parentPath(stale)); });
     add(L"Rename on a tree folder's menu opens the rename box for it in the list",
         [=, this] { renameNode(path(L"sub")); },
         [=, this] { return at(dir) && list_.renaming() && list_.focusedName() == L"sub"; });
