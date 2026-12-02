@@ -3319,6 +3319,39 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('O', true);
         },
         [=, this] { return tabs_.size() == 3 && samePath(tabs_[1].path, path(L"sub")) && tabs_[2].path.empty() && at(path(L"sub")); });
+    // A held key repeats: Ctrl+S saves once, at the press, as saves at each repeat would queue up behind each other and
+    // a close's save behind them all (5.7).
+    auto savesBefore = std::make_shared<int>(0);
+    add(L"a held Ctrl+S saves the tabs once, not at each repeat (5.7)",
+        [=, this] {
+            *savesBefore = tabSavesDone_;
+            SetFocus(list_.hwnd());
+            selfTestKey('S', true);
+            for (int i = 0; i < 3; ++i) onKey({WM_KEYDOWN, 'S', list_.hwnd(), true, false, false, true});
+        },
+        [=, this] {
+            selfTest_->note = std::to_wstring(tabSavesDone_ - *savesBefore) + L" save(s)";
+            return GetTickCount64() - selfTest_->startTick >= 1500 && tabSavesDone_ == *savesBefore + 1;
+        });
+    // Ctrl+O reads the set only while no save is writing it, in this window or another (5.7).
+    auto tabsLock = std::make_shared<HANDLE>(nullptr);
+    auto tabReadsBefore = std::make_shared<int>(0);
+    add(L"Ctrl+O waits while a save of the tabs holds their lock (5.7)",
+        [=, this] {
+            *tabsLock = CreateMutexW(nullptr, FALSE, tabSaveLock(path(L"Bookmarks\\Tabs")).c_str());
+            if (*tabsLock) WaitForSingleObject(*tabsLock, 0);
+            *tabReadsBefore = tabReadsDone_;
+            selfTestKey('O', true);
+        },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 600 && *tabsLock && tabReadsDone_ == *tabReadsBefore; });
+    add(L"...and reads the set once that save lets go (5.7)",
+        [=] {
+            if (*tabsLock) {
+                ReleaseMutex(*tabsLock);
+                CloseHandle(std::exchange(*tabsLock, nullptr));
+            }
+        },
+        [=, this] { return tabReadsDone_ == *tabReadsBefore + 1 && message() == L"The saved tabs are open already"; });
     // A save that can't write every shortcut keeps the set saved before, whole (5.7): here the shortcut for a folder
     // whose name is too long for a file name (the folder needn't be there).
     auto tabFiles = [=] {
@@ -3459,6 +3492,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(remove the set it saved)", [=, this] { deleteTree(path(L"Bookmarks\\Tabs")); },
         [=, this] { return !exists(path(L"Bookmarks\\Tabs")) && bookmarkNodes() == L"one,two,sub"; });
+    // The Tabs folder is asked too, where the shortcuts are written: Qoqdir run from a share that went away (4.1).
+    add(L"Yes at a close asks the Tabs folder's server too, and keeps the window when it is late (4.1, 5.7)",
+        [=, this] {
+            t0 = nowMs();
+            *stays = !saveTabsAt(L"\\\\192.0.2.10\\share\\Tabs");   // a server no other step asks
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] {
+            return *stays && keyMs < 4000 && message() == L"Can't reach \\\\192.0.2.10\\share\\Tabs, so the tabs are not saved";
+        });
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).
     auto saves = std::make_shared<std::atomic<int>>(0);   // saves finished
@@ -3511,7 +3555,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a save of the tabs waits while another window's save holds the lock (5.7)",
         [=, this] {
             deleteTree(path(L"tabsrace"));
-            otherWindow->lock = CreateMutexW(nullptr, FALSE, kTabSaveLock);
+            otherWindow->lock = CreateMutexW(nullptr, FALSE, tabSaveLock(path(L"tabsrace")).c_str());
             if (otherWindow->lock) WaitForSingleObject(otherWindow->lock, 0);
             inBackground([dir = path(L"tabsrace"), sub = path(L"sub"), otherWindow] {
                 saveFolderShortcuts(dir, {sub});
@@ -3531,8 +3575,52 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             }
         },
         [=, this] { return otherWindow->saved == 1 && exists(path(L"tabsrace\\1 sub.lnk")); });
-    add(L"(remove them)", [=, this] { deleteTree(path(L"tabsrace")); },
-        [=, this] { return !exists(path(L"tabsrace")); });
+    // The lock is the Tabs folder's own: a save to another one (another copy of Qoqdir, with Bookmarks of its own)
+    // doesn't wait for it (5.7).
+    add(L"a save to another Tabs folder doesn't wait for this one's lock (5.7)",
+        [=, this] {
+            deleteTree(path(L"tabsrace2"));
+            otherWindow->lock = CreateMutexW(nullptr, FALSE, tabSaveLock(path(L"tabsrace")).c_str());
+            if (otherWindow->lock) WaitForSingleObject(otherWindow->lock, 0);
+            otherWindow->saved = 0;
+            inBackground([dir = path(L"tabsrace2"), sub = path(L"sub"), otherWindow] {
+                saveFolderShortcuts(dir, {sub});
+                ++otherWindow->saved;
+            });
+        },
+        [=, this] { return otherWindow->saved == 1 && exists(path(L"tabsrace2\\1 sub.lnk")); });
+    add(L"(that lock let go)",
+        [=] {
+            if (otherWindow->lock) {
+                ReleaseMutex(otherWindow->lock);
+                CloseHandle(std::exchange(otherWindow->lock, nullptr));
+            }
+        },
+        [=] { return otherWindow->saved == 1; });
+    // A save that can't take the old set away (a read-only shortcut) saves nothing, and keeps that set whole (5.7).
+    auto readOnlySaved = std::make_shared<bool>(true);
+    add(L"a save that can't delete an old shortcut (read-only) fails and leaves the old set as it was (5.7)",
+        [=, this] {
+            deleteTree(path(L"tabsro"));
+            CreateDirectoryW(path(L"tabsro").c_str(), nullptr);
+            makeShortcut(path(L"tabsro\\1 old.lnk"), path(L"sub"));
+            SetFileAttributesW(path(L"tabsro\\1 old.lnk").c_str(), FILE_ATTRIBUTE_READONLY);
+            *readOnlySaved = saveFolderShortcuts(path(L"tabsro"), {path(L"made")});
+        },
+        [=, this] {
+            std::vector<std::wstring> left;
+            for (const Item& it : listFolder(path(L"tabsro"), true).items) left.push_back(it.name);
+            selfTest_->note = L"saved: " + std::to_wstring(*readOnlySaved) + L", " + std::to_wstring(left.size()) + L" left";
+            return !*readOnlySaved && left == std::vector<std::wstring>{L"1 old.lnk"};
+        });
+    add(L"(remove them)",
+        [=, this] {
+            SetFileAttributesW(path(L"tabsro\\1 old.lnk").c_str(), FILE_ATTRIBUTE_NORMAL);
+            deleteTree(path(L"tabsro"));
+            deleteTree(path(L"tabsrace2"));
+            deleteTree(path(L"tabsrace"));
+        },
+        [=, this] { return !exists(path(L"tabsrace")) && !exists(path(L"tabsrace2")) && !exists(path(L"tabsro")); });
     heardAgain(L"(until Windows reports changes again: it doesn't while those 300 saves send notices)");
     auto bookmarksBefore = std::make_shared<int>(0);   // Bookmark this folder's replies before a step's own
     add(L"Bookmark this folder on a tab's menu writes a shortcut to the tab's folder in Bookmarks and shows it in the "

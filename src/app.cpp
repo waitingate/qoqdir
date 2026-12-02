@@ -676,6 +676,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (lp != kFromWorker) return 0;
         if (wp) setMessage(L"Tabs saved in Bookmarks\\Tabs, replacing the earlier set");
         else warn(L"Can't save every tab in Bookmarks\\Tabs");
+        ++tabSavesDone_;
         return 0;
     case WM_APP_NEWWINDOW:   // the new window did not start (openInNewWindow)
         if (lp == kFromWorker) warn(L"Can't open a new window: " + errorText(DWORD(wp)));
@@ -749,6 +750,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_TABS_READ: {
         std::unique_ptr<std::vector<std::wstring>> folders(reinterpret_cast<std::vector<std::wstring>*>(lp));
         addSavedTabs(*folders);
+        ++tabReadsDone_;
         return 0;
     }
     case WM_APP_CLOSETAB:
@@ -875,19 +877,24 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
 // the window stays and says so, as the set would be lost with it.
 bool App::closeWith(int answer) {
     if (answer == IDCANCEL) return false;
-    if (answer == IDYES) {
-        // Each tab is written as a shortcut, and one to a folder on a server that stopped answering would hold the
-        // window for Windows' timeout. Those servers are asked first, 3 s at most (a window is called not responding
-        // after 5): one that is late keeps the window, as a failed save does (4.1).
-        std::vector<std::wstring> folders = tabFolders();
-        if (std::vector<std::wstring> late = unanswered(folders, 3000); !late.empty()) {
-            warn(L"Can't reach " + late[0] + L", so the tabs are not saved");
-            return false;
-        }
-        if (!saveFolderShortcuts(joinPath(tree_.bookmarks(), L"Tabs"), folders)) {
-            warn(L"Can't save every tab in Bookmarks\\Tabs");
-            return false;
-        }
+    return answer != IDYES || saveTabsAt(joinPath(tree_.bookmarks(), L"Tabs"));
+}
+
+bool App::saveTabsAt(const std::wstring& tabsDir) {
+    // Each tab is written as a shortcut, and one to a folder on a server that stopped answering would hold the
+    // window for Windows' timeout. Those servers are asked first, 3 s at most (a window is called not responding
+    // after 5): one that is late keeps the window, as a failed save does (4.1).
+    // The Tabs folder is asked too: Qoqdir run from a share keeps its Bookmarks there. And a save still writing there
+    // (another window's, on a server that stopped meanwhile) is waited for 3 s at most.
+    std::vector<std::wstring> folders = tabFolders(), asked = folders;
+    asked.push_back(tabsDir);
+    if (std::vector<std::wstring> late = unanswered(asked, 3000); !late.empty()) {
+        warn(L"Can't reach " + late[0] + L", so the tabs are not saved");
+        return false;
+    }
+    if (!saveFolderShortcuts(tabsDir, folders, false, 3000)) {
+        warn(L"Can't save every tab in Bookmarks\\Tabs");
+        return false;
     }
     return true;
 }
@@ -1141,6 +1148,10 @@ bool App::onKey(const Key& key) {
     // Anywhere in the window.
     if (ctrl && k == 'T') { newTab(tab().path, true); return true; }
     if (ctrl && k == 'W') { closeTab(active_); return true; }
+    // A held Ctrl+S, Ctrl+O, Ctrl+` or Ctrl+Shift+N does its work once, at the press: at each repeat it would save or
+    // read the tabs again, queued behind each other (and a close's save behind them all), or start a terminal or make
+    // a folder per repeat (5.7, 5.9).
+    if (key.repeat && ctrl && (k == 'S' || k == 'O' || k == VK_OEM_3 || (shift && k == 'N'))) return true;
     if (ctrl && k == 'S' && focus == notes_) {   // in the notes: the notes, now, not the tabs, whose saved set it replaces
         saveNotes();
         if (notesFile_ == INVALID_HANDLE_VALUE) followNotes(true);   // not this window's to save: it says why

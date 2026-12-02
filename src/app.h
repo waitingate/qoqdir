@@ -111,6 +111,7 @@ private:
     // Messages
     LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp);
     bool closeWith(int answer);   // what the answer to "Save these tabs...?" means for the window (5.7)
+    bool saveTabsAt(const std::wstring& tabsDir);   // the close's save, here and now: whether every tab was saved
     // One coalesced refresh, once no rename or load is in progress (onTimer). It is about the folder `dir`, and with
     // `above` the folder that one is in too: if neither is shown by then, it is of no use. None: whichever is shown
     // then. `view`: what to select, if the list is still on this visit to its folder.
@@ -331,6 +332,8 @@ private:
     int linksDone_ = 0;   // replies about shortcuts opened with other items, done with (self-test)
     int newFoldersDone_ = 0;   // New folder's replies, done with (self-test)
     int bookmarksDone_ = 0;   // Bookmark this folder's replies, done with (self-test)
+    int tabSavesDone_ = 0;    // Ctrl+S's replies, done with (self-test)
+    int tabReadsDone_ = 0;    // Ctrl+O's replies, done with (self-test)
 
     struct Rename {                 // done after the edit box has closed
         std::wstring path, name;

@@ -111,12 +111,14 @@ These describe what the user sees. Each must hold in every situation.
   target, which a drag must be answered by at once, is asked for on the window
   thread.
 - Yes to "Save these tabs?" (5.7) writes them as the window closes. A tab on a
-  network folder is asked about first, on workers, for 3 s at most (Windows
-  calls a window not responding after 5): one whose server hasn't answered by
-  then keeps the window and is named in the status bar, as a save that fails
-  does. Ctrl+S's save asks the same way before it writes anything, so the
-  close, which waits for a save Ctrl+S still has going, never waits on a
-  server for it.
+  network folder, and the Tabs folder itself, are asked about first, on
+  workers, for 3 s at most (Windows calls a window not responding after 5): one
+  whose server hasn't answered by then keeps the window and is named in the
+  status bar, as a save that fails does. Ctrl+S's save asks the same way before
+  it writes anything, so the close, which waits for a save Ctrl+S still has
+  going, never waits on a server for it; and it waits for such a save 3 s at
+  most (one still writing to a server that stopped meanwhile would hold it),
+  then keeps the window.
 - A file in a folder on the network is opened only once a worker has found it
   there: its server may have stopped answering since the folder was read.
 - If a load takes more than about a quarter second, the status bar says
@@ -631,7 +633,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   thread, since a folder may be on a server that is off. A save asks each tab's
   server first, for 3 s at most, as the close does (4.1): one that hasn't
   answered makes it write nothing and say "Can't save every tab in
-  Bookmarks\Tabs".
+  Bookmarks\Tabs". A held Ctrl+S saves once, at the press. Saves to one Tabs
+  folder take turns, in every window and copy of Qoqdir: a later one waits for
+  the one still writing and then replaces its set, and Ctrl+O reads the set
+  only between saves. A save that finds an old shortcut it can't delete
+  (read-only) writes nothing and keeps the old set.
 - Closing a Qoqdir window with four or more tabs open asks "Save these tabs in
   Bookmarks\Tabs before closing?": Yes saves them (here and now, after any save
   Ctrl+S still has going, in this window or another, so this set is all that
@@ -1287,10 +1293,14 @@ result:
     saved; No lets it go and Cancel keeps it. A second save
     that starts while one is still writing waits for it, and leaves only its own
     shortcuts; so does one while another window's save holds the lock (played
-    by the test); the next one also removes a "7 left.lnk.new" that a save cut
-    short would leave. While a program sends shell notices, as these 300 shortcut saves
-    do, Windows reports no other change to any program, and those changes are
-    lost; so the test then makes a file each second until the list notices one.
+    by the test), but a save to another Tabs folder doesn't wait for it; a held
+    Ctrl+S saves once; Ctrl+O waits for a save; a save that can't delete a
+    read-only old shortcut writes nothing; Yes at a close asks the Tabs
+    folder's server too; the next one also removes a "7 left.lnk.new" that a
+    save cut short would leave. While a program sends shell notices, as these
+    300 shortcut saves do, Windows reports no other change to any program, and
+    those changes are lost; so the test then makes a file each second until the
+    list notices one.
 42. With a second tab (`sub`) right of the current one, Ctrl+Shift+PgDn twice
     moves the current tab to the end, and it stays the current tab; Ctrl+Shift+PgUp
     twice moves it back to the start.

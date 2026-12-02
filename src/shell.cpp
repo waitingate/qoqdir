@@ -655,22 +655,37 @@ std::wstring shortcutName(const std::wstring& folder) {
 }
 }  // namespace
 
-bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask) {
-    // One save at a time, in every window: closing one saves here and now while Ctrl+S's worker, its own or another
-    // window's, may still be writing (a folder on a server that is off is slow), and the two would leave a mix of both
-    // sets, or neither. The later one waits and wins. The windows are processes of their own, so the lock is a named
-    // mutex; one a window that stopped still held is free again (WAIT_ABANDONED).
-    HANDLE saving = CreateMutexW(nullptr, FALSE, kTabSaveLock);
-    if (saving) WaitForSingleObject(saving, INFINITE);
-    struct Release {
-        HANDLE lock;
-        ~Release() {
-            if (lock) {
-                ReleaseMutex(lock);
-                CloseHandle(lock);
-            }
-        }
-    } one{saving};
+// A name can't hold a backslash, so the folder goes into it as a number: FNV-1a of its full path in lower case.
+std::wstring tabSaveLock(const std::wstring& tabsDir) {
+    uint64_t hash = 14695981039346656037ull;
+    for (wchar_t c : toLower(normalizePath(tabsDir))) hash = (hash ^ c) * 1099511628211ull;
+    std::wstring name = L"Local\\qoqdir-tabs-";
+    for (int bits = 60; bits >= 0; bits -= 4) name += L"0123456789abcdef"[(hash >> bits) & 15];
+    return name;
+}
+
+namespace {
+// One save of a Tabs folder at a time, in every window: closing one saves here and now while Ctrl+S's worker, its
+// own or another window's, may still be writing (a folder on a server that is off is slow), and the two would leave
+// a mix of both sets, or neither. The later one waits and wins, and Ctrl+O reads only between saves. The windows are
+// processes of their own, so the lock is a named mutex; one a window that stopped still held is free again
+// (WAIT_ABANDONED). Held for this object's life, if it came within waitMs.
+struct TabsLock {
+    HANDLE lock;
+    bool held;
+    TabsLock(const std::wstring& dir, DWORD waitMs)
+        : lock(CreateMutexW(nullptr, FALSE, tabSaveLock(dir).c_str())),
+          held(lock && WaitForSingleObject(lock, waitMs) != WAIT_TIMEOUT) {}
+    ~TabsLock() {
+        if (held) ReleaseMutex(lock);
+        if (lock) CloseHandle(lock);
+    }
+};
+}  // namespace
+
+bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring>& folders, bool ask, DWORD waitMs) {
+    TabsLock saving(dir, waitMs);
+    if (saving.lock && !saving.held) return false;   // another save is still writing there
     // Asked while the lock is held, so that a save asked for later still waits for this one, but for 3 s at most: one
     // stuck writing to a server that is off would hold it, and the close's save waiting for it, for Windows' timeout.
     if (ask) {
@@ -691,12 +706,17 @@ bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring
         lnks.push_back(joinPath(dir, std::to_wstring(i + 1) + L" " + shortcutName(folders[i])));
         ok = writeFolderShortcut(lnks.back() + L".new", folders[i]);
     }
-    if (!ok) {
+    // An old shortcut that can't go (read-only) is found before any goes: the save then writes nothing, rather than
+    // leave both sets, or half the old one, behind (5.7).
+    Listing old = listFolder(dir, true);
+    auto isLink = [](const Item& it) { return !it.isDir() && extensionOf(it.name) == L".lnk"; };
+    auto stuck = [&](const Item& it) { return isLink(it) && (it.attrs & FILE_ATTRIBUTE_READONLY); };
+    if (!ok || std::ranges::any_of(old.items, stuck)) {
         for (const std::wstring& lnk : lnks) DeleteFileW((lnk + L".new").c_str());
         return false;
     }
-    for (const Item& it : listFolder(dir, true).items)
-        if (!it.isDir() && extensionOf(it.name) == L".lnk") DeleteFileW(joinPath(dir, it.name).c_str());
+    for (const Item& it : old.items)
+        if (isLink(it)) ok &= DeleteFileW(joinPath(dir, it.name).c_str()) != 0;
     for (const std::wstring& lnk : lnks)
         ok &= MoveFileExW((lnk + L".new").c_str(), lnk.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
     return ok;
@@ -729,6 +749,7 @@ bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder) {
 }
 
 std::vector<std::wstring> savedFolders(const std::wstring& dir) {
+    TabsLock reading(dir, INFINITE);   // not halfway through a save: the old set gone, the new not yet in place (5.7)
     Listing listing = listFolder(dir, true);
     sortItems(listing.items, SortKey::Name, true);
     std::vector<std::wstring> folders;
