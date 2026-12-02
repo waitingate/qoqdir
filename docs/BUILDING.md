@@ -270,11 +270,19 @@ and the self-test on `qoqdir-test.exe`. It takes about five minutes and leaves i
 
 ## 6. The build on GitHub
 
-`.github\workflows\build.yml` runs on every push and pull request. On a Windows
-runner it sets up MSYS2's GCC, then runs `scripts\build.ps1 -Test`, so the
-program is built and checked there as on a PC (a warning fails the build there
-too, `-Werror` being in `CMakeLists.txt`). The exe and the logs are kept with
-the run.
+`.github\workflows\build.yml` runs on every push and pull request, in four jobs
+at once. Each sets up a GCC, then runs `scripts\build.ps1 -Test`, so the program
+is built and checked there as on a PC (a warning fails the build there too,
+`-Werror` being in `CMakeLists.txt`):
+
+- the winlibs GCC 13.2 of section 1, its archive checked against its SHA-256,
+  on the newest Windows the runners have, on Windows Server 2022 (from Windows
+  10's line), and on Windows 11 on ARM, which runs the x64 exe as it does for a
+  user there;
+- MSYS2's current GCC on the newest Windows, whose new warnings show up there
+  first.
+
+The exe and the logs of each job are kept with the run.
 
 ## 7. When something goes wrong
 

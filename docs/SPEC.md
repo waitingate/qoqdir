@@ -1638,6 +1638,11 @@ a run still going after 30 minutes (a step waiting on such a box never ends) is
 ended and fails, so the report still comes.
 
 ### 7.5 Deeper checks
+On every push, GitHub builds Qoqdir and runs 7.1 to 7.4 on the newest Windows of
+its runners, on Windows Server 2022 (from Windows 10's line) and on Windows 11
+on ARM (the x64 exe, as a user there runs it), with the GCC that builds the
+releases, and once more with MSYS2's current GCC (`docs/BUILDING.md`, section 6).
+
 By hand, after a big change and before a release (`docs/BUILDING.md`, section 3,
 has the commands):
 - Coverage: a build with gcov's counters runs the unit tests, the command-line

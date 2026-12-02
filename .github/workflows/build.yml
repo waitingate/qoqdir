@@ -1,4 +1,4 @@
-# Builds Qoqdir on a Windows runner and runs every check with scripts\build.ps1 -Test, as on a PC: the unit tests,
+# Builds Qoqdir on Windows runners and runs every check with scripts\build.ps1 -Test, as on a PC: the unit tests,
 # the exe checks, the command-line checks and the self-test with the popup watch. The exe and the logs are kept as
 # artifacts. A check that fails here but passes on a PC probably hit something the runner lacks.
 name: build
@@ -13,7 +13,19 @@ permissions:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # The GCC that docs/BUILDING.md names, which builds the releases, on the newest Windows the runners have, on the
+    # oldest (Server 2022, from Windows 10's line) and on Windows 11 on ARM, which runs the x64 exe as it does for a
+    # user there. And MSYS2's current GCC, whose newer warnings come first here.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, gcc: winlibs }
+          - { os: windows-2022, gcc: winlibs }
+          - { os: windows-11-arm, gcc: winlibs }
+          - { os: windows-latest, gcc: msys2 }
+    name: ${{ matrix.os }}, ${{ matrix.gcc }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
 
     # Each action is pinned to the commit of the release named beside it: a tag that is moved later can't change
@@ -23,21 +35,37 @@ jobs:
         with:
           persist-credentials: false   # nothing here pushes, so no token is left in the clone for the build to read
 
-      # MinGW-w64 GCC with the UCRT runtime, as for releases (MSYS2's current release), CMake and
-      # Ninja; no Visual Studio, as in the spec.
-      - uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e   # v2.33.0
+      # docs/BUILDING.md's GCC 13.2 from winlibs, with CMake and Ninja, checked against the SHA-256 published beside
+      # it, where the build guide puts it.
+      - if: matrix.gcc == 'winlibs'
+        name: Get winlibs GCC 13.2
+        shell: pwsh
+        run: |
+          $name = 'winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r8.zip'
+          Invoke-WebRequest "https://github.com/brechtsanders/winlibs_mingw/releases/download/13.2.0posix-18.1.5-11.0.1-ucrt-r8/$name" -OutFile $name
+          $sha = (Get-FileHash $name -Algorithm SHA256).Hash
+          if ($sha -ne '8332DBAD378EDC4B3DEFC46FCA76087A980DEC28010ADEB39DD8F967C2E75DDA') { throw "$name has SHA-256 $sha" }
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs" | Out-Null
+          tar -xf $name -C "$env:LOCALAPPDATA\Programs"
+          Remove-Item $name
+
+      # MinGW-w64 GCC with the UCRT runtime (MSYS2's current release), CMake and Ninja; no Visual Studio, as in the
+      # spec.
+      - if: matrix.gcc == 'msys2'
+        uses: msys2/setup-msys2@ec48f7c5447b3140e2b088413ae3a55687bccb6e   # v2.33.0
         id: msys2
         with:
           msystem: UCRT64
           update: true
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
 
-      # MSYS2's bin goes first on the PATH, ahead of the other MinGW copies on the runner, so the script takes its GCC,
-      # windres and objdump.
+      # The chosen GCC goes first on the PATH, ahead of the other MinGW copies on the runner, so the script takes its
+      # GCC, windres and objdump.
       - name: Build and check
         shell: pwsh
         run: |
-          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
+          $bin = if ('${{ matrix.gcc }}' -eq 'msys2') { '${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin' } else { "$env:LOCALAPPDATA\Programs\mingw64\bin" }
+          $env:PATH = "$bin;$env:PATH"
           g++ --version | Select-Object -First 1
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
 
@@ -59,13 +87,13 @@ jobs:
             $lines = Get-Content $log.FullName
             if ($log.Name -like '*crash*') { $lines = $lines | Select-Object -First 3 }
             else { $lines = $lines | Where-Object { $_ -cmatch '^FAIL' } }
-            foreach ($l in $lines) { "::error title=$($log.Name)::$($l -replace '%', '%25')" }
+            foreach ($l in $lines) { "::error title=${{ matrix.os }} ${{ matrix.gcc }} $($log.Name)::$($l -replace '%', '%25')" }
           }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         if: always()
         with:
-          name: qoqdir
+          name: qoqdir-${{ matrix.os }}-${{ matrix.gcc }}
           path: |
             build/qoqdir.exe
             logs/
