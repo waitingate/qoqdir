@@ -1124,6 +1124,16 @@ At least these, with concrete examples:
   it (a full-width `Ｅ` is E under code page 1252); characters an older
   program would get as another (under code pages 1252, 932 and 950);
   characters that do not show.
+- Random inputs, thousands a run from a fixed seed, each against what Windows
+  itself makes of them: the name sort against StrCmpLogicalW; wildcard filters
+  against PathMatchSpecW, where it reads a pattern the same way (it takes a
+  `.` in `*.*`, a run of stars and a `?` at the end otherwise: here a run of
+  stars is one star and `?` one character); `.` and `..` resolved in a `\\?\`
+  path as GetFullPathNameW resolves them in the plain one; a folder for
+  `--tab=` and the values of a `use` line, back whole through
+  CommandLineToArgvW; and two spellings one name in lower case exactly when
+  Windows' case-blind comparison makes them one (but past U+FFFF, where it
+  doesn't: Deseret's U+10400 and U+10428 are two names to Windows).
 
 ### 7.2 Self-test (`qoqdir-test --selftest`)
 `qoqdir-test.exe` is the same compiled app as `qoqdir.exe` plus the self-test,

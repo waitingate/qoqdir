@@ -6,6 +6,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include <random>
 #include <stdexcept>
 #include <vector>
 
@@ -738,6 +739,80 @@ int main(int argc, char** argv) {
         CHECK(runSelf(L"--parent", dir) == 0);
         DeleteFileW(log.c_str());
         RemoveDirectoryW(dir.c_str());
+    }
+
+    // Random inputs from a fixed seed, against Windows' own functions: what the core makes of names, filters, paths,
+    // command lines and letter case is what Windows makes of them. Each check shows the first input that differs.
+    {
+        std::mt19937 rng(20261203);
+        auto any = [&](const std::vector<std::wstring>& parts, unsigned most) {   // 1 to `most` of them, end to end
+            std::wstring s;
+            for (unsigned n = 1 + rng() % most; n > 0; --n) s += parts[rng() % parts.size()];
+            return s;
+        };
+        // Sorting: each name comes after the one before it in StrCmpLogicalW's (Explorer's) order.
+        std::wstring sorted;
+        for (int round = 0; round < 300 && sorted.empty(); ++round) {
+            std::vector<Item> v;
+            for (int i = 0; i < 12; ++i)
+                v.push_back(file(any({L"0", L"1", L"2", L"9", L"10", L"007", L"a", L"B", L"z", L" ", L".", L"-", L"_",
+                                      L"(", L"ä", L"ß", L"é", L"報", L"１", L"٣", L"\U0001F600", L"Ω"}, 4).c_str()));
+            sortItems(v, SortKey::Name, true);
+            for (size_t i = 1; i < v.size() && sorted.empty(); ++i)
+                if (StrCmpLogicalW(v[i - 1].name.c_str(), v[i].name.c_str()) > 0) sorted = v[i - 1].name + L" | " + v[i].name;
+        }
+        CHECK_EQ(sorted, L"");
+        // Wildcard filters, as PathMatchSpecW matches them, with patterns it reads the same way: no "." (it makes "*.*"
+        // match every name), no run of stars (there "a**" takes no "a", where a run is one star), no "?" at the end
+        // (there it may take no character, as in DOS, where "?" is one), and short ones (it tries every way of
+        // splitting a name between the stars).
+        std::wstring filtered;
+        for (int round = 0; round < 3000 && filtered.empty(); ++round) {
+            std::wstring name = any({L"a", L"b", L"A", L"B", L"1", L"-"}, 8), pattern = any({L"a", L"B", L"1", L"*", L"?"}, 5);
+            if (pattern.find_first_of(L"*?") != std::wstring::npos && pattern.find(L"**") == std::wstring::npos &&
+                pattern.back() != L'?' &&
+                ItemFilter(pattern).matches(file(name.c_str())) != bool(PathMatchSpecW(name.c_str(), pattern.c_str())))
+                filtered = name + L" ~ " + pattern;
+        }
+        CHECK_EQ(filtered, L"");
+        // Paths: "." and ".." resolved as GetFullPathNameW resolves them, also where normalizePath does it itself (in a
+        // "\\?\" path, which Windows takes as it is), and normalizing again changes nothing.
+        std::wstring resolved;
+        for (int round = 0; round < 2000 && resolved.empty(); ++round) {
+            bool share = rng() % 2;
+            std::wstring tail = any({L"\\a", L"\\b c", L"\\報告", L"\\.", L"\\.."}, 6);
+            std::wstring plain = (share ? L"\\\\srv\\sh" : L"C:") + tail, n = normalizePath(plain);
+            std::wstring named = normalizePath((share ? L"\\\\?\\UNC\\srv\\sh" : L"\\\\?\\C:") + tail);
+            if (named != n || normalizePath(n) != n) resolved = plain + L" -> " + n + L" / " + named;
+        }
+        CHECK_EQ(resolved, L"");
+        // Command lines: a folder for --tab= (Open in new window, 5.8) and the values a "use" line puts in its words come
+        // back whole from CommandLineToArgvW (commandLineWords), blanks and the backslashes they end in included.
+        std::wstring split;
+        for (int round = 0; round < 1000 && split.empty(); ++round) {
+            std::wstring folder = L"C:\\" + any({L"a", L" ", L"\\", L"報", L"\t"}, 8);
+            if (commandLineWords(L"qoqdir.exe " + tabArgument(folder)) != std::vector<std::wstring>{L"qoqdir.exe", L"--tab=" + folder})
+                split = folder;
+            std::wstring path = rng() % 4 ? L"C:" + any({L"\\a", L"\\b c", L"\\報", L"\\x1"}, 4) : L"C:\\";
+            std::wstring name = L"n" + any({L"a", L"1", L"_", L"-", L"."}, 5);
+            Filled f = fillIn(L"use prog.exe {p} \"x {p} y\" a{n}b --o={p}",
+                              L"set on\r\npath p = " + path + L"\r\nname n = " + name + L"\r\nset off", L"C:\\Users\\me", CP_UTF8);
+            std::vector<std::wstring> want = {L"prog.exe", path, L"x " + path + L" y", L"a" + name + L"b", L"--o=" + path};
+            if (split.empty() && (!f.error.empty() || commandLineWords(f.text) != want)) split = f.error.empty() ? f.text : f.error;
+        }
+        CHECK_EQ(split, L"");
+        // Letter case: lower case makes two spellings one exactly when Windows' own comparison does (samePath, as the
+        // file system compares names), since some lists here are keyed by lower case. Not so past U+FFFF (Deseret's
+        // U+10400 and U+10428 are one letter in lower case, two to Windows), where lower case keys only a fallback
+        // that an exact match goes before (FileList::select), the tree's shortcut icons and the save lock.
+        std::wstring cased;
+        for (int round = 0; round < 3000 && cased.empty(); ++round) {
+            std::vector<std::wstring> letters = {L"a", L"A", L"i", L"I", L"ı", L"İ", L"σ", L"ς", L"Σ", L"ß", L"ẞ", L"k",
+                                                 L"K", L"\u212A", L"ǅ", L"ǆ", L"Ǆ", L"\u03A9", L"\u2126", L"\u00B5", L"\u039C"};
+            std::wstring a = any(letters, 2), b = any(letters, 2);
+            if (samePath(a, b) != (toLower(a) == toLower(b))) cased = a + L" / " + b;
+        }
+        CHECK_EQ(cased, L"");
     }
 
     if (failures) {
