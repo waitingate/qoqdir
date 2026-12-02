@@ -207,6 +207,33 @@ Get-ChildItem build-cov -Recurse -Filter *.gcda | ForEach-Object { gcov -n $_.Fu
 `-n` in an empty folder: it writes a `.gcov` copy of each source file with
 `#####` in front of them.
 
+AddressSanitizer (SPEC 7.5) stops the program at a read or write past the end
+of a buffer, or into memory already freed, and says where. GCC has none for
+Windows, so this build uses clang from llvm-mingw
+(https://github.com/mstorsjo/llvm-mingw/releases, the `ucrt-x86_64` zip, 190 MB),
+unpacked into `%LOCALAPPDATA%\Programs` as MinGW-w64 is; no admin rights are
+needed. CMake and Ninja still come from MinGW-w64, at the end of the PATH, so
+that clang's tools come first. A windowed program has nowhere to print a
+report, so `log_path` names a file for it, in quotes (a colon separates the
+options); a file appears only when something is found.
+
+```powershell
+$llvm = "$env:LOCALAPPDATA\Programs\llvm-mingw-20261117-ucrt-x86_64"
+$env:PATH = "$llvm\bin;$llvm\x86_64-w64-mingw32\bin;" + $env:PATH + ";$env:LOCALAPPDATA\Programs\mingw64\bin"
+cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=llvm-windres "-DCMAKE_CXX_FLAGS=-O1 -fsanitize=address -fno-omit-frame-pointer" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address"
+cmake --build build-asan
+$env:ASAN_OPTIONS = "log_path='$PWD\build-asan\asan'"
+build-asan\unit_tests.exe
+powershell -File tests\watch-windows.ps1 -Exe build-asan\qoqdir-test.exe
+Get-ChildItem build-asan -Filter asan.*
+```
+
+Four checks fail there by design. The unit test that reads past a vector's end
+on purpose fails twice: clang's library has no check for it, and
+AddressSanitizer reports it instead, in a file of its own. The sort of 10,000
+files is slower than its limit in this build. And AddressSanitizer takes the
+self-test's fault inside a DLL before the crash log can.
+
 The self-test must also pass at 100% scaling. On a screen scaled higher, run it
 on a copy of `qoqdir-test.exe` whose Properties, Compatibility, "Change high DPI
 settings" has "Override high DPI scaling behavior" ticked, scaled by System.

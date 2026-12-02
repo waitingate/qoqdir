@@ -257,7 +257,9 @@ void installCrashLog() {
 }
 
 // libstdc++ calls this when a _GLIBCXX_ASSERTIONS check fails. Its own writes to a stderr a windowed program
-// lacks; this one logs the check, then stops. (Defined here, it replaces the library's in the static link.)
+// lacks; this one logs the check, then stops. (Defined here, it replaces the library's in the static link.) Clang's
+// libc++, which the AddressSanitizer build uses, has no such call.
+#ifdef __GLIBCXX__
 void std::__glibcxx_assert_fail(const char* file, int line, const char* function, const char* condition) noexcept {
     char at[64], what[1024];
     snprintf(what, sizeof what, "%s:%d: %s: Assertion '%s' failed  [%s]", file, line, function, condition,
@@ -265,3 +267,4 @@ void std::__glibcxx_assert_fail(const char* file, int line, const char* function
     logCrash(what);
     abort();
 }
+#endif

@@ -1647,6 +1647,13 @@ has the commands):
   tests may not show (7.2), the crash handlers (they run in copies that end
   there, which write no counts), and three rules that have tests since (7.2,
   scenarios 7 and 26).
+- AddressSanitizer: the unit tests and the self-test, built by clang with
+  AddressSanitizer, which stops the program at a read or write outside its
+  memory. On 2026-12-03 it found none. Four checks fail there by design: the
+  unit test that reads past a vector's end on purpose (twice: clang's library
+  has no check for it, and AddressSanitizer reports it instead), the sort of
+  10,000 files (slower than its limit there), and the fault inside a DLL
+  (AddressSanitizer takes it before the crash log can).
 
 ## 8. Build order
 
