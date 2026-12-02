@@ -774,7 +774,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_APP_RENAME: {   // what is selected then is the name Windows gave the item, which can differ from the typed
         Rename r = std::exchange(rename_, {});
-        if (r.path.empty() || refused(r.path)) return 0;
+        if (r.path.empty() || refused(r.path) || !reaches(parentPath(r.path))) return 0;
         std::optional<std::wstring> made = renameItem(wnd_, r.path, r.name);
         // Closing the box can be a tab switch's doing: the folder's watch sees the change if it is shown again.
         if (made && r.visit == list_.visit()) refresh(ViewState::selecting(*made));
@@ -978,7 +978,7 @@ LRESULT App::onNotify(NMHDR* nm) {
         case LVN_BEGINDRAG:
         case LVN_BEGINRDRAG: {
             std::vector<Item> items = list_.selectedItems();
-            if (!items.empty() && !refused(list_.dir(), items)) dragOut(wnd_, list_.dir(), items);
+            if (!items.empty() && !refused(list_.dir(), items) && reaches(list_.dir())) dragOut(wnd_, list_.dir(), items);
             break;
         }
         }
@@ -1012,7 +1012,7 @@ void App::onContextMenu(HWND from, POINT pt) {
         const MenuItems m = menuItems();
         if (m.names.empty()) {
             const std::wstring& dir = m.dir;
-            if (!dir.empty() && !refused(dir)) {
+            if (!dir.empty() && !refused(dir) && reaches(dir)) {
                 bool copied = canPaste();   // else Paste is greyed
                 auto paste = [&](bool shortcuts) { if (list_.shows(dir)) pasteInto(wnd_, dir, shortcuts); };
                 showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, nullptr,
@@ -1025,7 +1025,7 @@ void App::onContextMenu(HWND from, POINT pt) {
             return;
         }
         std::vector<Item> items = list_.selectedItems();
-        if (refused(m.dir, items)) return;
+        if (refused(m.dir, items) || !reaches(m.dir)) return;
         showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt,
                  [&](const std::wstring& verb) { return itemVerb(verb, m); });
         return;
@@ -1033,7 +1033,7 @@ void App::onContextMenu(HWND from, POINT pt) {
     if (from == tree_.hwnd()) {
         std::wstring path;
         bool shortcut = false;
-        if (!tree_.pathAt(pt, &path, &shortcut) || refused(path)) return;
+        if (!tree_.pathAt(pt, &path, &shortcut) || refused(path) || !reaches(path)) return;
         if (keyboard) {
             RECT r{};
             GetWindowRect(tree_.hwnd(), &r);
@@ -1195,7 +1195,7 @@ bool App::onKey(const Key& key) {
         // A tab not available (4.3) or still switching shows a cleared list, which shows no folder, not This PC.
         if (!list_.shows(tab().path)) return true;
         std::vector<Item> items = list_.selectedItems();
-        if (refused(list_.dir(), items)) return true;
+        if (refused(list_.dir(), items) || !reaches(list_.dir())) return true;
         Com<IContextMenu> menu = items.empty() ? itemMenu(wnd_, list_.dir()) : itemMenu(wnd_, list_.dir(), items);
         ++propertiesAsked_;
         invokeVerb(wnd_, menu.get(), "properties");
@@ -1261,7 +1261,7 @@ bool App::onKey(const Key& key) {
         if (ctrl && shift && k == 'C') { copyPaths(); return true; }
         if (ctrl && (k == 'C' || k == 'X')) {
             std::vector<Item> items = list_.selectedItems();
-            if (items.empty() || refused(list_.dir(), items)) return true;
+            if (items.empty() || refused(list_.dir(), items) || !reaches(list_.dir())) return true;
             if (copyToClipboard(wnd_, list_.dir(), items, k == 'X')) {
                 setMessage(std::to_wstring(items.size()) + (k == 'X' ? L" item(s) cut" : L" item(s) copied"));
             } else {
@@ -1270,7 +1270,7 @@ bool App::onKey(const Key& key) {
             return true;
         }
         if (ctrl && k == 'V') {
-            if (!refused(list_.dir())) pasteInto(wnd_, list_.dir());
+            if (!refused(list_.dir()) && reaches(list_.dir())) pasteInto(wnd_, list_.dir());
             return true;
         }
         return false;
@@ -1988,6 +1988,17 @@ bool App::refused(const std::wstring& path, const std::vector<Item>& items) {
                 std::any_of(items.begin(), items.end(), [](const Item& it) { return losesNameEnd(it.name); });
     if (lost) warn(L"Windows can't take a name that ends in a period or a blank");
     return lost;
+}
+
+// A command on a folder's items asks the shell about the folder on this thread: in a network folder whose server
+// stopped answering after it was read, the shell would wait for Windows' timeout (20 s and more), and the window with
+// it. So its server is asked first, on a worker, 1 s at most (4.1). Nothing is asked on a drive of this PC's own.
+bool App::reaches(const std::wstring& dir) {
+    if (std::vector<std::wstring> late = unanswered({dir}, 1000); !late.empty()) {
+        warn(L"Can't reach " + late[0]);
+        return false;
+    }
+    return true;
 }
 
 void App::deleteSelection(bool permanently) {

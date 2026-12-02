@@ -198,6 +198,7 @@ private:
     // Windows' shell takes a name that ends in a period or a blank for another one ("report." for "report"): true, with
     // the status bar saying why, when the path, or one of the items in it, has one. Such a name is not handed on (5.4).
     bool refused(const std::wstring& path, const std::vector<Item>& items = {});
+    bool reaches(const std::wstring& dir);   // its server answers within 1 s (or it is on this PC); says when not
     void deleteSelection(bool permanently);
     void deleteNode(const std::wstring& path, bool permanently);   // a tree node's Delete, on its menu
     void newFolder();

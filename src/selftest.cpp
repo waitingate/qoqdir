@@ -2352,6 +2352,77 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         60000);
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
+    // Paste, Copy and the menus ask the shell about the folder on the window thread: in a network folder whose server
+    // stopped answering after it was read, its server is asked first, 1 s at most, and a late one is named (4.1). Each
+    // step has a server of its own: for half a minute after Windows gives up on one, it answers for that one at once.
+    auto deadShare = [=, this](const std::wstring& share, bool oneFile) {
+        Listing shown;
+        shown.path = share;
+        if (oneFile) {
+            Item file;
+            file.name = L"a.txt";
+            shown.items.push_back(file);
+        }
+        list_.setListing(std::move(shown));
+        if (oneFile) list_.select({L"a.txt"}, L"a.txt");
+        setMessage(L"");
+        SetFocus(list_.hwnd());
+        lastTick = nowMs();
+        longestWait = 0;
+    };
+    auto answeredSoon = [=, this](const std::wstring& share) {
+        longestWait = std::max(longestWait, nowMs() - lastTick);
+        lastTick = nowMs();
+        selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
+        return GetTickCount64() - selfTest_->startTick >= 1500 && longestWait < 1500 &&
+               message() == L"Can't reach " + share;
+    };
+    add(L"Ctrl+V in a network folder that stopped answering asks its server first, 1 s at most (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.7\\share", false);
+            selfTestKey('V', true);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.7\\share"); });
+    add(L"...and so does Ctrl+C on a file there (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.8\\share", true);
+            selfTestKey('C', true);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.8\\share"); });
+    add(L"...and the menu of the list's empty space (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.9\\share", false);
+            RECT r{};
+            GetClientRect(list_.hwnd(), &r);
+            POINT pt{r.right / 2, r.bottom - 5};
+            ClientToScreen(list_.hwnd(), &pt);
+            onContextMenu(list_.hwnd(), pt);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.9\\share"); });
+    // A drop there would ask the shell for the folder's drop target on the window thread: the drag waits for a worker
+    // to find the server answering, and is refused meanwhile (4.1).
+    add(L"...and a drag over the list there is refused at once, not waited for (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.11\\share", false);
+            RECT r{};
+            GetClientRect(list_.hwnd(), &r);
+            POINT pt{r.right / 2, r.bottom - 5};
+            ClientToScreen(list_.hwnd(), &pt);
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;   // what fails the step, should there be no drag to make
+            keyMs = 1e9;
+            if (!data) return noData();
+            t0 = nowMs();
+            listDrop_->DragEnter(data.get(), MK_LBUTTON, {pt.x, pt.y}, &dragEffect);
+            DWORD over = DROPEFFECT_COPY;
+            listDrop_->DragOver(MK_LBUTTON, {pt.x, pt.y}, &over);
+            dragEffect |= over;
+            listDrop_->DragLeave();
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
     add(L"a shortcut to a folder that is gone says so here (no Windows dialog)",
         [=, this] {
             makeShortcut(path(L"gone.lnk"), path(L"no-such-folder"));

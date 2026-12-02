@@ -110,6 +110,11 @@ These describe what the user sees. Each must hold in every situation.
   and for one that doesn't answer, the drop is refused. The folder's own drop
   target, which a drag must be answered by at once, is asked for on the window
   thread.
+- Paste, Copy, Cut, the menus, Properties (Alt+Enter), dragging items out and
+  the end of a rename ask the shell about the folder on the window thread. In a
+  folder not on a drive of this PC's own, its server is asked first, on a
+  worker, for 1 s at most: a late one is named in the status bar ("Can't reach
+  \\server\share") and the command is not done.
 - Yes to "Save these tabs?" (5.7) writes them as the window closes. A tab on a
   network folder, and the Tabs folder itself, are asked about first, on
   workers, for 3 s at most (Windows calls a window not responding after 5): one
@@ -1122,7 +1127,7 @@ and exits with code 0 only if every step passed. It must:
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
   still running. A step that must wait on such a server uses one no step before
-  it has asked (`192.0.2.2` to `192.0.2.6`): for half a minute or so after
+  it has asked (`192.0.2.2` to `192.0.2.11`): for half a minute or so after
   Windows gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step;
 - share the clipboard with whatever else runs, so the user can go on copying and
@@ -1201,7 +1206,10 @@ result:
     dragging a file over the tab together return within 100 ms. With the list
     showing a network folder that stopped answering after it was read (set
     directly too), Ctrl+Shift+N keeps the window answering: for a second the
-    timer's ticks never wait half a second. Once Windows gives up on the share,
+    timer's ticks never wait half a second. There Ctrl+V, Ctrl+C on a file and
+    the menu of the list's empty space each ask the server first and give up
+    within 1.5 s, naming it, and a file dragged over the list is refused within
+    100 ms. Once Windows gives up on the share,
     the reply says why in the status bar, before any later step. A tab whose
     folder was shown, on a share whose server stopped answering since, refuses
     a file dragged over it within 100 ms while a worker asks that server; it
