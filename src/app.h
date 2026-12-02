@@ -296,6 +296,7 @@ private:
         ViewState view;
     } queued_;
     std::wstring said_;             // what setMessage last said
+    std::wstring loadMessage_;      // what showLoadMessage last said
     bool loadMessageShown_ = false; // the status bar says a load's own message instead (showLoadMessage)
     const wchar_t* lateHint_ = nullptr;   // a hint for when the folder being loaded lands (a navigation clears messages)
     bool firstFolder_ = true;   // no folder shown yet: the first says "F1 shows the keys" (5.10)

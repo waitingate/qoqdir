@@ -5333,6 +5333,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // The test's own long steps (making and removing 10,000 files) leave such lines too: a new one must appear.
     static std::string crashLog;   // as it was before the stall
     auto readCrashLog = [=] { return fileText(joinPath(dir, L"qoqdir-crash.log")); };
+    // The status bar holds a text of any length (a long typed line, a notes value): read back whole, not by a length
+    // that counts only to 65,535.
+    add(L"a status text of 70,000 characters is read back whole",
+        [=, this] { setMessage(std::wstring(70000, L'x')); },
+        [=, this] {
+            bool whole = message() == std::wstring(70000, L'x');
+            setMessage(L"");
+            return whole;
+        });
     add(L"a window thread stuck for 7 s leaves a line in the crash log naming where it is",
         [=] { crashLog = readCrashLog(); Sleep(7000); },
         [=] {

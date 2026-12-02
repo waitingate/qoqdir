@@ -1543,7 +1543,8 @@ result:
     that it can't be opened, a close leaves the window standing and says that
     the notes can't be saved, and a rename box open in the list then is
     closed, the name typed in it not given to the file.
-70. Last, a window thread stuck for 7 s leaves a line in the crash log naming
+70. A status text of 70,000 characters reads back whole.
+71. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder).
 
 ### 7.3 Command-line checks

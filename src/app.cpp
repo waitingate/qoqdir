@@ -2125,15 +2125,14 @@ void App::setMessage(const std::wstring& text) {
 }
 
 void App::showLoadMessage(const std::wstring& text) {
-    SendMessageW(status_, SB_SETTEXTW, 1, reinterpret_cast<LPARAM>(text.c_str()));
+    loadMessage_ = text;
+    SendMessageW(status_, SB_SETTEXTW, 1, reinterpret_cast<LPARAM>(loadMessage_.c_str()));
     loadMessageShown_ = true;
 }
 
-std::wstring App::message() const {
-    std::wstring s(size_t(LOWORD(SendMessageW(status_, SB_GETTEXTLENGTHW, 1, 0))) + 1, L'\0');
-    SendMessageW(status_, SB_GETTEXTW, 1, reinterpret_cast<LPARAM>(s.data()));
-    return std::wstring(s.c_str());
-}
+// What the status bar says, as kept here: the bar gives a text's length in 16 bits, and a longer text (a long typed
+// line, a notes value) would not fit what that length said.
+std::wstring App::message() const { return loadMessageShown_ ? loadMessage_ : said_; }
 
 // Open in new window (5.8): the folder in another Qoqdir, a title bar down and right of this window and the same size,
 // maximized if this one is. The place goes in its STARTUPINFO, where create there makes the window instead of at the
