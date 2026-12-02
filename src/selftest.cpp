@@ -972,6 +972,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (testFileOnClipboard()) SendMessageW(notes_, WM_PASTE, 0, 0);
         },
         [=, this] { return windowText(notes_) == L"milk\r\n" + path(L"file1.txt") + L"\r\n"; }).copies = true;
+    // A shutdown or sign-out ends the process with no WM_CLOSE: the notes are saved before WM_ENDSESSION returns.
+    auto savedAtOnce = std::make_shared<bool>(false);
+    add(L"the notes are saved when Windows shuts down or signs out (5.11)",
+        [=, this] {
+            SetWindowTextW(notes_, L"shut down");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            SendMessageW(wnd_, WM_ENDSESSION, TRUE, 0);
+            *savedAtOnce = notesFile() == "shut down";   // no timer of theirs can have saved them yet
+        },
+        [=] { return *savedAtOnce; });
     add(L"(empty the notes again)",
         [=, this] {
             SetWindowTextW(notes_, L"");
@@ -979,8 +989,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             saveNotes();
         },
         [=] { return notesFile().empty(); });
-    add(L"filter + Enter opens a folder", [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
-        [=, this] { return at(path(L"sub")); });
+    add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
+        [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
+        [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });
     add(L"Ctrl+V pastes with the Windows copy engine",
         [=, this] {
             for (const Item& it : listFolder(path(L"sub"), true).items) selfTest_->subBefore.insert(it.name);
@@ -1208,19 +1219,27 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    list_.selectedNames() == std::vector<std::wstring>{L"trimmed.txt"};
         });
     removeListed(L"(remove the renamed file)", L"trimmed.txt");
+    // What the Recycle Bin of the test folder's drive holds: one more after a Delete, which must not delete for good.
+    auto binItems = [dir] {
+        SHQUERYRBINFO bin{};
+        bin.cbSize = sizeof bin;
+        return SUCCEEDED(SHQueryRecycleBinW(dir.c_str(), &bin)) ? bin.i64NumItems : -1;
+    };
+    auto binBefore = std::make_shared<long long>(-1);
     add(L"Delete moves the file to the Recycle Bin and selects the item after it",
         [=, this] {
             SetWindowTextW(filter_, L"");   // unfiltered, so there is an item after it (4.6)
             SetFocus(list_.hwnd());
             int row = list_.select({L"file10.txt"}, L"file10.txt");
             next = row >= 0 && row + 1 < list_.count() ? list_.at(row + 1).name : L"";
+            *binBefore = binItems();
             selfTestKey(VK_DELETE);
             // Listed until the reload lands, but it must not stay selected (a second Delete would fail).
             if (!list_.selection().empty()) selfTest_->note = L"the deleted file stayed selected until the reload";
         },
         [=, this] {
             return idle() && !exists(path(L"file10.txt")) && list_.selectedNames() == std::vector<std::wstring>{next} &&
-                   selfTest_->note.empty();
+                   selfTest_->note.empty() && *binBefore >= 0 && binItems() > *binBefore;
         },
         10000);
     // A big delete takes minutes: what it selects afterwards is about its own folder, not one shown since.
@@ -3405,6 +3424,22 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         10000);
     backHome(L"(back to the test folder)");
 
+    // A DLL Windows loads by name, for Qoqdir or a shell extension in it, comes from System32 only: one planted beside
+    // the exe (in Downloads, say) is never loaded (3, main.cpp).
+    auto plantedLoaded = std::make_shared<bool>(true);
+    add(L"a DLL loaded by name is never taken from beside the exe (3)",
+        [=] {
+            wchar_t exe[MAX_PATH], sys[MAX_PATH];
+            GetModuleFileNameW(nullptr, exe, MAX_PATH);
+            GetSystemDirectoryW(sys, MAX_PATH);
+            const std::wstring planted = joinPath(parentPath(exe), L"qoqdir-planted.dll");
+            CopyFileW(joinPath(sys, L"version.dll").c_str(), planted.c_str(), FALSE);
+            HMODULE loaded = LoadLibraryW(L"qoqdir-planted.dll");
+            *plantedLoaded = loaded != nullptr;
+            if (loaded) FreeLibrary(loaded);
+            DeleteFileW(planted.c_str());
+        },
+        [=] { return !*plantedLoaded; });
     // Saved tabs: Ctrl+S writes a shortcut per tab in Bookmarks\Tabs, Ctrl+O opens their folders as tabs.
     add(L"Ctrl+S saves each tab as a shortcut in Bookmarks\\Tabs, in tab order, replacing the old ones",
         [=, this] {
@@ -4637,6 +4672,27 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return quiet() && askedOf(openIt, path(L"my probe.lnk")) && message() == L"Not opened" &&
                    windowText(address_) == locationText(tab().path);
         });
+    // A rename box opened while that line is out is on a row of the folder shown: the question (or a program that
+    // starts) would take the focus and so give the name typed so far to the file. The line's reply drops it (4.2).
+    add(L"a half-typed rename is dropped when a line of the notes turns out to name a file (4.2)",
+        [=, this] {
+            noteLine(L"my probe.lnk", 0);
+            SetFocus(list_.hwnd());
+            list_.select({L"file1.txt"}, L"file1.txt");
+            selfTestKey(VK_F2);
+            *boxOpen = list_.renaming();
+            if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"halfway.txt");
+        },
+        [=, this] {
+            return quiet() && *boxOpen && !list_.renaming() && message() == L"Not opened" &&
+                   exists(path(L"file1.txt")) && !exists(path(L"halfway.txt"));
+        });
+    add(L"(that box closed, and the name it had put back)",
+        [=, this] {
+            cancelRename();
+            if (exists(path(L"halfway.txt"))) MoveFileW(path(L"halfway.txt").c_str(), path(L"file1.txt").c_str());
+        },
+        [=, this] { return idle() && !list_.renaming() && exists(path(L"file1.txt")); });
     add(L"...and with a yes it runs", [=] { noteLine(L"my probe.lnk", 1); },
         [=, this] { return asked->size() == 1 && !fileText(said).empty(); }, 20000);
     add(L"a line too long for the question to show whole is not run (5.12)",
@@ -4983,6 +5039,35 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
             return GetTickCount64() - selfTest_->startTick >= 1500 && both &&
                    message() == L"Windows can't take a name that ends in a period or a blank";
+        });
+    // Rename and Cut go through Windows too, which would act on "report", or fail halfway.
+    add(L"...and so does a new name typed for it, with Enter (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"report."}, L"report.");
+            selfTestKey(VK_F2);
+            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
+                SetWindowTextW(box, L"renamed");
+                selfTestKey(VK_RETURN);
+            }
+        },
+        [=, this] {
+            bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
+            return GetTickCount64() - selfTest_->startTick >= 1500 && both && !exists(ends + L"\\renamed") &&
+                   !list_.renaming() && message() == L"Windows can't take a name that ends in a period or a blank";
+        });
+    add(L"...and Ctrl+X on it cuts nothing (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"report."}, L"report.");
+            selfTestKey('X', true);
+        },
+        [=, this] {
+            bool cut = std::ranges::any_of(clipboardFiles(),
+                                           [&](const std::wstring& f) { return f.find(ends + L"\\") != std::wstring::npos; });
+            return !cut && message() == L"Windows can't take a name that ends in a period or a blank";
         });
     add(L"(back, and remove that folder)",
         [=, this] {

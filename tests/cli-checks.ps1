@@ -214,6 +214,9 @@ Check ($r.Text -and -not $wide) "the command-line help keeps to 72 columns (5.10
 $r = HelpOutput '-x'
 Check ($r.Code -eq 1 -and $r.Text.StartsWith('Unknown option: -x') -and $r.Text -match 'Usage: qoqdir') `
   "-x writes the error, then the help, and exits with 1 (exit code $($r.Code))"
+$r = HelpOutput '--selftest'   # only qoqdir-test.exe has the self-test (5.10)
+Check ($r.Code -eq 1 -and $r.Text.StartsWith('Unknown option: --selftest')) `
+  "the exe users get refuses --selftest as an unknown option (exit code $($r.Code))"
 # F1 in the window: posted to the file list as a key press would arrive (nothing global), then the box is closed.
 $p = StartOnPublic
 [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($p.MainWindowHandle, 108), 0x0100, [IntPtr]0x70, [IntPtr]::Zero)   # WM_KEYDOWN, VK_F1

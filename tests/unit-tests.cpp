@@ -246,7 +246,8 @@ int main(int argc, char** argv) {
     CHECK(!isRelativePath(L"cmd"));
     CHECK(!isRelativePath(normalizePath(L"cmd /c dir")));
     CHECK(!isRelativePath(L"notepad a\\b.txt"));
-    CHECK(!isRelativePath(normalizePath(L"https://example.com")));
+    CHECK(!isRelativePath(normalizePath(L"https://example.com")) &&
+          isAbsolutePath(normalizePath(L"\"C:\\Tools\\app.exe\" file.txt")));
     CHECK(!isRelativePath(L"shell:Downloads"));
     CHECK(!isRelativePath(L"C:\\Windows"));
     CHECK(!isRelativePath(L"\\\\server\\share"));
@@ -543,6 +544,7 @@ int main(int argc, char** argv) {
         CHECK_EQ(fill(L"use tool \"{proj}\\a b\" \"{usb}\" {usb} \"\"").text, L"tool \"D:\\my work\\a b\" \"E:\\\\\" E:\\ \"\"");
         CHECK_EQ(fill(L"use tool \"C:\\dir\\\" {tries}").text, L"tool \"C:\\dir\\\\\" 3");
         CHECK_EQ(fill(L"use tool {usb}\\x {usb}\\\\x").text, L"tool E:\\x E:\\\\x");   // E:\ and \x: one backslash
+        CHECK_EQ(fillIn(L"use tool {my_dir}", L"set on\r\npath my_dir = D:\\x\r\nset off", home).text, L"tool D:\\x");
         // Windows' own rules give each word back whole.
         f = fill(L"use tool \"{proj}\\a b\" {usb} \"{usb}\" {proj}\\ /x:{tries}");
         std::vector<std::wstring> whole{L"tool", L"D:\\my work\\a b", L"E:\\", L"E:\\", L"D:\\my work\\", L"/x:3"};

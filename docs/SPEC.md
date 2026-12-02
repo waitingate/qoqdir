@@ -1160,7 +1160,7 @@ result:
    way, in scenario 6.)
 3. Ctrl+C on a file puts exactly that file on the clipboard (readable by
    Explorer).
-4. Filter "sub", then Enter: `sub` opens.
+4. Filter "sub", then Enter: `sub` opens, unfiltered.
 5. Ctrl+V in `sub`: Windows' copy engine pastes the file, and it shows up in the
    list by itself. Ctrl+Shift+C there copies the selected items' paths, quoted,
    one per line, and with nothing selected the folder's path.
@@ -1171,7 +1171,8 @@ result:
    Rename on the item menu (picked as the menu would pick it), with the focus
    moved off the selected file as Ctrl+Down moves it, renames the selected file,
    and so does F2.
-9. Delete sends the file to the Recycle Bin and it leaves the list. A Delete
+9. Delete sends the file to the Recycle Bin (it holds one item more) and it
+   leaves the list. A Delete
    that is done after the tab went on to `sub` leaves `sub` as it is: nothing
    is read again, and its selection stays. A delete's reply in a later visit to
    its folder leaves that visit's selection alone; in the visit it began in, it
@@ -1191,8 +1192,8 @@ result:
     opened from the list, it shows its own file, and so it does with `.`
     typed there, and with `data.` typed as a subfolder's name beside the
     `data`; and with a file `report.`
-    beside a `report`, Delete on `report.` deletes neither, and the status bar
-    says why.
+    beside a `report`, Delete on `report.` deletes neither, a new name typed
+    for it renames nothing, Ctrl+X cuts nothing, and the status bar says why.
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
     folder right away cancels it, and that folder is shown.
 16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.
@@ -1412,7 +1413,8 @@ result:
     of three lines, the path of `sub`, opens `sub`; on a line of a tab and
     quotes it goes nowhere. With the test's file on the clipboard, a paste
     into the notes leaves its path as a line, and after text in a line the
-    path starts a line of its own.
+    path starts a line of its own. WM_ENDSESSION, as Windows sends it at a
+    shutdown or sign-out, saves the notes before it returns.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -1493,9 +1495,10 @@ result:
     or a shortcut to it, is not handed to Windows by its name, alone or with
     arguments, nor as a `use` line's program. Ctrl+Enter on a notes line that
     names the shortcut asks first (a test answers): with a no nothing runs and
-    the status bar says so, with a yes it runs. A line of over 500 characters
-    is not run, nor one with U+202E in it, and a path that can't be read
-    leaves no line in the address bar. A held Ctrl+Enter's repeat goes
+    the status bar says so, and a rename box opened in the list meanwhile
+    closes without its new name; with a yes it runs. A line of over 500
+    characters is not run, nor one with U+202E in it, and a path that can't be
+    read leaves no line in the address bar. A held Ctrl+Enter's repeat goes
     nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked, but not one with a
@@ -1521,7 +1524,8 @@ result:
     says how many variables are set, or, on any line of a block with a wrong
     line in it, what is wrong. A copy that faults inside a DLL, in its window
     procedure, leaves a line in its crash log naming exception 0xC0000005
-    outside the exe. Open in Explorer and Search in Explorer, whose windows are
+    outside the exe. A DLL loaded by name is never taken from beside the exe.
+    Open in Explorer and Search in Explorer, whose windows are
     Windows' own, are checked by hand.
 68. After one round to fill the caches, 25 rounds of opening `sub`, going back
     to the test folder, and opening and closing a tab on `made` leave the
