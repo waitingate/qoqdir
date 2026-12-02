@@ -5573,13 +5573,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             setMessage(L"");
             return whole;
         });
+    // On an ARM64 PC, where the x64 exe runs under emulation, the thread waits in Windows' own code there, which the
+    // walk can't unwind past: the line names that code alone (4.10).
+    USHORT processMachine = 0, nativeMachine = 0;
+    bool onArm = IsWow64Process2(GetCurrentProcess(), &processMachine, &nativeMachine) &&
+                 nativeMachine == IMAGE_FILE_MACHINE_ARM64;
     add(L"a window thread stuck for 7 s leaves a line in the crash log naming where it is",
         [=] { crashLog = readCrashLog(); Sleep(7000); },
         [=, this] {
             std::string added = readCrashLog().substr(crashLog.size());
             selfTest_->note.assign(added.begin(), added.begin() + std::min<ptrdiff_t>(ptrdiff_t(added.size()), 300));
             std::replace_if(selfTest_->note.begin(), selfTest_->note.end(), [](wchar_t c) { return c < L' '; }, L' ');
-            return added.find("Not responding") != std::string::npos && added.find("exe+0x") != std::string::npos;
+            return added.find("Not responding") != std::string::npos &&
+                   (onArm || added.find("exe+0x") != std::string::npos);
         }, 15000);
 
     // Its own timer callback, so the app's code doesn't mention the self-test (qoqdir.exe has none).

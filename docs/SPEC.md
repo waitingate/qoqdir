@@ -296,7 +296,9 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
   exe offset or a DLL name, so a hung shell extension names itself. The program
-  goes on; one line per hang.
+  goes on; one line per hang. On an ARM64 PC, where the x64 exe runs under
+  emulation, the walk can't unwind past Windows' own code there, and the line
+  names only that.
 - Long use leaves nothing behind: opening folders and tabs again and again
   doesn't pile up handles, GDI or USER objects (Windows lets a program have
   10,000 of each kind of window object, and then drawing fails).
@@ -1575,7 +1577,8 @@ result:
     closed, the name typed in it not given to the file.
 70. A status text of 70,000 characters reads back whole.
 71. Last, a window thread stuck for 7 s leaves a line in the crash log naming
-    where it is (the self-test's crash log is in its own folder).
+    where it is (the self-test's crash log is in its own folder), with a frame
+    in the exe; on an ARM64 PC, with Windows' own code only.
 
 ### 7.3 Command-line checks
 Run on a copy of the exe in a temp folder. A copy that doesn't close when
