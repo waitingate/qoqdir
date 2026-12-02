@@ -5411,13 +5411,23 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(notes_, EM_SETREADONLY, TRUE, 0);
         },
         [=] { return *other != INVALID_HANDLE_VALUE; });
+    // The notes' steps below need the keyboard focus in them. Once, after a long leak run, they all failed and the
+    // same run then passed: should it come again, this one says where the focus was and what the status bar said.
+    auto focusWas = std::make_shared<bool>(true);
     add(L"Ctrl+S in notes that can only be read says why (5.12)",
         [=, this] {
             SetFocus(notes_);
             setMessage(L"");
+            *focusWas = GetFocus() == notes_;
             selfTestKey('S', true);
         },
-        [=, this] { return message() == another; });
+        [=, this] {
+            bool toldWhy = message() == another;
+            selfTest_->note.clear();
+            if (!toldWhy)
+                selfTest_->note = std::wstring(*focusWas ? L"" : L"the focus was not in the notes; ") + L"status: " + message();
+            return toldWhy;
+        });
     add(L"notes that another editor saved as UTF-16 are not taken to write, and the status bar says why (5.12)",
         [=, this] {
             DWORD n = 0;
