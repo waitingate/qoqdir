@@ -4924,6 +4924,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(ends, Nav::New);
         },
         [=, this] { return at(ends) && list_.count() == 4; });
+    // A dropped file's path keeps the period its name ends in: without it, it is the other file's (5.4).
+    auto notesBefore = std::make_shared<std::wstring>();
+    add(L"a file whose name ends in a period, dropped on the notes, is written there as itself (5.4, 5.12)",
+        [=, this] {
+            *notesBefore = windowText(notes_);
+            SetWindowTextW(notes_, L"");
+            std::wstring list = ends + L"\\report.";
+            list.push_back(L'\0');   // and the zero after it ends the list
+            std::string files(sizeof(DROPFILES) + (list.size() + 1) * sizeof(wchar_t), '\0');
+            DROPFILES head{};
+            head.pFiles = sizeof head;
+            head.fWide = TRUE;
+            memcpy(files.data(), &head, sizeof head);
+            memcpy(files.data() + sizeof head, list.data(), list.size() * sizeof(wchar_t));
+            Com<IDataObject> data;
+            if (SUCCEEDED(SHCreateDataObject(nullptr, 0, nullptr, nullptr, IID_PPV_ARGS(data.put()))) &&
+                setData(data.get(), CF_HDROP, files.data(), files.size()))
+                dropOnNotes(data, MK_LBUTTON);
+        },
+        [=, this] {
+            std::wstring text = windowText(notes_);
+            selfTest_->note = text;
+            return text.starts_with(ends + L"\\report.") || text.starts_with(endsNamed + L"\\report.");
+        });
+    add(L"(the notes as they were)",
+        [=, this] {
+            SetWindowTextW(notes_, notesBefore->c_str());
+            SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
+        },
+        [=, this] { return windowText(notes_) == *notesBefore; });
     add(L"a folder whose name ends in a period opens from the list as itself, not the folder without the period (5.4)",
         [=, this] {
             SetFocus(list_.hwnd());

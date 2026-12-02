@@ -1397,7 +1397,8 @@ result:
     drag simulated inside the process, through the box's own drop target),
     with Shift held, leaves its path as a line and is answered with a copy at
     every step; dragged text is copied in the same way, and a file dropped
-    with the right button leaves its path too, with no menu. What was dropped
+    with the right button leaves its path too, with no menu, and one whose
+    name ends in a period leaves its path as itself. What was dropped
     is saved too, and another program can read the file meanwhile but not open it
     for writing. Ctrl+M with the focus in the notes hides them: the tree takes
     their place and the list the focus; with the tree hidden as well, Ctrl+M

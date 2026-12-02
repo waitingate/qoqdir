@@ -927,7 +927,7 @@ std::vector<std::wstring> draggedPaths(IDataObject* data, DWORD allowed) {
             for (const wchar_t* name = p; p < end; name = ++p) {
                 while (p < end && *p) ++p;
                 if (p == end || p == name) break;   // cut short, or the empty name that ends the list
-                paths.push_back(normalizePath(std::wstring(name, p)));
+                paths.push_back(normalizePath(asNamed(std::wstring(name, p))));   // "report." stays itself (5.4)
             }
         }
         GlobalUnlock(med.hGlobal);
