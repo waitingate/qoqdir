@@ -273,24 +273,67 @@ scaling, the Q set pixel by pixel at 24 and 32. After changing it, run
 
 ## 5. Release
 
-Raise the version in `src\version.h` (both lines), commit, then:
+Raise the version in `src\version.h` (both lines), commit and push. Then tag
+that commit with the version and push the tag:
 
 ```powershell
-powershell -File scripts\release.ps1
+git tag v0.3.5
+git push origin v0.3.5
 ```
 
-It stops if the two lines of `version.h` disagree, if that version is built or
-tagged already, if a build setting such as `CXXFLAGS` is in the environment, or
-if the repository's path has a space (the build flags name a folder in it, and
-they are split at spaces), and builds that commit in a clean copy. It runs the
-unit tests, the exe checks and the command-line checks on the exe that ships,
-and the self-test on `qoqdir-test.exe`. It takes about five minutes and leaves in `release\`:
+The release workflow (`.github\workflows\release.yml`) then runs
+`scripts\release.ps1` on GitHub, with the GCC of section 1, and attests the zip:
+a signed record, kept with the repository, that this workflow built it from
+that tag. On the run's page (Actions, release), the artifact `release` holds:
 
 - `qoqdir-<version>.zip` to publish: the exe, README, LICENSE and the
-  third-party notices. It prints the zip's SHA-256 for the release notes.
+  third-party notices;
+- `qoqdir-<version>.zip.sha256` to publish beside it, the SHA-256 that also goes
+  in the release notes;
 - `qoqdir-<version>-debug.exe` to keep: the same exe with its symbols, which
   turn the offsets in a crash log from that version into source lines
   (`addr2line -e qoqdir-<version>-debug.exe 0x140000000+offset`).
+
+Publish that zip, not one built on a PC: only it matches the attestation.
+Before that, let Defender scan it:
+
+```powershell
+& "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\qoqdir-0.3.5.zip" -DisableRemediation
+```
+
+It needs no admin rights, and ends with "... found no threats" and exit code 0.
+
+Anyone can then check a download: `Get-FileHash` gives the SHA-256 of the
+release notes, and `gh attestation verify qoqdir-0.3.5.zip --repo
+waitingate/qoqdir` (GitHub's command-line tool) shows where it was built.
+
+`scripts\release.ps1` runs on a PC too, to try a release out:
+`powershell -File scripts\release.ps1`. It stops if the two lines of
+`version.h` disagree, if that version is built or tagged already, if a build
+setting such as `CXXFLAGS` is in the environment, or if the repository's path
+has a space (the build flags name a folder in it, and they are split at
+spaces). It builds the last commit in a clean copy, runs the unit tests, the
+exe checks and the command-line checks on the exe that ships, and the self-test
+on `qoqdir-test.exe`. It takes about five minutes and leaves the same three
+files in `release\`; it builds a version once, so a second try needs them
+deleted first.
+
+### Not done yet: signing, and VirusTotal
+
+The exe isn't signed, so on the first start of a download Windows SmartScreen
+warns, and an antivirus program may take a new unsigned exe for a threat. Both
+take the owner's own accounts:
+
+- Signing: SignPath Foundation signs open-source projects for free
+  (https://signpath.org): apply with the repository, and once accepted, a step
+  in `release.yml` sends it the exe to sign, before the zip is made (then
+  `release.ps1` zips the signed exe). Microsoft's Azure signing service and a
+  bought code-signing certificate are paid, and check who you are first.
+- VirusTotal: upload the published zip at https://www.virustotal.com (or use
+  its `vt` command-line tool with your API key). Some 70 scanners look at it,
+  and the result page is public. When one flags it, send that vendor the file
+  as a false positive, on its own form. Uploading shares the file with
+  VirusTotal's partners, which is fine for a file published already.
 
 ## 6. The build on GitHub
 

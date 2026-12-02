@@ -1676,6 +1676,10 @@ has the commands):
   to System32 private memory stayed level too. What grew came with that
   folder, Windows' work for its thousands of icons and types or the heap round
   its 5,000-item listing, not memory Qoqdir keeps.
+- Release: the zip to publish is the one the release workflow builds on GitHub
+  from the version's tag, with `scripts\release.ps1`, and attests there. Its
+  SHA-256 goes in the release notes and in a file beside it, and Defender finds
+  nothing in it.
 
 ### 7.6 By hand, before a release
 What no test may do, as it needs the screen, the keyboard and other people.

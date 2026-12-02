@@ -1,0 +1,59 @@
+# Builds a release when its version tag (v0.3.5) is pushed: scripts\release.ps1 with the winlibs GCC that
+# docs/BUILDING.md names, as on a PC. Then it attests the zip, so anyone can check that a zip came from this workflow,
+# at that tag (gh attestation verify). The zip, its SHA-256 and the debug copy of the exe are kept with the run, to
+# attach to the release by hand (docs/BUILDING.md, section 5).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write            # a short-lived certificate from Sigstore signs the attestation
+      attestations: write        # which is kept with the repository
+      artifact-metadata: write   # with a record of the zip it is about
+
+    # Each action is pinned to the commit of the release named beside it: a tag that is moved later can't change
+    # what runs here.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false   # nothing here pushes
+          fetch-depth: 0               # the tags too: release.ps1 refuses a version tagged on another commit
+
+      # docs/BUILDING.md's GCC 13.2 from winlibs, checked against the SHA-256 published beside it (as in build.yml).
+      - name: Get winlibs GCC 13.2
+        shell: pwsh
+        run: |
+          $name = 'winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r8.zip'
+          Invoke-WebRequest "https://github.com/brechtsanders/winlibs_mingw/releases/download/13.2.0posix-18.1.5-11.0.1-ucrt-r8/$name" -OutFile $name
+          $sha = (Get-FileHash $name -Algorithm SHA256).Hash
+          if ($sha -ne '8332DBAD378EDC4B3DEFC46FCA76087A980DEC28010ADEB39DD8F967C2E75DDA') { throw "$name has SHA-256 $sha" }
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs" | Out-Null
+          tar -xf $name -C "$env:LOCALAPPDATA\Programs"
+          Remove-Item $name
+
+      - name: Build the release
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:LOCALAPPDATA\Programs\mingw64\bin;$env:PATH"
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6   # v4.2.2
+        with:
+          subject-path: release/qoqdir-*.zip
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error

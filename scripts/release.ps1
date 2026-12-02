@@ -1,8 +1,9 @@
 # Makes a release from the last commit. It builds it in a clean copy, runs the unit tests, the exe checks and the CLI
 # checks on the exe that ships, and the self-test (on qoqdir-test.exe, the same compiled app plus the self-test). It
-# leaves in release\ the zip to publish (its SHA-256 is printed) and a debug copy of the exe to keep: the shipped exe
-# with its symbols, which turns crash-log offsets into source lines (see src/crashlog.cpp). Needs the build tools on
-# the PATH, or where the build guide puts them (find-tools.ps1).
+# leaves in release\ the zip to publish with its SHA-256 (printed, and in a .sha256 file to publish beside it), and a
+# debug copy of the exe to keep: the shipped exe with its symbols, which turns crash-log offsets into source lines (see
+# src/crashlog.cpp). Needs the build tools on the PATH, or where the build guide puts them (find-tools.ps1). The release
+# workflow on GitHub runs it on a version's tag (docs/BUILDING.md, section 5).
 #     powershell -File scripts\release.ps1
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot)   # the repository
@@ -59,4 +60,8 @@ Compress-Archive -Force -DestinationPath $zip -Path "$work\src\README.md", "$wor
     "$work\src\THIRD-PARTY-NOTICES.txt"
 Copy-Item "$work\build\qoqdir.exe" "$out\qoqdir-$version-debug.exe" -Force
 Remove-Item $work -Recurse -Force
-"$zip"; "SHA-256: $((Get-FileHash $zip -Algorithm SHA256).Hash)"
+# The SHA-256 for the release notes, as Get-FileHash shows it, and in a file to publish beside the zip, as sha256sum
+# reads it ("<hash>  <name>").
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+[IO.File]::WriteAllText("$zip.sha256", "$($hash.ToLower())  qoqdir-$version.zip`n")
+"$zip"; "SHA-256: $hash"
