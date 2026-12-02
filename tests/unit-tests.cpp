@@ -775,15 +775,19 @@ int main(int argc, char** argv) {
                 filtered = name + L" ~ " + pattern;
         }
         CHECK_EQ(filtered, L"");
-        // Paths: "." and ".." resolved as GetFullPathNameW resolves them, also where normalizePath does it itself (in a
-        // "\\?\" path, which Windows takes as it is), and normalizing again changes nothing.
+        // Paths: "." and ".." resolved as GetFullPathNameW resolves them, also where normalizePath does it itself: a
+        // name that ends in a period ("d.") keeps a path in its "\\?\" form, which Windows takes as it is. A twin with
+        // "dX" in that name's place goes through GetFullPathNameW instead. Normalizing again changes nothing.
         std::wstring resolved;
         for (int round = 0; round < 2000 && resolved.empty(); ++round) {
             bool share = rng() % 2;
-            std::wstring tail = any({L"\\a", L"\\b c", L"\\報告", L"\\.", L"\\.."}, 6);
-            std::wstring plain = (share ? L"\\\\srv\\sh" : L"C:") + tail, n = normalizePath(plain);
-            std::wstring named = normalizePath((share ? L"\\\\?\\UNC\\srv\\sh" : L"\\\\?\\C:") + tail);
-            if (named != n || normalizePath(n) != n) resolved = plain + L" -> " + n + L" / " + named;
+            std::wstring tail = any({L"\\a", L"\\b c", L"\\報告", L"\\.", L"\\..", L"\\d."}, 6), twin = tail;
+            for (size_t at; (at = twin.find(L"\\d.")) != std::wstring::npos;) twin[at + 2] = L'X';
+            std::wstring want = normalizePath((share ? L"\\\\srv\\sh" : L"C:") + twin);
+            for (size_t at; (at = want.find(L"\\dX")) != std::wstring::npos;) want[at + 2] = L'.';
+            want = asNamed(want);
+            std::wstring got = normalizePath((share ? L"\\\\?\\UNC\\srv\\sh" : L"\\\\?\\C:") + tail);
+            if (got != want || normalizePath(got) != got) resolved = tail + L" -> " + got + L" / " + want;
         }
         CHECK_EQ(resolved, L"");
         // Command lines: a folder for --tab= (Open in new window, 5.8) and the values a "use" line puts in its words come
