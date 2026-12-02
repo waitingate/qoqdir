@@ -300,6 +300,12 @@ bool hasUnseen(const std::wstring& text) {
     for (size_t i = 0; i < text.size(); ++i) {
         wchar_t c = text[i];   // Windows' table has the older ones that turn the writing round, not U+061C and U+2066 on
         if (((types[i] & C1_CNTRL) && c != L'\t') || c == 0x061C || (c >= 0x2066 && c <= 0x2069)) return true;
+        // Nor fillers and joiners that show as nothing, variation selectors, and the tag letters and variation
+        // selectors past U+FFFF (U+E0000 to U+E01EF: a pair from U+DB40).
+        if (c == 0x034F || c == 0x115F || c == 0x1160 || c == 0x180E || c == 0x3164 || c == 0xFFA0 ||
+            (c >= 0xFE00 && c <= 0xFE0F) ||
+            (c == 0xDB40 && i + 1 < text.size() && text[i + 1] >= 0xDC00 && text[i + 1] <= 0xDDEF))
+            return true;
     }
     return false;
 }

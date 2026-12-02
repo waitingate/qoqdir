@@ -897,7 +897,9 @@ that is on a monitor.
   to run from the notes". Nor is one with a character that does not show,
   which the box could not show as it is: a control character other than a
   tab, or one that turns the writing round, as U+202E makes `txt.exe` read
-  `exe.txt` ("A character in it does not show: not run from the notes").
+  `exe.txt`, or a filler, joiner, variation selector or tag character that
+  shows as nothing ("A character in it does not show: not run from the
+  notes"). Both limits hold also where the notes don't ask (AskNotes=0).
   Going to a folder asks nothing. "Don't ask again"
   in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
   (5.11), and `AskNotes=1` there brings the question back.
@@ -1495,7 +1497,8 @@ result:
     leaves no line in the address bar. A held Ctrl+Enter's repeat goes
     nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
-    again" opens it, and the next line runs unasked. A `use` line whose
+    again" opens it, and the next line runs unasked, but not one with a
+    character that does not show. A `use` line whose
     variable makes it work on all of `C:\` asks all the same, and with a no
     nothing runs. With the test folder on the PATH, the copy's name typed
     with a later word that holds a folder runs the copy with that word, not a

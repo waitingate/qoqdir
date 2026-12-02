@@ -4672,6 +4672,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return asked->size() == 1 && !askNotes_ && !fileText(said).empty(); }, 20000);
     add(L"(that next line)", [=] { noteLine(L"my probe.lnk", 0); },
         [=, this] { return asked->empty() && !fileText(said).empty(); }, 20000);
+    // Not asked does not mean not looked at: what the notes show must still be what runs.
+    add(L"...but a line with a character that does not show still does not run, asked or not (5.12)",
+        [=] { noteLine(std::wstring(L"my probe.lnk ") + wchar_t(0x202E) + L"txt.exe", 1); },
+        [=, this] {
+            return quiet() && !askNotes_ && message() == L"A character in it does not show: not run from the notes";
+        });
     // The notes' variables (5.12). The line to run is the notes' first, and the block that sets them comes after it.
     const std::wstring probe = kProbe, src = path(L"my dir");
     const std::wstring sets = L"\r\nset on\r\npath top = C:\\\r\npath here = " + dir + L"\r\npath src = " + src +

@@ -694,8 +694,10 @@ int main(int argc, char** argv) {
               fitsCodePage(0xFF02, 950) && fitsCodePage(0xFF02, CP_UTF8));
 
         // Characters that would not show in the question about a line.
-        for (int unseen : {0x202E, 0x2066, 0x200B, 0x001B, 0xFEFF, 0x061C})
+        for (int unseen : {0x202E, 0x2066, 0x200B, 0x001B, 0xFEFF, 0x061C, 0x180E, 0x115F, 0x1160, 0x3164, 0xFFA0,
+                           0xFE00, 0xFE0F, 0x034F})
             CHECK(hasUnseen(std::wstring(L"a") + wchar_t(unseen) + L"b"));
+        CHECK(hasUnseen(L"a\U000E0041b") && hasUnseen(L"a\U000E0100b"));   // a tag letter, a variation selector
         CHECK(!hasUnseen(L"") && !hasUnseen(L"notepad\t\"C:\\a b\\\u5831\u544A (1).txt\" \u00e9 \U0001F600"));
     }
 

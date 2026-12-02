@@ -2352,13 +2352,14 @@ void App::openNoteLine() {
 // the status bar says when not. With `whole`, a variable makes the line work on all of that drive, share or home
 // folder: asked whatever the setting, and there Enter says no.
 bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole) {
-    if (!askNotes_ && whole.empty()) return true;
-    // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show.
+    // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
+    // when it doesn't ask: the notes show the line too, and what they show must be what runs.
     if (what.size() > 500 || hasUnseen(what)) {
         warn(what.size() > 500 ? L"Too long to run from the notes"
                                : L"A character in it does not show: not run from the notes");
         return false;
     }
+    if (!askNotes_ && whole.empty()) return true;
     std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
                             : file         ? L"Open this file from the notes?"
                                            : L"Run this line from the notes?";
