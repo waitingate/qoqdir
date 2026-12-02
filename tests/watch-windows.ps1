@@ -2,11 +2,12 @@
 # program, so a Windows error window caused by the app (an Explorer "can't access" window, a
 # dialog) is caught. It only reports: it never closes or touches any window. Other programs you
 # use during the run show up too; only Qoqdir's own windows (and Windows' copy-progress windows
-# from the test's own process) are expected. A run still going after 30 minutes is ended.
+# from the test's own process) are expected. A run still going after 30 minutes (-Minutes) is ended.
 #
 #   powershell -File tests\watch-windows.ps1 -Exe build\qoqdir-test.exe
 # The log is in the temp folder as Windows gives it to the exe: TMP first, then TEMP.
-param([Parameter(Mandatory)][string]$Exe, [string]$Log = (Join-Path ([IO.Path]::GetTempPath()) 'qoqdir-selftest.log'))
+param([Parameter(Mandatory)][string]$Exe, [string]$Log = (Join-Path ([IO.Path]::GetTempPath()) 'qoqdir-selftest.log'),
+      [int]$Minutes = 30)   # more for the leak run (docs\BUILDING.md, section 3)
 
 Add-Type @'
 using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
@@ -47,7 +48,8 @@ if (-not $p) { "could not start $Exe"; exit 1 }   # a bad path or a quarantined 
 $seen = [ordered]@{}
 $busy = 0
 # A step whose action waits on a box (a dialog of the test's own) never ends, nor does the run: such a box is named as
-# it comes, and a run still going after 30 minutes (about 5 is usual) is ended, so that the report below still comes.
+# it comes, and a run still going after $Minutes minutes (about 5 is usual) is ended, so that the report below still
+# comes.
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $stuck = $false
 while (-not $p.HasExited) {
@@ -57,7 +59,7 @@ while (-not $p.HasExited) {
     if ($w.Value -match '\[Ghost\] ') { $busy++ }   # Windows' stand-in for a window busy 5+ s (titled as the folder shown)
     elseif ($w.Value -match "^pid $($p.Id) \[#32770\]") { "a dialog of the self-test's own came up: $($w.Value)" }
   }
-  if ($clock.Elapsed.TotalMinutes -ge 30) {
+  if ($clock.Elapsed.TotalMinutes -ge $Minutes) {
     $stuck = $true
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     [void]$p.WaitForExit(5000)
@@ -65,7 +67,7 @@ while (-not $p.HasExited) {
   }
   [void]$p.WaitForExit(200)
 }
-if ($stuck) { 'FAIL  the self-test was still running after 30 minutes, and was ended' }
+if ($stuck) { "FAIL  the self-test was still running after $Minutes minutes, and was ended" }
 "self-test (pid $($p.Id)) exit code: $($p.ExitCode)"
 if ($busy) { "Qoqdir's window was busy for 5+ seconds $busy time(s) (the self-test's own setup of 10,000 files, and of 10,000 folders, does this)" }
 $others = @($seen.Values | Where-Object { $_ -notmatch '\[Ghost\] ' })

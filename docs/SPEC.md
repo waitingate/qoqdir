@@ -1659,6 +1659,20 @@ has the commands):
   has no check for it, and AddressSanitizer reports it instead), the sort of
   10,000 files (slower than its limit there), and the fault inside a DLL
   (AddressSanitizer takes it before the crash log can).
+- Repeated runs: the whole check 20 times in a row, the last five with half of
+  the processor's cores kept busy, for a step that fails now and then. On
+  2026-12-03 all 20 passed, at about 3.6 minutes each.
+- Leak run: the self-test with `QOQDIR_SOAK_MINUTES=60` goes on after scenario
+  68 with an hour of its rounds, the filter typed and cleared, and every tenth
+  round through System32, and logs each minute what the process holds. From
+  the fifth minute to the end, handles may grow by 50 at most, GDI and USER
+  objects by 20, and private memory by 16 MB. On 2026-12-03, over some 55,000
+  moves, handles, GDI and USER objects stayed level (649, 123, 54), and
+  private memory went from 14 to 21 MB. Qoqdir's own heap stayed level all
+  the while (about 500 KB, counted in a shorter run), and without the visits
+  to System32 private memory stayed level too. What grew came with that
+  folder, Windows' work for its thousands of icons and types or the heap round
+  its 5,000-item listing, not memory Qoqdir keeps.
 
 ## 8. Build order
 

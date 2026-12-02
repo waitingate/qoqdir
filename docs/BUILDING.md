@@ -234,6 +234,27 @@ AddressSanitizer reports it instead, in a file of its own. The sort of 10,000
 files is slower than its limit in this build. And AddressSanitizer takes the
 self-test's fault inside a DLL before the crash log can.
 
+Repeated runs (SPEC 7.5) find a step that fails now and then: the whole check
+20 times in a row, the last five with half of the processor's cores kept busy
+(each job below keeps one busy, so 4 on a PC with 8):
+
+```powershell
+1..15 | ForEach-Object { powershell -File scripts\build.ps1 -Test *> "run$_.log"; "$_ $LASTEXITCODE" }
+$busy = 1..4 | ForEach-Object { Start-Job { while ($true) {} } }
+16..20 | ForEach-Object { powershell -File scripts\build.ps1 -Test *> "run$_.log"; "$_ $LASTEXITCODE" }
+$busy | Stop-Job -PassThru | Remove-Job
+```
+
+The leak run (SPEC 7.5) is the self-test with an hour of folders, tabs and
+filtering after scenario 68's leak check. The log gets a line a minute with what
+the process holds, and the watch's time limit goes up to match:
+
+```powershell
+$env:QOQDIR_SOAK_MINUTES = 60
+powershell -File tests\watch-windows.ps1 -Exe build\qoqdir-test.exe -Minutes 80
+Remove-Item Env:QOQDIR_SOAK_MINUTES
+```
+
 The self-test must also pass at 100% scaling. On a screen scaled higher, run it
 on a copy of `qoqdir-test.exe` whose Properties, Compatibility, "Change high DPI
 settings" has "Override high DPI scaling behavior" ticked, scaled by System.

@@ -8,6 +8,7 @@
 #include <dbt.h>
 #include <initguid.h>
 #include <oleacc.h>
+#include <psapi.h>
 #include <richedit.h>
 #include <shellapi.h>
 
@@ -5330,6 +5331,70 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return GetTickCount64() - selfTest_->startTick >= 1000 && now[0] <= (*before)[0] + 15 &&
                    now[1] <= (*before)[1] + 4 && now[2] <= (*before)[2] + 4;
         });
+    // The leak run (SPEC 7.5), with QOQDIR_SOAK_MINUTES set: the rounds above go on for that many minutes, with the
+    // filter typed and cleared, and every tenth round through System32 (thousands of icons and types). What the process
+    // holds is logged each minute. From the fifth minute on nothing may keep growing: a leak of one handle or object a
+    // round would be over a thousand.
+    wchar_t soakText[8] = {};
+    DWORD soakLength = GetEnvironmentVariableW(L"QOQDIR_SOAK_MINUTES", soakText, 8);
+    if (int minutes = soakLength > 0 && soakLength < 8 ? _wtoi(soakText) : 0; minutes > 5) {
+        struct Soak {
+            ULONGLONG start = 0, sampleAt = 0;
+            int step = 0;
+            std::vector<std::array<DWORD, 4>> held;   // a minute's handles, GDI and USER objects, private MB
+        };
+        auto soak = std::make_shared<Soak>();
+        auto holds = [=] {
+            std::array<DWORD, 3> u = usage();
+            PROCESS_MEMORY_COUNTERS_EX m{};
+            GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&m), sizeof m);
+            return std::array<DWORD, 4>{u[0], u[1], u[2], DWORD(m.PrivateUsage >> 20)};
+        };
+        wchar_t sys[MAX_PATH];
+        GetSystemDirectoryW(sys, MAX_PATH);
+        const std::wstring system32 = sys;
+        add(L"(the leak run: " + std::to_wstring(minutes) + L" minutes of folders, tabs and filtering)",
+            [=] { soak->start = soak->sampleAt = GetTickCount64(); },
+            [=, this] {
+                ULONGLONG now = GetTickCount64();
+                if (now >= soak->sampleAt && idle()) {
+                    std::array<DWORD, 4> h = holds();
+                    soak->held.push_back(h);
+                    selfTestLog(L"      leak run, minute " + std::to_wstring(soak->held.size() - 1) + L": handles " +
+                                std::to_wstring(h[0]) + L", GDI " + std::to_wstring(h[1]) + L", USER " +
+                                std::to_wstring(h[2]) + L", private " + std::to_wstring(h[3]) + L" MB, moves " +
+                                std::to_wstring(soak->step) + L"\n");
+                    soak->sampleAt += 60000;
+                }
+                size_t tabsNow = soak->step % 6 == 4 ? 2 : 1;   // after the newest move
+                if (!idle() || tabs_.size() != tabsNow) return false;
+                if (now - soak->start >= ULONGLONG(minutes) * 60000 && soak->step % 6 == 0) {
+                    SetWindowTextW(filter_, L"");   // as the steps after it expect the test folder
+                    return true;
+                }
+                int round = soak->step / 6;
+                switch (soak->step++ % 6) {
+                case 0: open(path(L"sub"), Nav::New); break;
+                case 1: open(round % 10 == 0 ? system32 : dir, Nav::New); break;
+                case 2: open(dir, Nav::New); break;
+                case 3: newTab(path(L"made"), true); break;
+                case 4: closeTab(active_); break;
+                default: SetWindowTextW(filter_, round % 2 ? L"file" : L""); break;
+                }
+                return false;
+            },
+            ULONGLONG(minutes + 2) * 60000);
+        add(L"a leak run leaves nothing growing from its fifth minute on: handles, GDI and USER objects, memory (7.5)",
+            nullptr, [=, this] {
+                const std::array<DWORD, 4>& from = soak->held[5];
+                const std::array<DWORD, 4>& to = soak->held.back();
+                selfTest_->note = L"handles " + std::to_wstring(from[0]) + L" -> " + std::to_wstring(to[0]) + L", GDI " +
+                                  std::to_wstring(from[1]) + L" -> " + std::to_wstring(to[1]) + L", USER " +
+                                  std::to_wstring(from[2]) + L" -> " + std::to_wstring(to[2]) + L", private " +
+                                  std::to_wstring(from[3]) + L" -> " + std::to_wstring(to[3]) + L" MB";
+                return to[0] <= from[0] + 50 && to[1] <= from[1] + 20 && to[2] <= from[2] + 20 && to[3] <= from[3] + 16;
+            });
+    }
     // The notes in a window that hasn't got them to write (5.12). Another window's hold on their file is played by a
     // handle of the test's own.
     auto other = std::make_shared<HANDLE>(INVALID_HANDLE_VALUE);
