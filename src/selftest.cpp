@@ -1050,8 +1050,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *noteSeen = windowText(notes_);
             selfTestKey(VK_NEXT, true);
             selfTestKey(VK_NEXT, true);
+            selfTestKey(VK_NEXT, true);   // on the new one, still empty: no other comes, and none is written
         },
-        [=, this] { return *noteSeen == L"milk" && windowText(notes_).empty() && strip(3, 2) && label(2) == L"3"; });
+        [=, this] {
+            return *noteSeen == L"milk" && windowText(notes_).empty() && strip(3, 2) && label(2) == L"3" &&
+                   notesFile() == "milk\ftea";
+        });
     add(L"a note left empty goes when another is shown, and the notes after it move up (5.12)",
         [=, this] {
             wheelOnStrip(WHEEL_DELTA);   // from the new one
@@ -5629,6 +5633,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             pick(1);
         },
         [=, this] { return message() == another && strip(1, 0); });
+    // Their file written as by the window that has them (here through the test's handle), twice: the second time just
+    // after another note is shown, before the read that the window coming to the front asks for a moment later.
+    auto writeOther = [=](const std::string& bytes) {
+        DWORD n = 0;
+        SetFilePointer(*other, 0, nullptr, FILE_BEGIN);
+        WriteFile(*other, bytes.data(), DWORD(bytes.size()), &n, nullptr);
+        SetEndOfFile(*other);
+    };
+    add(L"there another note shown leaves the second read, two and a half seconds after the window came to the front "
+        L"(5.12)",
+        [=, this] {
+            writeOther("milk\ftea");
+            SetFocus(list_.hwnd());
+            SetFocus(notes_);   // read again: two notes, the first shown
+            SetTimer(wnd_, kNotesTimer, 2500, nullptr);   // as the window coming to the front sets it
+            pick(1);
+            writeOther("milk\ftea pot");
+        },
+        [=, this] { return windowText(notes_) == L"tea pot"; });
     add(L"notes that another editor saved as UTF-16 are not taken to write, and the status bar says why (5.12)",
         [=, this] {
             DWORD n = 0;

@@ -888,7 +888,8 @@ that is on a monitor.
   stand still while it goes on. A click on a tab shows that note, and the
   mouse wheel over the strip the one before or after; Ctrl+PgUp and
   Ctrl+PgDn in the notes do the same. "+", or the wheel or Ctrl+PgDn past the
-  last note, shows a new one, empty. A note left empty goes when another is
+  last note, shows a new one, empty; while the last note is empty, that one,
+  so no empty note is made or written. A note left empty goes when another is
   shown, and the ones after it move up; the only note stays. What was typed
   in a note is saved as another is shown, and Undo starts afresh there: it
   can't bring one note's text into another. A note shown again has its caret
@@ -1486,7 +1487,8 @@ result:
     strip reads milk, 2, + and their file holds the first and a page break at
     once. The wheel over the strip shows the note before and the one after,
     each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
-    last, Ctrl+PgDn shows a new one. A note left empty goes when another is
+    last, Ctrl+PgDn shows a new one, and on that one, still empty, makes no
+    other and writes nothing. A note left empty goes when another is
     shown, the one after it moving up. Text typed into the first line leaves
     the tab's name as it was until the typing rests, and then names it, an `&`
     in it doubled so that it shows as one. A note shown again has its
@@ -1612,7 +1614,9 @@ result:
     what it held before them (a leak of one a round would be 25).
 69. The notes in a window that hasn't got them to write, another window's hold
     on their file played by a handle of the test's own: Ctrl+S there says why,
-    and so does "+", which makes no new note.
+    and so does "+", which makes no new note. Another note shown there leaves
+    the read two and a half seconds after the window came to the front: a
+    change written then is shown.
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
     left as it is. So it is with UTF-8 text that holds characters the box

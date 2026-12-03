@@ -2409,6 +2409,10 @@ void App::showNote(int note) {
         if (!followNotes(true)) return showNotesBar();
         note = int(notePages_.size());   // as read again when they were taken
     }
+    // A new one while the last is empty is that one: no empty note is made, nor written (a held Ctrl+PgDn there).
+    if (note == int(notePages_.size()) &&
+        (note - 1 == notePage_ ? GetWindowTextLengthW(notes_) == 0 : notePages_.back().text.empty()))
+        --note;
     if (note < 0 || note > int(notePages_.size()) || note == kMaxNotes || note == notePage_) return showNotesBar();
     bool changed = SendMessageW(notes_, EM_GETMODIFY, 0, 0) != 0;
     Note& left = notePages_[size_t(notePage_)];
@@ -2427,7 +2431,9 @@ void App::showNote(int note) {
     SendMessageW(notes_, EM_SETSEL, shown.from, shown.to);
     SendMessageW(notes_, EM_LINESCROLL, 0, shown.top - SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0));
     SendMessageW(notes_, EM_SETMODIFY, changed, 0);
-    saveNotes();   // unless nothing changed
+    // Saved unless nothing changed; only where they are this window's to write: in another, saveNotes would end the
+    // read that the window coming to the front asked for, two and a half seconds on (its timer).
+    if (notesFile_ != INVALID_HANDLE_VALUE) saveNotes();
     showNotesBar();
 }
 
