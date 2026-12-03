@@ -1410,6 +1410,60 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (caption(i).starts_with(L"• ") != (i == active_)) return false;
         return true;
     });
+    // With more tabs than the bar holds, a wheel step does not build the bar anew: only the two names whose bullet
+    // moves change, and the bar scrolls no further than the new current tab needs. Built anew at each step, the bar
+    // jumped the current tab to its far left, and a fast wheel blurred all the names (5.2).
+    auto wheelOnBar = [this] {   // one step down, with the cursor in the middle of the bar
+        RECT bar{};
+        GetWindowRect(tabBar_, &bar);
+        SendMessageW(tabBar_, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA),
+                     MAKELPARAM((bar.left + bar.right) / 2, (bar.top + bar.bottom) / 2));
+    };
+    auto viewEnd = [this] {   // where the bar's tabs stop showing: its arrows, when it scrolls
+        RECT r{};
+        GetClientRect(tabBar_, &r);
+        if (HWND arrows = FindWindowExW(tabBar_, nullptr, UPDOWN_CLASSW, nullptr); arrows && IsWindowVisible(arrows)) {
+            GetWindowRect(arrows, &r);
+            MapWindowPoints(nullptr, tabBar_, reinterpret_cast<POINT*>(&r), 2);
+            return r.left;
+        }
+        return r.right;
+    };
+    auto tabWas = std::make_shared<LONG>(0);
+    add(L"(tabs enough for the bar to scroll)", [=, this] { while (tabs_.size() < 30) newTab(path(L"sub"), false); },
+        [=, this] { return idle() && tabs_.size() == 30 && active_ == 0 && tabRect(29).right > viewEnd(); });
+    add(L"a wheel step onto a tab in view moves no tab, and builds none anew (5.2)",
+        [=, this] {
+            TCITEMW mark{};
+            mark.mask = TCIF_PARAM;
+            mark.lParam = 0x5151;   // the bar's tab 2 keeps it until the bar is built anew
+            TabCtrl_SetItem(tabBar_, 2, &mark);
+            *tabWas = tabRect(1).left;
+            wheelOnBar();
+        },
+        [=, this] {
+            TCITEMW mark{};
+            mark.mask = TCIF_PARAM;
+            TabCtrl_GetItem(tabBar_, 2, &mark);
+            return active_ == 1 && tabRect(1).left == *tabWas && mark.lParam == 0x5151;
+        });
+    add(L"a wheel step onto the tab past the bar's end scrolls only as far as that tab needs (5.2)",
+        [=, this] {
+            int last = active_;   // the last tab in view whole
+            while (last + 1 < int(tabs_.size()) && tabRect(last + 1).right <= viewEnd()) ++last;
+            switchTab(last);
+            wheelOnBar();
+        },
+        [=, this] {
+            RECT r = tabRect(active_);
+            return idle() && r.right <= viewEnd() && r.left > viewEnd() / 2;
+        });
+    add(L"(back to three tabs, the first one current)",
+        [=, this] {
+            while (tabs_.size() > 3) closeTab(int(tabs_.size()) - 1);
+            switchTab(0);
+        },
+        [=, this] { return tabs_.size() == 3 && active_ == 0 && at(path(L"sub")); });
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
         [=, this] {
             return tabs_.size() == 4 && samePath(tabs_[1].path, dir) && tabs_[2].path.empty() && active_ == 3 &&

@@ -1898,16 +1898,12 @@ void App::treeWhyGone() {
 // padding (6 a side), so no tab grows past the minimum width set here. The current tab's name starts with a bullet,
 // as Windows' menus mark the chosen option: Windows draws that tab white and taller, which alone is easy to miss.
 void App::showTabs() {
-    dropTab_ = -1;   // the tabs are rebuilt, with the current one shown
-    // Not drawn while the tabs go in: the bar draws itself after each one, and a few hundred held the window for
-    // seconds.
-    SendMessageW(tabBar_, WM_SETREDRAW, FALSE, 0);
-    TabCtrl_DeleteAllItems(tabBar_);
+    dropTab_ = -1;   // the tabs are shown again, with the current one marked
     RECT bar{};
     GetClientRect(tabBar_, &bar);
     int share = (int(bar.right) - 2) / std::max(int(tabs_.size()), 1);
     int width = std::clamp(share, scale(80, dpi_), scale(150, dpi_));
-    TabCtrl_SetMinTabWidth(tabBar_, width);
+    std::vector<std::wstring> texts;
     HDC dc = GetDC(tabBar_);
     HGDIOBJ old = SelectObject(dc, font_.get());
     for (size_t i = 0; i < tabs_.size(); ++i) {
@@ -1922,16 +1918,37 @@ void App::showTabs() {
                 text += L' ';
             for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
         }
-        TCITEMW item{};
-        item.mask = TCIF_TEXT;
-        item.pszText = text.data();
-        TabCtrl_InsertItem(tabBar_, int(i), &item);
+        texts.push_back(std::move(text));
     }
     SelectObject(dc, old);
     ReleaseDC(tabBar_, dc);
-    TabCtrl_SetCurSel(tabBar_, active_);
-    SendMessageW(tabBar_, WM_SETREDRAW, TRUE, 0);
-    RedrawWindow(tabBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
+    auto set = [&](size_t i, bool insert) {
+        TCITEMW item{};
+        item.mask = TCIF_TEXT;
+        item.pszText = texts[i].data();
+        if (insert) TabCtrl_InsertItem(tabBar_, int(i), &item);
+        else TabCtrl_SetItem(tabBar_, int(i), &item);
+    };
+    if (width == tabWidth_ && texts.size() == tabTexts_.size()) {
+        // The same tabs at the same width (a tab switch, a folder that loaded): only the names that changed, the two
+        // the bullet moves between, are set, and the bar draws just those. Built anew at each step of the wheel, the
+        // bar jumped the current tab to its far left and drew every tab again, and a fast wheel blurred them all.
+        for (size_t i = 0; i < texts.size(); ++i)
+            if (texts[i] != tabTexts_[i]) set(i, false);
+    } else {
+        // Not drawn while the tabs go in: the bar draws itself after each one, and a few hundred held the window for
+        // seconds.
+        SendMessageW(tabBar_, WM_SETREDRAW, FALSE, 0);
+        TabCtrl_DeleteAllItems(tabBar_);
+        TabCtrl_SetMinTabWidth(tabBar_, width);
+        for (size_t i = 0; i < texts.size(); ++i) set(i, true);
+        SendMessageW(tabBar_, WM_SETREDRAW, TRUE, 0);
+        RedrawWindow(tabBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
+    }
+    tabTexts_ = std::move(texts);
+    tabWidth_ = width;
+    // Chosen with the bar drawn: it then scrolls no further than the current tab needs to show whole.
+    if (TabCtrl_GetCurSel(tabBar_) != active_) TabCtrl_SetCurSel(tabBar_, active_);
 }
 
 // The tab's folder as a shortcut in Bookmarks, shown in the tree at once (5.6).

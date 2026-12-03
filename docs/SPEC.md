@@ -339,7 +339,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   middle of the gap there. No line where a panel is hidden.
 - Tabs are all the same width: 150 pixels at 100% scaling while they fit, all
   narrower together as more open, down to 80; past that the bar scrolls, with
-  arrows at its right end.
+  arrows at its right end. Another tab made current (the wheel, a click, a key)
+  changes only the two names the bullet moves between, and the bar scrolls no
+  further than that tab needs to show whole: no other tab moves or is drawn
+  again, so a fast wheel leaves the names readable.
 - They are Windows' plain tabs, as in its dialogs: the current one is white and a
   little taller, and its name starts with a bullet ("•"), as Windows' menus mark
   the chosen option. While files are dragged over another tab, that tab shows as
@@ -1354,7 +1357,10 @@ result:
     it to the start puts it first. Mouse messages go straight to the tab bar.
 45. The mouse wheel over the tabs, turned down (first in four small touchpad steps),
     shows the next tab each time and stops at the last; turned up, it goes back and
-    stops at the first.
+    stops at the first. With 30 tabs, more than the bar holds, a step onto a tab
+    in view moves no tab and builds none anew (a mark set on another tab stays),
+    and a step onto the tab past the bar's end scrolls only as far as that tab
+    needs.
 46. Ctrl+T from the first tab adds the new tab at the end, after all the others.
     A worker's reply number broadcast with a stray pointer, or with the address
     of an object of its type that no worker handed over, does nothing and
