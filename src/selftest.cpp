@@ -1177,6 +1177,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    pickAnswers->second == DROPEFFECT_NONE && exists(path(L"pick1.txt")) &&
                    exists(path(L"sub\\pick2.txt"));
         });
+    add(L"a screen reader is given the notes' tabs by name and the status bar's \"2 items picked\" (5.12, 5.13)", nullptr,
+        [=, this] {
+            auto read = [](HWND h) {   // the names of a control's parts as a screen reader gets them, | between
+                std::wstring said;
+                Com<IAccessible> acc;
+                long count = 0;
+                if (FAILED(AccessibleObjectFromWindow(h, OBJID_CLIENT, IID_PPV_ARGS(acc.put()))) ||
+                    FAILED(acc->get_accChildCount(&count)))
+                    return said;
+                for (long i = 1; i <= count; ++i) {
+                    VARIANT child{};
+                    child.vt = VT_I4;
+                    child.lVal = i;
+                    BSTR name = nullptr;
+                    said += L"|" + std::wstring(SUCCEEDED(acc->get_accName(child, &name)) && name ? name : L"");
+                    SysFreeString(name);
+                }
+                return said + L"|";
+            };
+            std::wstring tabs = read(notesBar_), parts = read(status_);
+            selfTest_->note = L"tabs " + tabs + L", status bar " + parts.substr(0, 80);
+            return tabs.find(L"|1|+|") != std::wstring::npos && parts.find(L"|2 items picked|") != std::wstring::npos;
+        });
     add(L"(the folder picked shown)", [=, this] { open(path(L"picked"), Nav::New); },
         [=, this] { return at(path(L"picked")); });
     add(L"Copy picked items here copies them into the folder shown, with Windows' copy engine on a worker; then none "
@@ -1217,6 +1240,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             std::vector<PCIDLIST_ABSOLUTE> ids;
             for (const PickedItem& item : picked_) ids.push_back(item.id.get());
             Com<IDataObject> data = itemsObject(ids);
+            // The copy done within Drop: on a thread of Windows' own, as a real drag has it, it could still be going
+            // when the next step takes its folders away, and Windows would ask about them with a box of its own.
+            Com<IDataObjectAsyncCapability> async;
+            bool within = SUCCEEDED(data->QueryInterface(IID_PPV_ARGS(async.put()))) &&
+                          SUCCEEDED(async->SetAsyncMode(FALSE));
+            selfTest_->note = within ? L"copied within the drop" : L"Windows may copy on a thread of its own";
             RECT list = rectOf(list_.hwnd());
             POINTL pt{(list.left + list.right) / 2, (list.top + list.bottom) / 2};
             DWORD effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
@@ -1887,21 +1916,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto dpiChange = [this](UINT dpi, RECT place) {
         SendMessageW(wnd_, WM_DPICHANGED, MAKEWPARAM(dpi, dpi), reinterpret_cast<LPARAM>(&place));
     };
-    add(L"a move to a monitor with another scaling (as Windows reports it) rescales the font, the columns and the tabs",
+    add(L"a move to a monitor with another scaling (as Windows reports it) rescales the font, the columns, the tabs, "
+        L"the notes' strip and the picked items' part of the status bar (5.12, 5.13)",
         [=, this] {
             dpi0 = dpi_;
             row0 = rowHeight_;
             col0 = list_.columnWidths()[0];
             GetWindowRect(wnd_, &at0);
+            dropToPick(path(L"file1.txt"));   // so the status bar has that part
             RECT bigger{at0.left, at0.top, at0.left + (at0.right - at0.left) * 4 / 3, at0.top + (at0.bottom - at0.top) * 4 / 3};
             dpiChange(dpi0 * 4 / 3, bigger);
         },
         [=, this] {
             UINT dpi = dpi0 * 4 / 3;
+            RECT bar = rectOf(notesBar_), box = rectOf(notes_), client{};
+            GetClientRect(wnd_, &client);
+            int edges[3] = {};
+            SendMessageW(status_, SB_GETPARTS, 3, reinterpret_cast<LPARAM>(edges));
             return dpi_ == dpi && rowHeight_ > row0 && list_.columnWidths()[0] == MulDiv(col0, int(dpi), int(dpi0)) &&
-                   tabWidth() == scale(150, dpi);
+                   tabWidth() == scale(150, dpi) && bar.bottom - bar.top == tabHeight_ && box.top == bar.bottom &&
+                   edges[1] == client.right - scale(130, dpi);
         });
-    add(L"...and the move back restores them", [=, this] { dpiChange(dpi0, at0); },
+    add(L"...and the move back restores them",
+        [=, this] {
+            clearPicked();
+            dpiChange(dpi0, at0);
+        },
         [=, this] {
             int column = list_.columnWidths()[0] - col0;   // within rounding
             return dpi_ == dpi0 && rowHeight_ == row0 && column >= -1 && column <= 1 && tabWidth() == scale(150, dpi0);

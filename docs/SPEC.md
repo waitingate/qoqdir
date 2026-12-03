@@ -1460,7 +1460,9 @@ result:
     folder, like a click.
 51. The message Windows sends for a monitor with another scaling (4/3 of the
     current, with the window's new place) rescales the font, the columns and the
-    tabs; the message for the old scaling restores them.
+    tabs, the notes' strip (as high as the new tab row, the notes right under
+    it) and the picked items' part of the status bar (5.13); the message for
+    the old scaling restores them.
 52. A file created in the 10,000-file folder while it is still being read, coming
     from This PC so that no watch covers it yet, shows up by itself.
 53. A word an input method types at once (its letters queued for the list
@@ -1543,8 +1545,12 @@ result:
     Move picked items here moves them. What their drag carries, dropped on the
     list's drop target with Ctrl held, as Windows ends a drag there, puts
     copies of both, from two folders, into the folder shown and counts as
-    taken; a drag that only left counts as none (a real drag, with the mouse,
-    is checked by hand, 7.6).
+    taken (Windows told to copy within the drop: on a thread of its own it
+    could still be copying when the next step takes the folders away); a drag
+    that only left counts as none (a real drag, with the mouse, is checked by
+    hand, 7.6). Read through Windows' accessibility interface,
+    as a screen reader reads them, the notes' tabs give their names ("1", "+")
+    and the status bar gives "2 items picked".
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
