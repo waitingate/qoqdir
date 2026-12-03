@@ -48,6 +48,14 @@ jobs:
           $env:PATH = "$env:LOCALAPPDATA\Programs\mingw64\bin;$env:PATH"
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1
 
+      # The zip's SHA-256 on the run's page too, for the release notes (and to look its attestation up by).
+      - name: Show the zip's SHA-256
+        shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem release -Filter *.sha256) {
+            "::notice title=$($f.BaseName)::SHA-256 $((Get-Content $f.FullName).Split(' ')[0])"
+          }
+
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6   # v4.2.2
         with:
           subject-path: release/qoqdir-*.zip
