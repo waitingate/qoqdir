@@ -1099,10 +1099,10 @@ that is on a monitor.
   part, and the status bar is as it was.
 - Pressed and moved, that part drags the picked items out, from wherever each
   is, to a folder in the list, the tree, a tab, Explorer or the desktop.
-  Windows moves or copies them there as with any drag; Qoqdir's list asks
-  with Windows' menu (5.8). Once they are dropped none are picked. Esc during
-  the drag, a place that takes nothing, or Cancel in that menu leaves them
-  picked.
+  Dropped there, Windows asks with its menu (Copy here, Move here, Create
+  shortcuts here), in Explorer as in Qoqdir's list (5.8), so nothing moves
+  unasked. Once they are dropped none are picked. Esc during the drag, a
+  place that takes nothing, or Cancel in that menu leaves them picked.
 - "Move picked items here" and "Copy picked items here" on a folder's
   empty-space menu put them into that folder with Windows' copy engine: its
   progress, its questions about names taken, and its undo. It works on a
@@ -1818,10 +1818,12 @@ Note what goes wrong, with the step:
    one that is there.
 6. Picked items (5.13): two files picked in two folders (right-click, Pick),
    then "2 items picked" dragged from the status bar to a folder in Explorer:
-   both are there, and the status bar's right end goes. Picked again and
-   dragged to Qoqdir's list, Cancel in Windows' menu leaves them picked, and so
-   does Esc during a drag. A click on the part lists them; one chosen is shown
-   in its folder.
+   Windows asks with its menu, and with Move here both are there and the
+   status bar's right end goes. Picked again and dragged to Qoqdir's list,
+   Cancel in Windows' menu leaves them picked, and so does Esc during a drag.
+   A click on the part lists them; one chosen is shown in its folder. The
+   folder's empty-space menu has Move, Copy and Clear picked items while some
+   are picked, and none of them after Clear.
 
 ## 8. Build order
 
