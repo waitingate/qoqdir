@@ -178,7 +178,9 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   copies of the IDs; the reply (`WM_APP_PUT`, through `taken`) unpicks what it
   put.
   After a drag they are dropped only when the target says it took them:
-  Cancel in Windows' menu is a drop that does nothing (`performed`).
+  Cancel in Windows' menu is a drop that does nothing (`dropTaken`). The
+  self-test drops what the drag carries (`itemsObject`) on the list's drop
+  target, as Windows ends a drag.
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

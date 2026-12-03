@@ -1201,16 +1201,48 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return exists(path(L"pickmoved\\pick1.txt")) && exists(path(L"pickmoved\\pick2.txt")) &&
                    !exists(path(L"pick1.txt")) && !exists(path(L"sub\\pick2.txt")) && picked_.empty();
         });
+    // Their drag out, as Windows ends it on a folder: what it carries dropped on the list's drop target. Ctrl held, as a
+    // plain drag there would ask with Windows' menu (5.8). The mouse that moves a real one is the user's (7.6).
+    add(L"(the folder dragto shown)",
+        [=, this] {
+            CreateDirectoryW(path(L"dragto").c_str(), nullptr);
+            open(path(L"dragto"), Nav::New);
+        },
+        [=, this] { return at(path(L"dragto")); });
+    auto dragTaken = std::make_shared<std::pair<bool, bool>>();   // a drag that left, and one dropped
+    add(L"the picked items' drag carries them from both their folders: dropped on the list with Ctrl held, copies of "
+        L"both arrive and the drop counts as taken, while a drag that left counts as none (5.13)",
+        [=, this] {
+            for (const wchar_t* file : {L"picked\\pick1.txt", L"pickmoved\\pick2.txt"}) dropToPick(path(file));
+            std::vector<PCIDLIST_ABSOLUTE> ids;
+            for (const PickedItem& item : picked_) ids.push_back(item.id.get());
+            Com<IDataObject> data = itemsObject(ids);
+            RECT list = rectOf(list_.hwnd());
+            POINTL pt{(list.left + list.right) / 2, (list.top + list.bottom) / 2};
+            DWORD effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+            listDrop_->DragEnter(data.get(), MK_LBUTTON | MK_CONTROL, pt, &effect);
+            listDrop_->DragLeave();
+            dragTaken->first = dropTaken(data.get(), DROPEFFECT_NONE);
+            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+            listDrop_->DragEnter(data.get(), MK_LBUTTON | MK_CONTROL, pt, &effect);
+            listDrop_->Drop(data.get(), MK_CONTROL, pt, &effect);
+            dragTaken->second = dropTaken(data.get(), effect);
+        },
+        [=, this] {
+            return !dragTaken->first && dragTaken->second && exists(path(L"dragto\\pick1.txt")) &&
+                   exists(path(L"dragto\\pick2.txt"));
+        });
     add(L"(the picked files and their folders gone, back to the test folder)",
         [=, this] {
             for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) DeleteFileW(path(file).c_str());
-            deleteTree(path(L"picked"));
-            deleteTree(path(L"pickmoved"));
+            for (const wchar_t* folder : {L"picked", L"pickmoved", L"dragto"}) deleteTree(path(folder));
             clearPicked();
             open(dir, Nav::New);
             SetFocus(list_.hwnd());
         },
-        [=, this] { return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")); });
+        [=, this] {
+            return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")) && !exists(path(L"dragto"));
+        });
     add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
         [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
         [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });

@@ -1540,7 +1540,11 @@ result:
     there is refused. Copy picked items here copies both, from two folders,
     into the folder shown, on a worker, and then none are picked and the right
     end is gone; chosen for a folder no longer shown, it copies nothing there.
-    Move picked items here moves them.
+    Move picked items here moves them. What their drag carries, dropped on the
+    list's drop target with Ctrl held, as Windows ends a drag there, puts
+    copies of both, from two folders, into the folder shown and counts as
+    taken; a drag that only left counts as none (a real drag, with the mouse,
+    is checked by hand, 7.6).
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself

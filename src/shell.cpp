@@ -1182,15 +1182,24 @@ Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::functi
     return t;
 }
 
-bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids) {
+Com<IDataObject> itemsObject(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
     Com<IShellItemArray> items = itemArray(ids);
     Com<IDataObject> obj;
+    if (items) items->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(obj.put()));
+    return obj;
+}
+
+bool dropTaken(IDataObject* data, DWORD effect) {
+    return effect != DROPEFFECT_NONE || performed(data) != DROPEFFECT_NONE;
+}
+
+bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids) {
+    Com<IDataObject> obj = itemsObject(ids);
     DWORD effect = DROPEFFECT_NONE;
-    if (!items || FAILED(items->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(obj.put())))) return false;
-    // Cancel in Windows' menu (Copy here, Move here...) is a drop too, and does nothing.
-    return SHDoDragDrop(owner, obj.get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &effect) ==
+    return obj &&
+           SHDoDragDrop(owner, obj.get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &effect) ==
                DRAGDROP_S_DROP &&
-           (effect != DROPEFFECT_NONE || performed(obj.get()) != DROPEFFECT_NONE);
+           dropTaken(obj.get(), effect);
 }
 
 bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::wstring& dir, bool move) {
