@@ -246,6 +246,10 @@ std::wstring knownFolder(REFKNOWNFOLDERID id) {
 
 Com<IDataObject> dataObject(HWND owner, const std::wstring& path) { return shellObject<IDataObject>(owner, path); }
 
+Com<IDataObject> dataObject(HWND owner, const std::wstring& dir, const std::vector<Item>& items) {
+    return shellObject<IDataObject>(owner, dir, items);
+}
+
 Com<IContextMenu> itemMenu(HWND owner, const std::wstring& dir, const std::vector<Item>& items) {
     return shellObject<IContextMenu>(owner, dir, items);
 }
@@ -1095,6 +1099,114 @@ Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take) {
     Com<IDropTarget> t;
     *t.put() = new TextDrop(std::move(take));
     return t;
+}
+
+// ---------------------------------------------------------------- picked items (5.13)
+
+std::vector<Pidl> itemIds(IDataObject* data, std::vector<std::wstring>& names) {
+    std::vector<Pidl> ids;
+    Com<IShellItemArray> items;
+    DWORD count = 0;
+    if (!data || FAILED(SHCreateShellItemArrayFromDataObject(data, IID_PPV_ARGS(items.put()))) ||
+        FAILED(items->GetCount(&count)))
+        return ids;
+    for (DWORD i = 0; i < count; ++i) {
+        Com<IShellItem> item;
+        PIDLIST_ABSOLUTE id = nullptr;
+        PWSTR name = nullptr;
+        if (FAILED(items->GetItemAt(i, item.put())) || FAILED(SHGetIDListFromObject(item.get(), &id))) continue;
+        ids.emplace_back(id);
+        names.emplace_back(SUCCEEDED(item->GetDisplayName(SIGDN_DESKTOPABSOLUTEPARSING, &name)) && name ? name : L"");
+        CoTaskMemFree(name);
+    }
+    return ids;
+}
+
+namespace {
+class PickDrop final : public Unknown<IDropTarget> {
+public:
+    PickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse)
+        : take_(std::move(take)), refuse_(std::move(refuse)) {}
+    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
+        takes_ = data && !refuse_() && (data->QueryGetData(&ids_) == S_OK || data->QueryGetData(&files_) == S_OK);
+        return DragOver(keys, pt, effect);
+    }
+    HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override {
+        DWORD link = *effect & DROPEFFECT_LINK;
+        *effect = !takes_ ? DROPEFFECT_NONE : link ? link : *effect & DROPEFFECT_COPY;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE DragLeave() override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
+        DragOver(keys, pt, effect);
+        if (*effect != DROPEFFECT_NONE) take_(data);
+        return S_OK;
+    }
+
+private:
+    std::function<void(IDataObject*)> take_;
+    std::function<bool()> refuse_;
+    FORMATETC ids_{CLIPFORMAT(RegisterClipboardFormatW(CFSTR_SHELLIDLIST)), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    FORMATETC files_{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+    bool takes_ = false;   // the drag over it carries files
+};
+
+// The items, from wherever each is, as one array: made from their IDs, it asks no disk or server.
+Com<IShellItemArray> itemArray(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
+    Com<IShellItemArray> items;
+    if (!ids.empty())   // only read: MinGW's header leaves out the const of Windows' own
+        SHCreateShellItemArrayFromIDLists(UINT(ids.size()), const_cast<PCIDLIST_ABSOLUTE*>(ids.data()), items.put());
+    return items;
+}
+
+// What the target of a drop says it did, as Windows' folders tell the drag's data: a move made on one disk is no
+// effect to the source (it has nothing left to delete), but a move all the same.
+DWORD performed(IDataObject* data) {
+    FORMATETC fmt{CLIPFORMAT(RegisterClipboardFormatW(CFSTR_LOGICALPERFORMEDDROPEFFECT)), nullptr, DVASPECT_CONTENT, -1,
+                  TYMED_HGLOBAL};
+    STGMEDIUM med{};
+    DWORD effect = DROPEFFECT_NONE;
+    if (FAILED(data->GetData(&fmt, &med))) return effect;
+    if (auto* p = GlobalSize(med.hGlobal) >= sizeof effect ? static_cast<const DWORD*>(GlobalLock(med.hGlobal)) : nullptr) {
+        effect = *p;
+        GlobalUnlock(med.hGlobal);
+    }
+    ReleaseStgMedium(&med);
+    return effect;
+}
+}  // namespace
+
+Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse) {
+    Com<IDropTarget> t;
+    *t.put() = new PickDrop(std::move(take), std::move(refuse));
+    return t;
+}
+
+bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids) {
+    Com<IShellItemArray> items = itemArray(ids);
+    Com<IDataObject> obj;
+    DWORD effect = DROPEFFECT_NONE;
+    if (!items || FAILED(items->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(obj.put())))) return false;
+    // Cancel in Windows' menu (Copy here, Move here...) is a drop too, and does nothing.
+    return SHDoDragDrop(owner, obj.get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &effect) ==
+               DRAGDROP_S_DROP &&
+           (effect != DROPEFFECT_NONE || performed(obj.get()) != DROPEFFECT_NONE);
+}
+
+bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::wstring& dir, bool move) {
+    Com<IShellItemArray> items = itemArray(ids);
+    Pidl at = pidlFromPath(dir);
+    Com<IShellItem> to;
+    Com<IFileOperation> op;
+    if (!items || !at || FAILED(SHCreateItemFromIDList(at.get(), IID_PPV_ARGS(to.put()))) ||
+        FAILED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(op.put()))))
+        return false;
+    op->SetOwnerWindow(owner);
+    op->SetOperationFlags(FOF_ALLOWUNDO | FOF_NOCONFIRMMKDIR);
+    BOOL aborted = FALSE;
+    HRESULT put = move ? op->MoveItems(items.get(), to.get()) : op->CopyItems(items.get(), to.get());
+    return SUCCEEDED(put) && SUCCEEDED(op->PerformOperations()) &&
+           !(SUCCEEDED(op->GetAnyOperationsAborted(&aborted)) && aborted);
 }
 
 __CRT_UUID_DECL(IRichEditOleCallback, 0x00020D03, 0, 0, 0xC0, 0, 0, 0, 0, 0, 0, 0x46)   // richole.h gives it none

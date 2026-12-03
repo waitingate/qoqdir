@@ -1009,7 +1009,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         TabCtrl_GetItem(notesBar_, tab, &item);
         return std::wstring(text);
     };
-    auto pick = [this](int tab) {   // as a click on a tab does: it is chosen, and the window told
+    auto chooseNote = [this](int tab) {   // as a click on a tab does: it is chosen, and the window told
         TabCtrl_SetCurSel(notesBar_, tab);
         NMHDR nm{notesBar_, UINT_PTR(GetDlgCtrlID(notesBar_)), UINT(TCN_SELCHANGE)};
         SendMessageW(wnd_, WM_NOTIFY, nm.idFrom, LPARAM(&nm));
@@ -1025,7 +1025,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             SetFocus(notes_);
             selfTestType(L"milk");
-            pick(1);
+            chooseNote(1);
             *savedAtOnce = notesFile() == "milk\f";   // not two seconds after the typing
         },
         [=, this] {
@@ -1086,8 +1086,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             DWORD caret = 0;
             SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&caret), 0);
             *notePlace = {caret, SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0)};
-            pick(1);   // a new note, and back
-            pick(0);
+            chooseNote(1);   // a new note, and back
+            chooseNote(0);
         },
         [=, this] {
             DWORD caret = 0;
@@ -1104,9 +1104,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto tips = std::make_shared<std::wstring>();
     add(L"the mouse resting on a note's tab shows its first line, cut at 60 characters, and on \"+\" \"New note\" (5.12)",
         [=, this] {
-            pick(1);   // a second note, empty, and back
+            chooseNote(1);   // a second note, empty, and back
             *tips = tipOf(0) + L"|" + tipOf(1) + L"|" + tipOf(2);
-            pick(0);
+            chooseNote(0);
         },
         [=, this] {
             selfTest_->note = *tips;
@@ -1117,7 +1117,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             SetWindowTextW(notes_, (L"set on\r\npath here = " + dir + L"\r\nset off").c_str());
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
-            pick(1);
+            chooseNote(1);
             SetWindowTextW(notes_, L"use {here}\\sub");
             SetFocus(notes_);
             selfTestKey(VK_RETURN, true);
@@ -1129,13 +1129,88 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(back to the test folder, one note, empty)",
         [=, this] {
             SetWindowTextW(notes_, L"");
-            pick(0);   // the empty one goes
+            chooseNote(0);   // the empty one goes
             SetWindowTextW(notes_, L"");
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
             saveNotes();
             open(dir, Nav::New);
         },
         [=, this] { return at(dir) && strip(1, 0) && notesFile().empty(); });
+    // Picked items (5.13). A file is picked as Pick on its menu picks the list's selection; the others are dropped on
+    // the status bar, through its drop target.
+    auto dropToPick = [this](const std::wstring& file) {   // what the status bar's drop target answers
+        Com<IDataObject> data = dataObject(wnd_, file);
+        DWORD effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
+        POINTL pt{};
+        pickDrop_->DragEnter(data.get(), MK_LBUTTON, pt, &effect);
+        if (effect) pickDrop_->Drop(data.get(), 0, pt, &effect);
+        else pickDrop_->DragLeave();
+        return effect;
+    };
+    auto pickedSays = [this] {   // the status bar's right end, "" while it has none
+        wchar_t text[64] = {};
+        if (SendMessageW(status_, SB_GETPARTS, 0, 0) == 3) SendMessageW(status_, SB_GETTEXTW, 2, LPARAM(text));
+        return std::wstring(text);
+    };
+    auto pickAnswers = std::make_shared<std::pair<DWORD, DWORD>>();   // to a drop, and to one while they are out
+    add(L"(files to pick, and folders to put them in)",
+        [=, this] {
+            writeFile(path(L"pick1.txt"));
+            writeFile(path(L"sub\\pick2.txt"));
+            CreateDirectoryW(path(L"picked").c_str(), nullptr);
+            CreateDirectoryW(path(L"pickmoved").c_str(), nullptr);
+        },
+        [=] { return listed(L"pick1.txt") && listed(L"picked"); });
+    add(L"files picked, by Pick on their menu or dropped on the status bar, are picked once each and counted at its "
+        L"right end; they stay where they are (5.13)",
+        [=, this] {
+            list_.select({L"pick1.txt"}, L"pick1.txt");
+            pick(dataObject(wnd_, dir, list_.selectedItems()).get());   // as Pick does
+            pickAnswers->first = dropToPick(path(L"sub\\pick2.txt"));
+            dropToPick(path(L"pick1.txt"));   // again
+            pickedOut_ = true;   // as while they are dragged out: their own drag comes over the status bar
+            pickAnswers->second = dropToPick(path(L"file1.txt"));
+            pickedOut_ = false;
+        },
+        [=, this] {
+            return picked_.size() == 2 && pickedSays() == L"2 items picked" && pickAnswers->first == DROPEFFECT_LINK &&
+                   pickAnswers->second == DROPEFFECT_NONE && exists(path(L"pick1.txt")) &&
+                   exists(path(L"sub\\pick2.txt"));
+        });
+    add(L"(the folder picked shown)", [=, this] { open(path(L"picked"), Nav::New); },
+        [=, this] { return at(path(L"picked")); });
+    add(L"Copy picked items here copies them into the folder shown, with Windows' copy engine on a worker; then none "
+        L"are picked, and the status bar's right end goes. A folder no longer shown gets nothing (5.13)",
+        [=, this] {
+            putPicked(false, path(L"pickmoved"));   // chosen there, and another folder shown since
+            putPicked(false, path(L"picked"));
+        },
+        [=, this] {
+            return exists(path(L"picked\\pick1.txt")) && exists(path(L"picked\\pick2.txt")) && exists(path(L"pick1.txt")) &&
+                   !exists(path(L"pickmoved\\pick1.txt")) && picked_.empty() &&
+                   SendMessageW(status_, SB_GETPARTS, 0, 0) == 2;
+        });
+    add(L"(the folder pickmoved shown)", [=, this] { open(path(L"pickmoved"), Nav::New); },
+        [=, this] { return at(path(L"pickmoved")); });
+    add(L"Move picked items here moves them there, from both their folders (5.13)",
+        [=, this] {
+            for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) dropToPick(path(file));
+            putPicked(true, path(L"pickmoved"));
+        },
+        [=, this] {
+            return exists(path(L"pickmoved\\pick1.txt")) && exists(path(L"pickmoved\\pick2.txt")) &&
+                   !exists(path(L"pick1.txt")) && !exists(path(L"sub\\pick2.txt")) && picked_.empty();
+        });
+    add(L"(the picked files and their folders gone, back to the test folder)",
+        [=, this] {
+            for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) DeleteFileW(path(file).c_str());
+            deleteTree(path(L"picked"));
+            deleteTree(path(L"pickmoved"));
+            clearPicked();
+            open(dir, Nav::New);
+            SetFocus(list_.hwnd());
+        },
+        [=, this] { return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")); });
     add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
         [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
         [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });
@@ -1667,11 +1742,23 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    active_ == 1;
         });
     add(L"the window's own message numbers, broadcast by another program with nothing in them, close, switch or "
-        L"move no tab",
+        L"move no tab, and open no menu (5.13)",
         [=, this] {
             for (UINT msg = WM_APP; msg < WM_APP + 64; ++msg) PostMessageW(wnd_, msg, 0, 0);
         },
-        [=, this] { return GetTickCount64() - selfTest_->startTick >= 300 && tabs_.size() == 2 && active_ == 1; });
+        [=, this] {
+            bool menuShown = false;   // a menu of this thread's on screen, as one is drawn (#32768)
+            EnumThreadWindows(
+                GetCurrentThreadId(),
+                [](HWND h, LPARAM found) {
+                    wchar_t name[16] = {};
+                    GetClassNameW(h, name, 16);
+                    if (IsWindowVisible(h) && lstrcmpW(name, L"#32768") == 0) *reinterpret_cast<bool*>(found) = true;
+                    return TRUE;
+                },
+                reinterpret_cast<LPARAM>(&menuShown));
+            return GetTickCount64() - selfTest_->startTick >= 300 && tabs_.size() == 2 && active_ == 1 && !menuShown;
+        });
     // The replies that carry only how it went, in wParam: broadcast, their numbers must not say that tabs were saved or
     // a bookmark made, or beep about a terminal or a window that never failed to start (4.10).
     auto bookmarkReplies = std::make_shared<int>(0);
@@ -5630,7 +5717,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"there \"+\" over the notes makes no new note, and says why (5.12)",
         [=, this] {
             setMessage(L"");
-            pick(1);
+            chooseNote(1);
         },
         [=, this] { return message() == another && strip(1, 0); });
     // Their file written as by the window that has them (here through the test's handle), twice: the second time just
@@ -5648,7 +5735,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
             SetFocus(notes_);   // read again: two notes, the first shown
             SetTimer(wnd_, kNotesTimer, 2500, nullptr);   // as the window coming to the front sets it
-            pick(1);
+            chooseNote(1);
             writeOther("milk\ftea pot");
         },
         [=, this] { return windowText(notes_) == L"tea pot"; });
@@ -5746,7 +5833,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             std::string many;
             for (int i = 1; i < 1000; ++i) many += "x\f";
             readAgain(many + "x");
-            pick(1000);
+            chooseNote(1000);
             *full = notesFile_ != INVALID_HANDLE_VALUE && strip(1000, 1);
             readAgain(many + "x\fx");
         },

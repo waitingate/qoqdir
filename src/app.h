@@ -46,13 +46,17 @@ enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
     WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_REACHED, WM_APP_CHANGED
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_REACHED, WM_APP_PICKED, WM_APP_PUT, WM_APP_CHANGED
 };
 
 struct CommandDone {   // a typed command's reply from its worker (goToTyped)
     UINT seq;
     Ran ran;
     std::wstring text;   // as typed
+};
+
+struct PutDone {   // Move or Copy picked items here, its reply from its worker (putPicked)
+    std::vector<std::wstring> names;   // the picked items it put, which are picked no more once it is done
 };
 
 struct Deleted {   // a delete's reply from its worker (deleteSelection, deleteNode)
@@ -255,6 +259,22 @@ private:
     Com<IDropTarget> tabDrop_;      // files dropped on a tab go to its folder
     Com<IDropTarget> treeDrop_;     // and on a folder in the tree, to that folder
     Com<IDropTarget> addressDrop_;  // text dropped on the address bar is put there (5.3)
+    // Picked items (5.13): files and folders picked from anywhere, to be put in one folder at once. Kept by where they
+    // are, as shell IDs (no copies, and nothing asked of a disk or a server again), each once, while the window is open;
+    // counted at the status bar's right end.
+    struct PickedItem {
+        Pidl id;
+        std::wstring name;   // its parsing name: its path, where it has one
+    };
+    std::vector<PickedItem> picked_;
+    Com<IDropTarget> pickDrop_;     // files dropped on the status bar are picked
+    bool pickedOut_ = false;        // they are being dragged out: none of them is picked again
+    bool putting_ = false;          // a Move or Copy of them is on its way: no second one meanwhile
+    void pick(IDataObject* data);
+    void putPicked(bool move, const std::wstring& dir);   // Move or Copy picked items here, 'dir' shown as it was chosen
+    void clearPicked();
+    void showPicked();              // "3 items picked" at the status bar's right end, or no such part
+    void pickedMenu(POINT screenPt);   // a click on that: what is picked, and what can be done with it
     int dropTab_ = -1;              // tab highlighted during a drag
     std::vector<std::wstring> tabTexts_;   // the names the tab bar shows (showTabs), and at what width
     int tabWidth_ = 0;

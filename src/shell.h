@@ -39,6 +39,7 @@ std::wstring knownFolder(REFKNOWNFOLDERID id);
 
 // One item, given by its full path, as a shell data object, as copy and drag hand them around (the self-test's drags).
 Com<IDataObject> dataObject(HWND owner, const std::wstring& path);
+Com<IDataObject> dataObject(HWND owner, const std::wstring& dir, const std::vector<Item>& items);   // the selection's
 // Below, taking the list's items (not paths) spares the shell a disk query per item.
 // Context menus for items of one folder, for one item by its full path, or for a folder's background.
 Com<IContextMenu> itemMenu(HWND owner, const std::wstring& dir, const std::vector<Item>& items);
@@ -180,6 +181,21 @@ Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target);
 // Takes dragged text, as the address bar does (5.3): a drop hands its first line to 'take'. A copy: the text stays
 // where it came from.
 Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take);
+
+// ---------------------------------------------------------------- picked items (5.13)
+
+// The shell IDs of the items a data object carries (a drag's, or the selection's), as Windows reads them, and their
+// parsing names (their paths, where they have one) in 'names'.
+std::vector<Pidl> itemIds(IDataObject* data, std::vector<std::wstring>& names);
+// Picks the files dragged onto the status bar: 'take' gets the drag's data. A link where the drag allows one, else a
+// copy, never a move: picking keeps only where they are. A drag that 'refuse' says no to (their own) is refused.
+Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse);
+// Drags items out of the window, from wherever each is: true when they were dropped somewhere, not when Esc ended the
+// drag or nothing under the mouse took them.
+bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids);
+// Moves or copies them into the folder 'dir' with Windows' copy engine: its progress, questions about names taken, and
+// undo. True when none of it was given up (Cancel or Skip).
+bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::wstring& dir, bool move);
 
 // What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it, or pasted,
 // leave their paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a

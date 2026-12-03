@@ -167,6 +167,18 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `folder.cpp`), after each save too, and whose tooltips `onNotify` gives the
   longer name. A file of more than `kMaxNotes` is only read: a million tabs
   took the strip 40 seconds to make.
+- Picked items (5.13) are kept as shell IDs in `picked_` (`itemIds` in
+  `shell.cpp` reads them from a drop's data or the selection's), so listing
+  and dragging them ask no disk or server. The status bar takes drops
+  (`newPickDrop`, which answers with a link, never a move) and, while some are
+  picked, has a third part that `statusProc` turns into a drag (`dragItems`)
+  or the menu; its press carries `kFromStatusBar`, as a broadcast of the
+  number must open no menu and start no drag. `putPicked` hands Move and Copy
+  here to one `IFileOperation` (`putItems`) on a worker, as Delete does, with
+  copies of the IDs; the reply (`WM_APP_PUT`, through `taken`) unpicks what it
+  put.
+  After a drag they are dropped only when the target says it took them:
+  Cancel in Windows' menu is a drop that does nothing (`performed`).
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

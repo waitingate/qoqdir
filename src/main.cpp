@@ -46,6 +46,7 @@ const wchar_t kKeys[] =
     L"  Delete permanently: Shift+Delete\n"
     L"  Properties: Alt+Enter\n"
     L"  Copy as path: Ctrl+Shift+C\n"
+    L"  Pick files to move together: right-click, Pick\n"
     L"\n"
     L"Command line\n"
     L"  Open folders in tabs: qoqdir -t=\"D:\\logs\" -t=\"D:\\My Files\"\n"

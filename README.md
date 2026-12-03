@@ -106,6 +106,11 @@ another letter.
 - A hang names its cause. When the window doesn't answer for 5 seconds, Qoqdir
   logs where it is stuck (often inside another program's shell extension), and
   then goes on.
+- It gathers files from several folders. Right-click files and choose Pick, in
+  as many folders as you like, or drop them onto the status bar; its right end
+  then says "3 items picked". Go to the target folder once and drag that text
+  into it, or right-click its empty space: Move picked items here. Picking
+  copies nothing; it only remembers where the files are.
 - It leaves nothing behind. Everything it writes is next to the exe, except a
   crash log. So it runs from a flash drive, and puts nothing in the registry or
   in AppData.
@@ -116,7 +121,7 @@ How fast, on an ordinary laptop with an SSD:
 - System32's 5,000 items are on screen 0.1 to 0.2 s after the start, with about
   30 MB of memory in use.
 
-Every change must pass a self-test of about 590 steps. It drives the real
+Every change must pass a self-test of about 610 steps. It drives the real
 program from inside, and has speed limits among its steps.
 
 Left out on purpose, to keep it small: thumbnails, previews, search across

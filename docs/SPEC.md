@@ -1085,6 +1085,42 @@ that is on a monitor.
   moves no mouse and opens no menu or box (7.2). There a test answers the
   question in the user's place.
 
+### 5.13 Picked items
+- Files and folders from several folders can be picked, and then moved or
+  copied into one folder at once: one trip to the target folder instead of one
+  from each place.
+- "Pick" on the right-click menu of files picks the selection, and files
+  dragged onto the status bar (from the list, the tree or Explorer) are picked
+  too. Picking moves and copies nothing: it keeps where each item is, by
+  Windows' shell ID, each once (the same path in other letter case is the same
+  item). The drag is answered as a link, so its source keeps the files.
+- While items are picked, the status bar has a part of its own at its right
+  end: "3 items picked" ("1 item picked"). With none picked there is no such
+  part, and the status bar is as it was.
+- Pressed and moved, that part drags the picked items out, from wherever each
+  is, to a folder in the list, the tree, a tab, Explorer or the desktop.
+  Windows moves or copies them there as with any drag; Qoqdir's list asks
+  with Windows' menu (5.8). Once they are dropped none are picked. Esc during
+  the drag, a place that takes nothing, or Cancel in that menu leaves them
+  picked.
+- "Move picked items here" and "Copy picked items here" on a folder's
+  empty-space menu put them into that folder with Windows' copy engine: its
+  progress, its questions about names taken, and its undo. It works on a
+  worker, as Delete does, so the window keeps answering for a big folder
+  (4.7), and an item on a server that stopped answering holds only the
+  worker. Done, what it put is picked no more; given up (Cancel or Skip),
+  they stay picked. One goes at a time, and a folder that is no longer shown
+  when the menu closes (a load landed meanwhile) gets nothing. The menu has
+  these, and "Clear picked items", only while some are picked: otherwise it
+  is as it was.
+- A click on "3 items picked", with either button, opens a menu: the items
+  (20 at most, "and 5 more" after them), each with its folder, one chosen
+  showing it in its folder; then "Move here" and "Copy here" (into the folder
+  shown) and "Clear picked items".
+- They last while the window is open: nothing is written to disk, and each
+  window has its own. Listing them and dragging them out ask no disk or
+  server: they are kept by their shell IDs (4.1).
+
 ## 6. Out of scope
 
 Not to be built: tabs or sessions that come back by themselves (saved tabs are
@@ -1400,7 +1436,8 @@ result:
     A worker's reply number broadcast with a stray pointer, or with the address
     of an object of its type that no worker handed over, does nothing and
     leaves the object as it was; the window's own message numbers, broadcast
-    with nothing in them, close, switch or move no tab, and the replies that
+    with nothing in them, close, switch or move no tab and open no menu (the
+    picked items', 5.13, at the screen's corner), and the replies that
     carry no object (Ctrl+S's, a bookmark's, a terminal's, a new window's)
     say nothing in the status bar. With one tab left, a
     double-click on it opens no tab; a double-click on the empty bar right of
@@ -1495,7 +1532,15 @@ result:
     caret and first line in view as they were. Asked as by a resting mouse,
     the strip's tooltip says a note's first line (one of 70 characters cut to
     60 and "…", its tab's name shorter still), "Empty note" and "New note". A
-    line of one note gets the variables set in another.
+    line of one note gets the variables set in another. Picked items (5.13): a
+    file picked as Pick picks the selection, and two dropped on the status
+    bar's drop target, one of them picked already, make two picked, counted at
+    its right end as "2 items picked"; the drop is answered as a link, the
+    files stay where they are, and while picked items are dragged out a drop
+    there is refused. Copy picked items here copies both, from two folders,
+    into the folder shown, on a worker, and then none are picked and the right
+    end is gone; chosen for a folder no longer shown, it copies nothing there.
+    Move picked items here moves them.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -1767,6 +1812,12 @@ Note what goes wrong, with the step:
    one to the other and back redraws at each one's scale, sharp. Closed on the
    second and started again, it opens there; with that monitor unplugged, on
    one that is there.
+6. Picked items (5.13): two files picked in two folders (right-click, Pick),
+   then "2 items picked" dragged from the status bar to a folder in Explorer:
+   both are there, and the status bar's right end goes. Picked again and
+   dragged to Qoqdir's list, Cancel in Windows' menu leaves them picked, and so
+   does Esc during a drag. A click on the part lists them; one chosen is shown
+   in its folder.
 
 ## 8. Build order
 

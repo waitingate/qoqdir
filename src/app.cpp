@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <optional>
+#include <set>
 
 namespace {
 
@@ -25,6 +26,9 @@ constexpr UINT kWatchMessages = 16;
 constexpr LPARAM kFromTabBar = 0x716F71;
 // So do the workers' replies that carry no object, only how it went in wParam (4.10).
 constexpr LPARAM kFromWorker = 0x716F72;
+// And a press on the picked items at the status bar's right end (5.13): another program's broadcast would open their
+// menu, or drag them out with no button down and drop them where the mouse is.
+constexpr LPARAM kFromStatusBar = 0x716F73;
 
 constexpr size_t kMaxHistory = 100;
 
@@ -144,6 +148,20 @@ LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
         return 0;
     }
     return DefSubclassProc(h, msg, wp, lp);
+}
+
+// The status bar's right end, "3 items picked" while there are some (5.13): pressed and moved, it drags them out;
+// clicked with either button, it shows their menu.
+LRESULT CALLBACK statusProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    RECT end{};
+    POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+    if ((msg != WM_LBUTTONDOWN && msg != WM_RBUTTONUP) || SendMessageW(h, SB_GETPARTS, 0, 0) != 3 ||
+        !SendMessageW(h, SB_GETRECT, 2, reinterpret_cast<LPARAM>(&end)) || !PtInRect(&end, pt))
+        return DefSubclassProc(h, msg, wp, lp);
+    ClientToScreen(h, &pt);
+    bool drag = msg == WM_LBUTTONDOWN && DragDetect(h, pt);
+    SendMessageW(GetParent(h), WM_APP_PICKED, drag, kFromStatusBar);
+    return 0;
 }
 
 // Middle-click in the file list or the tree: tell the main window where (screen coordinates).
@@ -329,6 +347,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     }
 
     SetWindowSubclass(tabBar_, tabBarProc, 1, 0);
+    SetWindowSubclass(status_, statusProc, 1, 0);
+    pickDrop_ = newPickDrop([this](IDataObject* data) { pick(data); }, [this] { return pickedOut_; });
     SetWindowSubclass(filter_, hintProc, 1, 0);
     SetWindowSubclass(list_.hwnd(), middleClickProc, 1, 0);
     SetWindowSubclass(tree_.hwnd(), middleClickProc, 1, 0);
@@ -393,6 +413,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     RegisterDragDrop(tabBar_, tabDrop_.get());
     RegisterDragDrop(tree_.hwnd(), treeDrop_.get());
     RegisterDragDrop(address_, addressDrop_.get());
+    RegisterDragDrop(status_, pickDrop_.get());
     if (!quiet) focusList();   // giving a control the focus activates the window, which a quiet start may not
     watchForHangs(wnd_);
     return true;
@@ -458,8 +479,9 @@ void App::layout() {
     RECT sr;
     GetWindowRect(status_, &sr);
     int statusH = sr.bottom - sr.top;
-    int parts[2] = {scale(380, dpi_), -1};
-    SendMessageW(status_, SB_SETPARTS, 2, reinterpret_cast<LPARAM>(parts));
+    // Counts, messages, and while there are picked items, those at the right end (5.13).
+    int parts[3] = {scale(380, dpi_), picked_.empty() ? -1 : w - scale(130, dpi_), -1};
+    SendMessageW(status_, SB_SETPARTS, picked_.empty() ? 2 : 3, reinterpret_cast<LPARAM>(parts));
 
     int pad = scale(4, dpi_), btn = std::max(rowHeight_, scale(30, dpi_)), gap = scale(2, dpi_);
     int filterW = std::min(scale(120, dpi_), w / 3);
@@ -551,7 +573,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // (4.10).
     if ((msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
          msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
-         msg == WM_APP_NEWFOLDER || msg == WM_APP_REACHED) &&
+         msg == WM_APP_NEWFOLDER || msg == WM_APP_REACHED || msg == WM_APP_PUT) &&
         !taken(msg, lp))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
@@ -708,6 +730,16 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         else if (wp) onDeleted(d->visit, std::move(d->view));
         return 0;
     }
+    case WM_APP_PUT: {   // Move or Copy picked items here, done on its worker (putPicked): what it put is picked no more
+        std::unique_ptr<PutDone> done(reinterpret_cast<PutDone*>(lp));
+        putting_ = false;
+        if (wp) {
+            std::set<std::wstring> put(done->names.begin(), done->names.end());
+            std::erase_if(picked_, [&](const PickedItem& item) { return put.contains(item.name); });
+            showPicked();
+        }
+        return 0;
+    }
     case WM_APP_TERMINAL:   // Ctrl+`'s terminal was looked for and started on a worker (openTerminal)
         if (!wp && lp == kFromWorker) warn(L"Can't start a terminal");
         return 0;
@@ -773,6 +805,21 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_APP_DRAGTAB:
         if (GetCapture() == tabBar_) dragTab(int(wp), GET_X_LPARAM(lp));
+        return 0;
+    case WM_APP_PICKED:   // "3 items picked" pressed (5.13): moved, they go out; clicked, their menu
+        if (lp != kFromStatusBar) return 0;   // another program's broadcast of the number (4.10)
+        if (!wp) {
+            POINT at{};
+            GetCursorPos(&at);
+            pickedMenu(at);
+        } else if (!picked_.empty()) {
+            std::vector<PCIDLIST_ABSOLUTE> ids;
+            for (const PickedItem& item : picked_) ids.push_back(item.id.get());
+            pickedOut_ = true;
+            bool dropped = dragItems(wnd_, ids);
+            pickedOut_ = false;
+            if (dropped) clearPicked();
+        }
         return 0;
     case WM_MOUSEWHEEL: {   // over the tab bar: switches tabs, up to the left (a touchpad's small steps add up)
         POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -883,6 +930,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         RevokeDragDrop(tabBar_);
         RevokeDragDrop(tree_.hwnd());
         RevokeDragDrop(address_);
+        RevokeDragDrop(status_);
         PostQuitMessage(0);
         return 0;
     }
@@ -1043,19 +1091,24 @@ void App::onContextMenu(HWND from, POINT pt) {
             if (!dir.empty() && !refused(dir) && reaches(dir)) {
                 bool copied = canPaste();   // else Paste is greyed
                 auto paste = [&](bool shortcuts) { if (list_.shows(dir)) pasteInto(wnd_, dir, shortcuts); };
-                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, nullptr,
-                         {{L"Paste\tCtrl+V", copied, [&] { paste(false); }},
-                          {L"Paste shortcut", copied, [&] { paste(true); }},
-                          {L"Open in new window", true, [&] { openInNewWindow(dir); }},
-                          {L"Open in Explorer", true, [&] { openInExplorer(wnd_, dir, false); }},
-                          {L"Search in Explorer", true, [&] { openInExplorer(wnd_, dir, true); }}});
+                std::vector<OwnItem> own{{L"Paste\tCtrl+V", copied, [&] { paste(false); }},
+                                         {L"Paste shortcut", copied, [&] { paste(true); }}};
+                if (!picked_.empty())   // only while some are, so the menu is Explorer's own otherwise (5.13)
+                    own.insert(own.end(), {{L"Move picked items here", !putting_, [&] { putPicked(true, dir); }},
+                                           {L"Copy picked items here", !putting_, [&] { putPicked(false, dir); }},
+                                           {L"Clear picked items", true, [&] { clearPicked(); }}});
+                own.insert(own.end(), {{L"Open in new window", true, [&] { openInNewWindow(dir); }},
+                                       {L"Open in Explorer", true, [&] { openInExplorer(wnd_, dir, false); }},
+                                       {L"Search in Explorer", true, [&] { openInExplorer(wnd_, dir, true); }}});
+                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, nullptr, own);
             }
             return;
         }
         std::vector<Item> items = list_.selectedItems();
         if (refused(m.dir, items) || !reaches(m.dir)) return;
         showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt,
-                 [&](const std::wstring& verb) { return itemVerb(verb, m); });
+                 [&](const std::wstring& verb) { return itemVerb(verb, m); },
+                 {{L"Pick", true, [&] { pick(dataObject(wnd_, m.dir, items).get()); }}});
         return;
     }
     if (from == tree_.hwnd()) {
@@ -1761,6 +1814,79 @@ void App::openShortcut(const std::wstring& path, bool inNewTab, bool keyed) {
 
 // A shortcut's Open file location (the menu's opencontaining): the folder its target is in, shown here with the target
 // selected, where Windows would show it in Explorer (4.4).
+// ---------------------------------------------------------------- picked items (5.13)
+
+// What Pick gives, or a drop on the status bar: each item once, kept by its shell ID.
+void App::pick(IDataObject* data) {
+    std::vector<std::wstring> names;
+    std::vector<Pidl> ids = itemIds(data, names);
+    std::set<std::wstring> held;
+    for (const PickedItem& item : picked_) held.insert(toLower(item.name));
+    for (size_t i = 0; i < ids.size(); ++i)
+        if (held.insert(toLower(names[i])).second) picked_.push_back({std::move(ids[i]), std::move(names[i])});
+    showPicked();
+}
+
+// Move picked items here, Copy picked items here: into 'dir', the folder shown when it was chosen, if it is shown still
+// (a load can land while a menu is open). Windows' copy engine does it on a worker, as it deletes (4.7): the window
+// keeps answering for a big folder, and an item on a server that stopped answering holds only the worker. Done, what
+// it put is picked no more (WM_APP_PUT); given up (Cancel or Skip), they stay picked.
+void App::putPicked(bool move, const std::wstring& dir) {
+    if (picked_.empty() || putting_ || dir.empty() || !list_.shows(dir) || refused(dir) || !reaches(dir)) return;
+    auto ids = std::make_shared<std::vector<Pidl>>();   // the worker's own copies
+    std::vector<std::wstring> names;
+    for (const PickedItem& item : picked_) {
+        ids->emplace_back(ILCloneFull(item.id.get()));
+        names.push_back(item.name);
+    }
+    putting_ = true;
+    inBackground([wnd = wnd_, ids, names, dir, move, hold = holdProcess()] {
+        std::vector<PCIDLIST_ABSOLUTE> raw;
+        for (const Pidl& id : *ids) raw.push_back(id.get());
+        bool done = putItems(wnd, raw, dir, move);
+        post(wnd, WM_APP_PUT, done, std::make_unique<PutDone>(PutDone{names}));
+    });
+}
+
+void App::clearPicked() {
+    picked_.clear();
+    showPicked();
+}
+
+void App::showPicked() {
+    layout();   // which gives the status bar its right end, or takes it away
+    std::wstring count = std::to_wstring(picked_.size()) + (picked_.size() == 1 ? L" item picked" : L" items picked");
+    if (!picked_.empty()) SendMessageW(status_, SB_SETTEXTW, 2, reinterpret_cast<LPARAM>(count.c_str()));
+}
+
+// A click on "3 items picked": the items, each shown where it is when chosen (20 at most), and what can be done.
+void App::pickedMenu(POINT screenPt) {
+    const std::wstring dir = list_.dir();   // "here", as the menu opens
+    Menu menu(CreatePopupMenu());
+    size_t listed = std::min<size_t>(picked_.size(), 20);
+    for (size_t i = 0; i < listed; ++i) {
+        std::wstring label = leafName(picked_[i].name) + L"\t" + parentPath(picked_[i].name);   // its folder at the right
+        for (size_t at = 0; (at = label.find(L'&', at)) != label.npos; at += 2) label.insert(at, 1, L'&');   // one shows
+        AppendMenuW(menu.get(), MF_STRING, i + 1, label.c_str());
+    }
+    if (picked_.size() > listed)
+        AppendMenuW(menu.get(), MF_GRAYED, 0, (L"and " + std::to_wstring(picked_.size() - listed) + L" more").c_str());
+    AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
+    UINT put = putting_ ? MF_GRAYED : MF_STRING;   // one Move or Copy at a time
+    AppendMenuW(menu.get(), put, 1001, L"Move here");
+    AppendMenuW(menu.get(), put, 1002, L"Copy here");
+    AppendMenuW(menu.get(), MF_STRING, 1003, L"Clear picked items");
+    UINT id = UINT(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr));
+    if (id == 1001 || id == 1002) {
+        putPicked(id == 1001, dir);
+    } else if (id == 1003) {
+        clearPicked();
+    } else if (id >= 1 && id <= listed) {
+        const std::wstring& name = picked_[id - 1].name;
+        open(parentPath(name), Nav::New, ViewState::selecting(leafName(name)));
+    }
+}
+
 void App::openTargetLocation(const std::wstring& lnk) {
     std::optional<ShortcutTarget> target = shortcutTarget(lnk);
     if (!opensInTab(target)) warn(L"Can't show where \"" + leafName(lnk) + L"\" points");   // a web link, a library...
