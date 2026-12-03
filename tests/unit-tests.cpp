@@ -719,6 +719,10 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinNotes({L"a", L"b c", L""}), L"a\fb c\f");
     CHECK_EQ(joinNotes({L"x\fy", L"z"}), L"x y\fz");
     CHECK(splitNotes(joinNotes({L"one\r\n", L"", L"three"})) == (std::vector<std::wstring>{L"one\r\n", L"", L"three"}));
+    // A note's name is its first line with text, blanks round it dropped; one with none has no name.
+    CHECK_EQ(noteName(L"\r\n \t\r\n  milk & tea \r\nlater"), L"milk & tea");
+    CHECK_EQ(noteName(L"tea"), L"tea");
+    CHECK_EQ(noteName(L" \r\n\t"), L"");
 
     // An exception nothing catches stops the program with exit code 3, and the crash log names it (4.10).
     {

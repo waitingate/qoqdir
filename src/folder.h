@@ -93,6 +93,7 @@ std::wstring inRows(std::wstring_view text, size_t width);
 // break inside a note becomes a blank: it would start another note when the file is read.
 std::vector<std::wstring> splitNotes(std::wstring_view text);
 std::wstring joinNotes(const std::vector<std::wstring>& notes);
+std::wstring noteName(std::wstring_view note);   // its first line with text, blanks round it dropped: "" for none
 
 // ---------------------------------------------------------------- reading a folder
 

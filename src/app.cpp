@@ -432,6 +432,7 @@ void App::applyFont() {
     ReleaseDC(wnd_, dc);
     rowHeight_ = tm.tmHeight + scale(10, dpi_);
     tabHeight_ = tm.tmHeight + scale(12, dpi_);   // tab text plus the control's own padding
+    if (notesBar_) showNotesBar();   // the notes' names cut anew, to this font's width
 }
 
 // The soft gray, or a high-contrast theme's own colours: the theme's text could be white, unreadable on the gray.
@@ -1015,11 +1016,10 @@ LRESULT App::onNotify(NMHDR* nm) {
     if (nm->code == TTN_GETDISPINFOW && nm->hwndFrom && nm->hwndFrom == TabCtrl_GetToolTips(notesBar_)) {
         auto* tip = reinterpret_cast<NMTTDISPINFOW*>(nm);
         size_t i = nm->idFrom;
-        std::wstring text = i == size_t(notePage_) ? windowText(notes_) : i < notePages_.size() ? notePages_[i].text : L"";
-        size_t from = text.find_first_not_of(L" \t\r\n");
-        std::wstring line = from == text.npos ? L"" : text.substr(from, text.find_first_of(L"\r\n", from) - from);
+        std::wstring line = i >= notePages_.size() ? L"New note"
+                            : noteName(i == size_t(notePage_) ? windowText(notes_) : notePages_[i].text);
+        if (line.empty()) line = L"Empty note";
         if (line.size() > 60) line = line.substr(0, IS_HIGH_SURROGATE(line[59]) ? 59 : 60) + L"…";   // halves together
-        line = i >= notePages_.size() ? L"New note" : line.empty() ? L"Empty note" : line;
         lstrcpynW(tip->szText, line.c_str(), int(std::size(tip->szText)));
         tip->lpszText = tip->szText;
     }
@@ -2431,18 +2431,35 @@ void App::showNote(int note) {
     showNotesBar();
 }
 
+// Each note's tab is named by its first line, cut to 100 pixels, or numbered while it has none; "+" is last. Only a
+// name that changed is set, so the tabs stand still (5.12).
 void App::showNotesBar() {
     int count = int(notePages_.size());
     if (TabCtrl_GetItemCount(notesBar_) != count + 1) {
         TabCtrl_DeleteAllItems(notesBar_);
-        for (int i = 0; i <= count; ++i) {
-            std::wstring text = i < count ? std::to_wstring(i + 1) : L"+";
-            TCITEMW item{};
-            item.mask = TCIF_TEXT;
-            item.pszText = text.data();
-            TabCtrl_InsertItem(notesBar_, i, &item);
-        }
+        TCITEMW blank{};
+        for (int i = 0; i <= count; ++i) TabCtrl_InsertItem(notesBar_, i, &blank);
     }
+    std::wstring shown = windowText(notes_);
+    HDC dc = GetDC(notesBar_);
+    HGDIOBJ old = SelectObject(dc, font_.get());
+    for (int i = 0; i <= count; ++i) {
+        std::wstring name = i == count ? L"+" : noteName(i == notePage_ ? shown : notePages_[size_t(i)].text);
+        if (name.empty()) name = std::to_wstring(i + 1);
+        name = fitText(dc, name, scale(100, dpi_));
+        for (size_t at = 0; (at = name.find(L'&', at)) != name.npos; at += 2) name.insert(at, 1, L'&');   // one shows
+        wchar_t was[64] = {};
+        TCITEMW item{};
+        item.mask = TCIF_TEXT;
+        item.pszText = was;
+        item.cchTextMax = 64;
+        TabCtrl_GetItem(notesBar_, i, &item);
+        if (name == was) continue;
+        item.pszText = name.data();
+        TabCtrl_SetItem(notesBar_, i, &item);
+    }
+    SelectObject(dc, old);
+    ReleaseDC(notesBar_, dc);
     TabCtrl_SetCurSel(notesBar_, notePage_);
 }
 
@@ -2537,4 +2554,5 @@ void App::saveNotes() {
     } else {
         warn(L"Can't save the notes");
     }
+    showNotesBar();   // a note's name follows its first line once the typing rests, not at each key (5.12)
 }

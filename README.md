@@ -232,11 +232,12 @@ Under the tree is a plain text board for whatever you want to keep at hand.
   command runs. You can also drag a line onto the address bar and press Enter.
 - Ctrl+M hides the notes and shows them again. Drag the line above them to
   change their height.
-- Keep several notes. The numbers over the notes switch between them: click
-  one, or turn the mouse wheel over them. Rest the mouse on a number to see
-  that note's first line. "+" starts a new note, and Ctrl+PgUp and Ctrl+PgDn
-  switch too. Each note keeps your place in it, a note you leave empty goes
-  away, and Qoqdir opens on the note you had open.
+- Keep several notes. The tabs over the notes switch between them: click one,
+  or turn the mouse wheel over them. Each tab is named by its note's first
+  line, so write a title there; a note without text shows its number. "+"
+  starts a new note, and Ctrl+PgUp and Ctrl+PgDn switch too. Each note keeps
+  your place in it, a note you leave empty goes away, and Qoqdir opens on the
+  note you had open.
 
 Saving:
 

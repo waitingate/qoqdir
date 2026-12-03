@@ -1001,11 +1001,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         return TabCtrl_GetItemCount(notesBar_) == notes + 1 && TabCtrl_GetCurSel(notesBar_) == shown;
     };
     auto label = [this](int tab) {
-        wchar_t text[8] = {};
+        wchar_t text[64] = {};
         TCITEMW item{};
         item.mask = TCIF_TEXT;
         item.pszText = text;
-        item.cchTextMax = 8;
+        item.cchTextMax = 64;
         TabCtrl_GetItem(notesBar_, tab, &item);
         return std::wstring(text);
     };
@@ -1020,7 +1020,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                      MAKELPARAM((bar.left + bar.right) / 2, (bar.top + bar.bottom) / 2));
     };
     auto noteSeen = std::make_shared<std::wstring>();   // what a note showed on the way
-    add(L"a click on \"+\" over the notes shows a new one, empty, as note 2, and the first is saved before it (5.12)",
+    add(L"a click on \"+\" over the notes shows a new one, empty and numbered 2, and the first, named by its first line, is "
+        L"saved before it (5.12)",
         [=, this] {
             SetFocus(notes_);
             selfTestType(L"milk");
@@ -1029,7 +1030,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             return *savedAtOnce && windowText(notes_).empty() && !SendMessageW(notes_, EM_CANUNDO, 0, 0) &&
-                   strip(2, 1) && label(0) == L"1" && label(1) == L"2" && label(2) == L"+";
+                   strip(2, 1) && label(0) == L"milk" && label(1) == L"2" && label(2) == L"+";
         });
     add(L"the mouse wheel over the strip shows the note before and the one after, and each keeps its text (5.12)",
         [=, this] {
@@ -1038,7 +1039,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *noteSeen = windowText(notes_);
             wheelOnStrip(-WHEEL_DELTA);
         },
-        [=, this] { return *noteSeen == L"milk" && windowText(notes_) == L"tea" && strip(2, 1) && notesFile() == "milk\ftea"; });
+        [=, this] {
+            return *noteSeen == L"milk" && windowText(notes_) == L"tea" && strip(2, 1) && label(1) == L"tea" &&
+                   notesFile() == "milk\ftea";
+        });
     add(L"Ctrl+PgUp and Ctrl+PgDn in the notes show the note before and after, and past the last a new one (5.12)",
         [=, this] {
             SetFocus(notes_);
@@ -1047,7 +1051,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_NEXT, true);
             selfTestKey(VK_NEXT, true);
         },
-        [=, this] { return *noteSeen == L"milk" && windowText(notes_).empty() && strip(3, 2); });
+        [=, this] { return *noteSeen == L"milk" && windowText(notes_).empty() && strip(3, 2) && label(2) == L"3"; });
     add(L"a note left empty goes when another is shown, and the notes after it move up (5.12)",
         [=, this] {
             wheelOnStrip(WHEEL_DELTA);   // from the new one
@@ -1057,7 +1061,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
             selfTestKey(VK_NEXT, true);
         },
-        [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"1" && notesFile() == "tea"; });
+        [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"tea" && notesFile() == "tea"; });
+    auto namedAtOnce = std::make_shared<bool>(true);   // the tab took a name before the typing rested
+    add(L"a note's tab takes its first line as its name once the typing rests, an & in it shown as one (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            SendMessageW(notes_, EM_SETSEL, 3, 3);   // after "tea"
+            selfTestType(L" & pot");
+            *namedAtOnce = label(0) != L"tea";
+        },
+        [=, this] { return !*namedAtOnce && label(0) == L"tea && pot" && notesFile() == "tea & pot"; });
     auto notePlace = std::make_shared<std::pair<DWORD, LRESULT>>();   // a note's caret and first line in view, as left
     add(L"a note shown again has its caret and the lines in view where they were (5.12)",
         [=, this] {
@@ -1094,7 +1107,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             selfTest_->note = *tips;
             return TabCtrl_GetToolTips(notesBar_) && *tips == std::wstring(60, L'x') + L"…|Empty note|New note" &&
-                   strip(1, 0);
+                   strip(1, 0) && label(0).size() < 60 && label(0).ends_with(L"…");   // its name cut shorter
         });
     add(L"a line of one note gets the variables set in another (5.12)",
         [=, this] {

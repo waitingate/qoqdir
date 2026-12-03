@@ -880,18 +880,22 @@ that is on a monitor.
   (below) at the top. Dragging the line between the tree and the notes changes
   the height, which is remembered (5.11): at least 60 pixels under the strip,
   and no more than leaves the tree 100.
-- Several notes. A strip of tabs numbers them, 1, 2, 3, with a "+" last, and
-  the box shows one. A click on a number shows that note, and the mouse wheel
-  over the strip the one before or after; Ctrl+PgUp and Ctrl+PgDn in the notes
-  do the same. "+", or the wheel or Ctrl+PgDn past the last note, shows a new
-  one, empty. A note left empty goes when another is shown, and the ones after
-  it move up; the only note stays. What was typed in a note is saved as
-  another is shown, and Undo starts afresh there: it can't bring one note's
-  text into another. A note shown again has its caret and the lines in view
-  where they were, while the window is open. The mouse resting on a number
-  shows that note's first line with text, cut at 60 characters ("Empty note"
-  when it has none), and on "+" "New note". The note shown is remembered
-  (5.11). There are 1000 notes at most: "+" makes no more.
+- Several notes. A strip of tabs names them, with a "+" last, and the box
+  shows one. A note's name is its first line with text, blanks round it
+  dropped and cut to 100 pixels at 100% scaling ("…" where cut); one with no
+  text shows its number. The name follows the first line as the note is
+  saved, two seconds after the typing rests, not at each key, so the tabs
+  stand still while it goes on. A click on a tab shows that note, and the
+  mouse wheel over the strip the one before or after; Ctrl+PgUp and
+  Ctrl+PgDn in the notes do the same. "+", or the wheel or Ctrl+PgDn past the
+  last note, shows a new one, empty. A note left empty goes when another is
+  shown, and the ones after it move up; the only note stays. What was typed
+  in a note is saved as another is shown, and Undo starts afresh there: it
+  can't bring one note's text into another. A note shown again has its caret
+  and the lines in view where they were, while the window is open. The mouse
+  resting on a tab shows that note's name cut at 60 characters instead
+  ("Empty note" when it has none), and on "+" "New note". The note shown is
+  remembered (5.11). There are 1000 notes at most: "+" makes no more.
 - Text can be dragged in from another program, out to one, and from one place
   in the notes to another. Files and folders dragged in, from the file list or
   from Explorer, leave their full paths, a line each, where they are dropped:
@@ -1157,7 +1161,8 @@ At least these, with concrete examples:
 - Several notes (5.12): their text split at its page breaks (none is one note,
   one at the end an empty note after the rest) and joined back as it was, a
   page break inside a note joined as a blank; the variables' block in a later
-  note than the line.
+  note than the line; a note's name, its first line with text without the
+  blanks round it, and none for a note of blanks and line ends.
 - Random inputs, thousands a run from a fixed seed, each against what Windows
   itself makes of them: the name sort against StrCmpLogicalW; wildcard filters
   against PathMatchSpecW, where it reads a pattern the same way (it takes a
@@ -1478,15 +1483,17 @@ result:
     path starts a line of its own. WM_ENDSESSION, as Windows sends it at a
     shutdown or sign-out, saves the notes before it returns. After text typed
     in them, a click on "+" shows a new note, empty, with nothing to undo; the
-    strip reads 1, 2, + and their file holds the first and a page break at
+    strip reads milk, 2, + and their file holds the first and a page break at
     once. The wheel over the strip shows the note before and the one after,
     each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
     last, Ctrl+PgDn shows a new one. A note left empty goes when another is
-    shown, the one after it taking its number. A note shown again has its
+    shown, the one after it moving up. Text typed into the first line leaves
+    the tab's name as it was until the typing rests, and then names it, an `&`
+    in it doubled so that it shows as one. A note shown again has its
     caret and first line in view as they were. Asked as by a resting mouse,
     the strip's tooltip says a note's first line (one of 70 characters cut to
-    60 and "…"), "Empty note" and "New note". A line of one note gets the
-    variables set in another.
+    60 and "…", its tab's name shorter still), "Empty note" and "New note". A
+    line of one note gets the variables set in another.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself

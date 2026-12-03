@@ -339,6 +339,12 @@ std::wstring joinNotes(const std::vector<std::wstring>& notes) {
     return text;
 }
 
+std::wstring noteName(std::wstring_view note) {
+    size_t from = note.find_first_not_of(L" \t\r\n");
+    if (from == note.npos) return L"";
+    return std::wstring(trimmed(note.substr(from, note.find_first_of(L"\r\n", from) - from)));
+}
+
 int shellOf(const std::wstring& program) {
     std::wstring name = toLower(program.substr(program.find_last_of(L"\\/") + 1)), ext = extensionOf(name);
     if (ext == L".exe" || ext == L".com") name.resize(name.size() - 4);
