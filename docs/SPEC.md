@@ -852,6 +852,7 @@ Saved when the window closes or Windows shuts down, and loaded at start:
   (7.3) shows at its normal place; as it closes, a saved "maximized" stays,
   unless it was maximized meanwhile;
 - tree width, the notes' height, and whether the tree and the notes are shown;
+- the note shown (`NotesPage`, from 1; past the last note, the last, 5.12);
 - column widths (stored independent of DPI);
 - sort column and direction;
 - show hidden files;
@@ -875,9 +876,19 @@ that is on a monitor.
   and paths. It is Windows' rich edit box set to plain text: what is typed or
   pasted has no fonts, colours or pictures. While empty it shows the word
   "Notes", as pale as the filter box's funnel (5.1).
-- It is 190 pixels high at 100% scaling to start with. Dragging the line
-  between the tree and the notes changes the height, which is remembered
-  (5.11): at least 60 pixels, and no more than leaves the tree 100.
+- It is 190 pixels high at 100% scaling to start with, the strip of its notes
+  (below) at the top. Dragging the line between the tree and the notes changes
+  the height, which is remembered (5.11): at least 60 pixels under the strip,
+  and no more than leaves the tree 100.
+- Several notes. A strip of tabs numbers them, 1, 2, 3, with a "+" last, and
+  the box shows one. A click on a number shows that note, and the mouse wheel
+  over the strip the one before or after; Ctrl+PgUp and Ctrl+PgDn in the notes
+  do the same. "+", or the wheel or Ctrl+PgDn past the last note, shows a new
+  one, empty. A note left empty goes when another is shown, and the ones after
+  it move up; the only note stays. What was typed in a note is saved as
+  another is shown, and Undo starts afresh there: it can't bring one note's
+  text into another. The note shown is remembered (5.11). There are 1000
+  notes at most: "+" makes no more.
 - Text can be dragged in from another program, out to one, and from one place
   in the notes to another. Files and folders dragged in, from the file list or
   from Explorer, leave their full paths, a line each, where they are dropped:
@@ -917,11 +928,13 @@ that is on a monitor.
   Going to a folder asks nothing. "Don't ask again"
   in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
   (5.11), and `AskNotes=1` there brings the question back.
-- Variables. The notes set them in one block: the lines between a line
-  `set on` and the next line `set off` (each alone on its line, blanks around
-  it aside), a line each as `kind name = value`, with empty lines allowed
-  between them. A name is English letters, digits and `_`, told apart by
-  letter case, and set once. The kind says what the value may be:
+- Variables. The notes set them in one block, in any note (all of them are
+  read as one text, the page break between two ending a line): the lines
+  between a line `set on` and the next line `set off` (each alone on its
+  line, blanks around it aside), a line each as `kind name = value`, with
+  empty lines allowed between them. A name is English letters, digits and
+  `_`, told apart by letter case, and set once. The kind says what the value
+  may be:
   - `number`: digits, with one period among them at most (`3`, `1.25`);
   - `name`: letters and digits of any language and `_ - .`, the first neither
     `-` nor a period (`server01`);
@@ -999,7 +1012,10 @@ that is on a monitor.
     is then "This line works on all of E:\. Run it?". It is asked after
     "Don't ask again" too, which that box does not offer, and there Cancel
     is what Enter presses.
-- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8. A byte
+- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8, with a
+  page break (U+000C, form feed) between each note and the next: another
+  editor shows them one after another. A page break typed or pasted into a
+  note is saved as a blank, as it would start another note. A byte
   order mark at its start, which some editors write, is no part of the notes:
   unseen, it would be the start of their first line. A CR, an LF or both end
   a line there, and a CR CR LF is two line ends, as other editors show it: a
@@ -1020,8 +1036,11 @@ that is on a monitor.
   is a file of UTF-8 text with characters the box changes as it takes them:
   U+2028, U+2029 and a vertical tab become line ends, and a bell, U+FFFD and
   the like (U+FFF9 to U+FFFC, U+FFFE, U+FFFF, U+FDD0) blanks; saved, the
-  change would be the file's. There the notes say "The notes' file has
-  characters the notes can't keep: here it can only be read". The
+  change would be the file's. So is a file of more than 1000 notes, of which
+  the first 1000 are shown: the page breaks past the last are characters the
+  notes can't keep (a million notes took 40 seconds to show). There the notes
+  say "The notes' file has characters the notes can't keep: here it can only
+  be read". The
   file is not kept open then, so the editor can save it as UTF-8, and the
   notes are taken to write as a second window takes them (below). So it is
   with a file that opens but can't be read (another program locked it, a stick
@@ -1031,13 +1050,14 @@ that is on a monitor.
 - One window has the notes to write: the first one started. It keeps the file
   open, so that no second window can write over its text (another program can
   read the file meanwhile, not write it). A later window shows them to read
-  only: text can be copied and dragged from them and Ctrl+Enter works, nothing
-  can be typed or dropped. They are read from the file again each time that
+  only: text can be copied and dragged from them, Ctrl+Enter works and each
+  note can be shown, nothing can be typed or dropped, and "+" makes no new
+  note. They are read from the file again each time that
   window comes to the front, and once more two and a half seconds later, when
   a change the first window had not saved yet is in the file. Given the focus,
-  or on Ctrl+S, they say "These notes are another Qoqdir window's: here they
-  can only be read". The first window lets the notes go as it closes, before
-  any copy it started is done. The next window takes them over to write when
+  or on Ctrl+S or "+", they say "These notes are another Qoqdir window's: here
+  they can only be read". The first window lets the notes go as it closes,
+  before any copy it started is done. The next window takes them over to write when
   it comes to the front (at once, or two and a half seconds later if the first
   was still going) or when its notes get the focus, and says "The notes are
   this window's to write now". A window in a folder
@@ -1049,7 +1069,8 @@ that is on a monitor.
   the tree and go with it when Ctrl+B hides it; Ctrl+M then brings both back.
 - In the notes, the keys and the right-click menu are an edit box's (Undo, Cut,
   Copy, Paste, Delete, Select All). Esc goes to the file list, Tab moves the
-  focus on (5.9), and the keys that work anywhere in the window work here too,
+  focus on (5.9), Ctrl+PgUp and Ctrl+PgDn show the note before and after
+  (above), and the keys that work anywhere in the window work here too,
   Ctrl+S apart.
 - What a drag out of the notes does, the menu, and the box of the question
   above are checked by hand: the self-test moves no mouse and opens no menu
@@ -1129,6 +1150,10 @@ At least these, with concrete examples:
   it (a full-width `Ｅ` is E under code page 1252); characters an older
   program would get as another (under code pages 1252, 932 and 950);
   characters that do not show.
+- Several notes (5.12): their text split at its page breaks (none is one note,
+  one at the end an empty note after the rest) and joined back as it was, a
+  page break inside a note joined as a blank; the variables' block in a later
+  note than the line.
 - Random inputs, thousands a run from a fixed seed, each against what Windows
   itself makes of them: the name sort against StrCmpLogicalW; wildcard filters
   against PathMatchSpecW, where it reads a pattern the same way (it takes a
@@ -1420,8 +1445,8 @@ result:
     Ctrl+B with the focus in the tree hides it: the list is as wide as the
     window and has the focus, and Shift+Tab and Tab go between it and the
     filter box. Ctrl+B again shows the tree as wide as it was.
-    The notes (5.12) lie under the tree, 190 pixels high at 100% scaling, and
-    start empty. Dragging the line above them to the top of the window leaves
+    The notes (5.12) lie under the tree, 190 pixels high at 100% scaling with
+    their strip at the top, and start empty. Dragging the line above them to the top of the window leaves
     the tree its least height, and dragging it back restores theirs. They are as gray as the tree, and a pale line runs between
     the two and between them and the list, each one pixel wide in its gap
     (drawn into a bitmap). After one step of a slow drag of the tree's edge,
@@ -1447,7 +1472,14 @@ result:
     quotes it goes nowhere. With the test's file on the clipboard, a paste
     into the notes leaves its path as a line, and after text in a line the
     path starts a line of its own. WM_ENDSESSION, as Windows sends it at a
-    shutdown or sign-out, saves the notes before it returns.
+    shutdown or sign-out, saves the notes before it returns. After text typed
+    in them, a click on "+" shows a new note, empty, with nothing to undo; the
+    strip reads 1, 2, + and their file holds the first and a page break at
+    once. The wheel over the strip shows the note before and the one after,
+    each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
+    last, Ctrl+PgDn shows a new one. A note left empty goes when another is
+    shown, the one after it taking its number. A line of one note gets the
+    variables set in another.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.
 61. A shortcut to `sub` made in `one` the same way shows up under it by itself
@@ -1565,7 +1597,8 @@ result:
     process's handles within 15, and its GDI and USER objects within 4, of
     what it held before them (a leak of one a round would be 25).
 69. The notes in a window that hasn't got them to write, another window's hold
-    on their file played by a handle of the test's own: Ctrl+S there says why.
+    on their file played by a handle of the test's own: Ctrl+S there says why,
+    and so does "+", which makes no new note.
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
     left as it is. So it is with UTF-8 text that holds characters the box
@@ -1574,7 +1607,10 @@ result:
     again, the focus takes them over and the
     status bar says so. A byte order mark at the start of the file is no part
     of them, and a line end of CR CR LF there is a line end in them, as a
-    CR alone and an LF alone are. Locked by that handle, so that it opens but
+    CR alone and an LF alone are. A file of three notes shows three, and read
+    again with two while the third is shown, it shows the second. Of 1000
+    notes "+" makes no 1001st, and a file of 1001 is only read, its first 1000
+    shown. Locked by that handle, so that it opens but
     can't be read, the file is not taken to write, and the status bar says
     why. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
@@ -1619,7 +1655,9 @@ own, so never in the user's crash log):
   saved in `qoqdir.ini`. Started with no focus over a saved `Maximized=1`, it
   keeps that as it closes.
 - A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
-  in `qoqdir.ini` it starts with the tree hidden and saves that again. It
+  in `qoqdir.ini` it starts with the tree hidden and saves that again. With
+  three notes in their file and `NotesPage=2`, it starts on the second note
+  and keeps `NotesPage=2` as it closes. It
   saves `AskNotes=1` to start with, and keeps an `AskNotes=0`. A window that
   closes writes no `AskNotes` over one written while it was open: neither
   an `AskNotes=0` (another window's "Don't ask again") nor an `AskNotes=1`.

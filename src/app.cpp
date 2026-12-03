@@ -16,7 +16,7 @@
 
 namespace {
 
-enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES };
+enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR };
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
 constexpr UINT kWatchMessages = 16;
@@ -297,7 +297,13 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         SendMessageW(notes_, EM_SETTEXTMODE, TM_PLAINTEXT, 0);   // no fonts, colours or pictures, typed or pasted
         SendMessageW(notes_, EM_EXLIMITTEXT, 0, 1 << 20);
         serveNotes(notes_);
+        // Over them a strip of tabs, a number for each note and "+" for a new one. The note shown last is shown again
+        // (5.11), or the last there is.
+        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER, 0, ID_NOTESBAR);
+        notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
+        notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read
+        showNotesBar();
         SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
     }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
@@ -410,7 +416,7 @@ void App::applyFont() {
     LOGFONTW icons = ncm.lfMessageFont;   // Back, Forward, Up and Refresh: Explorer's icons, as tall as the text
     lstrcpynW(icons.lfFaceName, L"Segoe MDL2 Assets", LF_FACESIZE);
     Font arrows(CreateFontIndirectW(&icons));
-    for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_, status_})
+    for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notesBar_, notes_, status_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
     for (HWND h : {back_, forward_, up_, refresh_}) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
     // A little air beside the notes' text, set after the font: a new font puts an edit box's margins back.
@@ -479,12 +485,17 @@ void App::layout() {
     if (dragging_ == kTreeSplitter) treeWidth_ = unscale(treeW, dpi_);
     int bodyH = h - statusH - y;
     int listX = treeShown_ ? treeW + splitW : 0;   // the list takes a hidden tree's place
-    // The notes' height is theirs to keep, 60 at least, as long as the tree above has 100 left (5.12).
-    int least = scale(60, dpi_), most = std::max(least, bodyH - scale(100, dpi_));
+    // The notes' height, their strip's with it, is theirs to keep: 60 at least under the strip, as long as the tree
+    // above has 100 left (5.12).
+    int least = scale(60, dpi_) + tabHeight_, most = std::max(least, bodyH - scale(100, dpi_));
     int notesH = notesVisible() ? std::clamp(scale(notesHeight_, dpi_), least, most) : 0;
     if (dragging_ == kNotesSplitter) notesHeight_ = unscale(notesH, dpi_);
     place(tree_.hwnd(), 0, y, treeW, bodyH - notesH);
-    if (notes_) place(notes_, 0, y + bodyH - notesH + splitW, treeW, notesH - splitW);
+    if (notes_) {   // under the line above them, the strip, and under that the note shown
+        int top = y + bodyH - notesH + splitW;
+        place(notesBar_, 0, top, treeW, tabHeight_);
+        place(notes_, 0, top + tabHeight_, treeW, notesH - splitW - tabHeight_);
+    }
     // A pale line in the middle of each gap (5.2): down between the tree's column and the list, and across between
     // the tree and the notes. None where there is no gap.
     int half = splitW / 2, across = y + bodyH - notesH + half;
@@ -527,7 +538,7 @@ void App::showTree(bool show) {
     HWND focus = GetFocus();
     if ((!show && focus == tree_.hwnd()) || (notes_ && focus == notes_ && !notesVisible())) focusList();
     ShowWindow(tree_.hwnd(), show ? SW_SHOWNA : SW_HIDE);
-    ShowWindow(notes_, notesVisible() ? SW_SHOWNA : SW_HIDE);
+    for (HWND h : {notesBar_, notes_}) ShowWindow(h, notesVisible() ? SW_SHOWNA : SW_HIDE);
     layout();
 }
 
@@ -763,13 +774,17 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (GetCapture() == tabBar_) dragTab(int(wp), GET_X_LPARAM(lp));
         return 0;
     case WM_MOUSEWHEEL: {   // over the tab bar: switches tabs, up to the left (a touchpad's small steps add up)
-        RECT bar{};
+        POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        RECT bar{}, strip{};
         GetWindowRect(tabBar_, &bar);
-        if (!PtInRect(&bar, {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)})) break;
+        if (notesVisible()) GetWindowRect(notesBar_, &strip);   // and over the notes' strip, notes (5.12)
+        bool notes = PtInRect(&strip, at);
+        if (!notes && !PtInRect(&bar, at)) break;
         wheel_ += GET_WHEEL_DELTA_WPARAM(wp);
         int steps = wheel_ / WHEEL_DELTA;
         wheel_ %= WHEEL_DELTA;
-        if (steps) switchTab(std::clamp(active_ - steps, 0, int(tabs_.size()) - 1));
+        if (steps && notes) showNote(std::clamp(notePage_ - steps, 0, int(notePages_.size())));
+        else if (steps) switchTab(std::clamp(active_ - steps, 0, int(tabs_.size()) - 1));
         return 0;
     }
     case WM_APP_RENAME: {   // what is selected then is the name Windows gave the item, which can differ from the typed
@@ -995,6 +1010,7 @@ LRESULT App::onNotify(NMHDR* nm) {
         if (nm->code == NM_RCLICK) onTabMenu();
         return 0;
     }
+    if (nm->hwndFrom == notesBar_ && nm->code == TCN_SELCHANGE) showNote(TabCtrl_GetCurSel(notesBar_));
     return 0;
 }
 
@@ -1163,6 +1179,10 @@ bool App::onKey(const Key& key) {
     if (ctrl && k == VK_TAB) { switchTab((active_ + (shift ? tabCount - 1 : 1)) % tabCount); return true; }
     if (ctrl && k >= '1' && k <= '9') { switchTab(k == '9' ? tabCount - 1 : std::min(int(k - '1'), tabCount - 1)); return true; }
     if (ctrl && shift && (k == VK_PRIOR || k == VK_NEXT)) { moveTab(active_ + (k == VK_NEXT ? 1 : -1)); return true; }
+    if (ctrl && focus == notes_ && (k == VK_PRIOR || k == VK_NEXT)) {   // the note before or after (5.12)
+        showNote(notePage_ + (k == VK_NEXT ? 1 : -1));
+        return true;
+    }
     if ((ctrl && k == 'L') || (alt && k == 'D') || (k == VK_F4 && !alt)) { focusEdit(address_); return true; }
     if ((ctrl && k == 'F') || k == VK_F3) { focusEdit(filter_); return true; }
     if (k == VK_F5 || (ctrl && k == 'R')) { refreshAll(); return true; }
@@ -1601,7 +1621,7 @@ void App::goToTyped(bool notes) {
     // either: it asks as a line of the notes does.
     Filled fill{typed};
     if (typed.find(L'{') != std::wstring::npos)
-        fill = fillIn(typed, notes_ ? windowText(notes_) : L"", knownFolder(FOLDERID_Profile));
+        fill = fillIn(typed, notes_ ? notesText() : L"", knownFolder(FOLDERID_Profile));
     if (!fill.error.empty()) {
         warn(fill.error);
         return stop();
@@ -2260,6 +2280,7 @@ void App::saveSettings() {
     number(L"TreeShown", treeShown_ ? 1 : 0);
     number(L"NotesShown", notesShown_ ? 1 : 0);
     number(L"NotesHeight", notesHeight_);
+    number(L"NotesPage", notePage_ + 1);
     // Written when it is chosen (mayRun), and here only into a file that has none: a window that still asks would undo
     // another's "Don't ask again" as it closes, and one that no longer asks the AskNotes=1 the user wrote (5.11).
     if (!onDisk.contains(L"asknotes")) number(L"AskNotes", 1);
@@ -2332,15 +2353,77 @@ bool App::readNotes() {
     for (size_t i = 0; i < text.size(); ++i)   // text[text.size()] is its terminating zero
         if (text[i] != L'\r' || text[i + 1] != L'\n') text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
     text.resize(kept);
-    SetWindowTextW(notes_, text.c_str());
+    // All the notes at once, a line end for each page break between two (5.12).
+    std::wstring all = text;
+    std::replace(all.begin(), all.end(), L'\f', L'\n');
+    SetWindowTextW(notes_, all.c_str());
     // The box changes a few characters as it takes them: U+2028 into a line end, a bell or U+FFFD into a blank. Saved,
     // the change would be the file's, so unless it gives the text back (its line ends are CR LF) the file is only read.
     std::wstring back = windowText(notes_);
     std::erase(back, L'\r');
-    notesKept_ = back == text;
+    notesKept_ = back == all;
+    // Then the note shown before, or the last if there are fewer now; each kept as the box gives it back.
+    std::wstring crLf;
+    for (wchar_t c : text) {
+        if (c == L'\n') crLf += L'\r';
+        crLf += c;
+    }
+    notePages_ = splitNotes(crLf);
+    if (notePages_.size() > size_t(kMaxNotes)) {   // the page breaks past the last are none the notes can keep
+        notePages_.resize(size_t(kMaxNotes));
+        notesKept_ = false;
+    }
+    notePage_ = std::min(notePage_, int(notePages_.size()) - 1);
+    SetWindowTextW(notes_, notePages_[size_t(notePage_)].c_str());
+    showNotesBar();
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);
     return true;
+}
+
+std::wstring App::notesText() const {
+    std::vector<std::wstring> notes = notePages_;
+    notes[size_t(notePage_)] = windowText(notes_);
+    return joinNotes(notes);
+}
+
+// Another note in the box (5.12). One past the last is a new one, empty, up to kMaxNotes: a window that only reads the
+// notes makes none, and the status bar says why. None chosen (-1), the note stays. The note left goes if it is empty, as
+// others are there then; what that or the typing in it changed is saved at once.
+void App::showNote(int note) {
+    if (note == int(notePages_.size()) && notesFile_ == INVALID_HANDLE_VALUE) {
+        if (!followNotes(true)) return showNotesBar();
+        note = int(notePages_.size());   // as read again when they were taken
+    }
+    if (note < 0 || note > int(notePages_.size()) || note == kMaxNotes || note == notePage_) return showNotesBar();
+    bool changed = SendMessageW(notes_, EM_GETMODIFY, 0, 0) != 0;
+    notePages_[size_t(notePage_)] = windowText(notes_);
+    if (note == int(notePages_.size())) notePages_.emplace_back();
+    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].empty()) {
+        notePages_.erase(notePages_.begin() + notePage_);
+        note -= note > notePage_ ? 1 : 0;
+        changed = true;
+    }
+    notePage_ = note;
+    SetWindowTextW(notes_, notePages_[size_t(note)].c_str());
+    SendMessageW(notes_, EM_SETMODIFY, changed, 0);
+    saveNotes();   // unless nothing changed
+    showNotesBar();
+}
+
+void App::showNotesBar() {
+    int count = int(notePages_.size());
+    if (TabCtrl_GetItemCount(notesBar_) != count + 1) {
+        TabCtrl_DeleteAllItems(notesBar_);
+        for (int i = 0; i <= count; ++i) {
+            std::wstring text = i < count ? std::to_wstring(i + 1) : L"+";
+            TCITEMW item{};
+            item.mask = TCIF_TEXT;
+            item.pszText = text.data();
+            TabCtrl_InsertItem(notesBar_, i, &item);
+        }
+    }
+    TabCtrl_SetCurSel(notesBar_, notePage_);
 }
 
 // Ctrl+Enter in the notes (5.12): the line the caret is in goes into the address bar and on from there, as if typed.
@@ -2354,9 +2437,9 @@ void App::openNoteLine() {
     std::wstring line = text.substr(start, text.find(L'\r', at) - start);
     if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
     // A line of the block that sets the variables is nothing to go to or to run: there the status bar says how the
-    // block stands.
+    // block stands. It may be in any note.
     bool wrong = false;
-    if (std::optional<std::wstring> stands = setsLine(text, line, wrong))
+    if (std::optional<std::wstring> stands = setsLine(notesText(), line, wrong))
         return wrong ? warn(*stands) : setMessage(*stands);
     SetWindowTextW(address_, line.c_str());
     goToTyped(true);
@@ -2415,7 +2498,7 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
 void App::saveNotes() {
     KillTimer(wnd_, kNotesTimer);
     if (notesFile_ == INVALID_HANDLE_VALUE || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;   // not ours, or as saved
-    std::string bytes = toUtf8(windowText(notes_));
+    std::string bytes = toUtf8(notesText());
     auto write = [&] {
         DWORD n = 0;
         SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);

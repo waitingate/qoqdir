@@ -89,6 +89,10 @@ bool fitsCodePage(wchar_t c, UINT codePage);
 bool hasUnseen(const std::wstring& text);
 // The text in rows of `width`, for a box that breaks lines only at blanks (a long path has none).
 std::wstring inRows(std::wstring_view text, size_t width);
+// The notes' file holds one note or several, a page break (U+000C) between each and the next (5.12). Joined, a page
+// break inside a note becomes a blank: it would start another note when the file is read.
+std::vector<std::wstring> splitNotes(std::wstring_view text);
+std::wstring joinNotes(const std::vector<std::wstring>& notes);
 
 // ---------------------------------------------------------------- reading a folder
 

@@ -232,12 +232,17 @@ Under the tree is a plain text board for whatever you want to keep at hand.
   command runs. You can also drag a line onto the address bar and press Enter.
 - Ctrl+M hides the notes and shows them again. Drag the line above them to
   change their height.
+- Keep several notes. The numbers over the notes switch between them: click
+  one, or turn the mouse wheel over them. "+" starts a new note, and
+  Ctrl+PgUp and Ctrl+PgDn switch too. A note you leave empty goes away, and
+  Qoqdir opens on the note you had open.
 
 Saving:
 
-- The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`. It is saved by
-  itself two seconds after you stop typing. Ctrl+S in the notes saves it at once
-  (and not the tabs).
+- The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, all notes in
+  that one file with a page break between them. It is saved by itself two
+  seconds after you stop typing, and when you switch notes. Ctrl+S in the
+  notes saves it at once (and not the tabs).
 - With several Qoqdir windows open, the first one writes the notes and the others
   show them to read only, so no window writes over another's text. When the
   first one is closed, another takes the notes over.
@@ -259,7 +264,7 @@ in, or written into the file by another program. So:
 ### Variables in the notes
 
 Set a path or a number once, and use it in many lines. Variables are set in one
-block, one per line, between a line `set on` and a line `set off`:
+block, in any note, one per line, between a line `set on` and a line `set off`:
 
     set on
     path proj = D:\my work
@@ -317,6 +322,7 @@ says:
 | Ctrl+M | show or hide the notes |
 | Ctrl+Enter in the notes | go to the caret's line: open the folder or run the command |
 | Ctrl+S in the notes | save the notes now |
+| Ctrl+PgUp / PgDn in the notes | the note before / after |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |
@@ -370,8 +376,9 @@ desktop (or an Explorer window) and press Ctrl+Z. A Shift+Delete can't be undone
 Next to `qoqdir.exe`:
 
 - `qoqdir.ini`: the window's place and size, the tree and column widths, the
-  notes' height, the sort order, whether the tree, the notes and hidden files
-  are shown, and whether a notes line asks before it runs. Never tabs or paths.
+  notes' height and the note shown, the sort order, whether the tree, the notes
+  and hidden files are shown, and whether a notes line asks before it runs.
+  Never tabs or paths.
 - `qoqdir-notes.txt`: the text of the notes.
 - the `Bookmarks` folder.
 

@@ -320,6 +320,25 @@ std::wstring inRows(std::wstring_view text, size_t width) {
     return rows;
 }
 
+std::vector<std::wstring> splitNotes(std::wstring_view text) {
+    std::vector<std::wstring> notes;
+    for (size_t from = 0, to; from <= text.size(); from = to + 1) {
+        to = std::min(text.find(L'\f', from), text.size());
+        notes.emplace_back(text.substr(from, to - from));
+    }
+    return notes;
+}
+
+std::wstring joinNotes(const std::vector<std::wstring>& notes) {
+    std::wstring text;
+    for (size_t i = 0; i < notes.size(); ++i) {
+        std::wstring note = notes[i];
+        std::replace(note.begin(), note.end(), L'\f', L' ');
+        (text += i ? L"\f" : L"") += note;
+    }
+    return text;
+}
+
 int shellOf(const std::wstring& program) {
     std::wstring name = toLower(program.substr(program.find_last_of(L"\\/") + 1)), ext = extensionOf(name);
     if (ext == L".exe" || ext == L".com") name.resize(name.size() - 4);
@@ -391,8 +410,8 @@ Sets readSets(std::wstring_view notes, std::wstring_view asked = {}, UINT codePa
     auto wrong = [&](std::wstring why) {
         if (sets.error.empty()) sets.error = std::move(why);
     };
-    for (size_t at = 0; at <= notes.size();) {
-        size_t end = std::min(notes.find_first_of(L"\r\n", at), notes.size());
+    for (size_t at = 0; at <= notes.size();) {   // the page break between two notes ends a line too (splitNotes)
+        size_t end = std::min(notes.find_first_of(L"\r\n\f", at), notes.size());
         std::wstring_view line = trimmed(notes.substr(at, end - at));
         at = end + 1;
         bool on = line == L"set on", off = line == L"set off";

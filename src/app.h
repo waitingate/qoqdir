@@ -229,6 +229,9 @@ private:
     bool readNotes();   // from their file: whether it could be read
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
+    std::wstring notesText() const;   // every note, the one shown as the box has it now, as the file keeps them
+    void showNote(int note);          // another note in the box (5.12): past the last, a new one
+    void showNotesBar();              // the strip over them: a number for each, "+" last, the one shown chosen
     // Asks before a line of the notes runs or opens that; `whole`: what a variable makes it work on all of (5.12).
     bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {});
 
@@ -274,6 +277,14 @@ private:
     // The notes under the tree (5.12): a rich edit box, and its file, kept open so that no other window writes it.
     // A window that could not open the file for that shows the notes to read (no file handle), or has none.
     HWND notes_ = nullptr;
+    // Several notes in their file, a page break between each and the next (5.12): the box shows one, and a strip of
+    // tabs over it numbers them. Each note's text as the box gives it back (a line ends in CR LF); the one shown's
+    // is the box's own until another is shown.
+    HWND notesBar_ = nullptr;
+    // At most: a file with more is only read. A million tabs took the strip 40 seconds to make.
+    static constexpr int kMaxNotes = 1000;
+    std::vector<std::wstring> notePages_{L""};
+    int notePage_ = 0;              // the one shown, which qoqdir.ini keeps (NotesPage, from 1)
     std::wstring notesPath_;
     HANDLE notesFile_ = INVALID_HANDLE_VALUE;
     std::string notesRead_;         // the file as last read: the same again leaves the box as it is (readNotes)

@@ -20,8 +20,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 - `util.h`: owners that free COM objects, ID lists, menus and fonts (`Com<T>`,
   `Pidl`, `Menu`, `Font`), and `kAppName`.
-- `folder.cpp` (library `core`): paths, command line, the notes' variables,
-  `listFolder`, sorting,
+- `folder.cpp` (library `core`): paths, command line, the notes' variables and
+  page breaks, `listFolder`, sorting,
   filtering, and the small helpers everything else shares (`fileInfo` around
   `SHGetFileInfoW`, `toUtf8`). No UI and no COM, so it is all unit-tested. `""`
   means This PC. Only typed text gets its `%VARS%` expanded, since a folder may
@@ -157,6 +157,13 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.
+  Several notes share the one file, a page break between each and the next
+  (`splitNotes` and `joinNotes` in `folder.cpp`). The box shows one, and the
+  others wait in `notePages_`; `notesText` joins them, the box's text in its
+  place, for a save and for the variables. `showNote` goes to another, drops
+  the one left if it is empty, and saves; the strip over them is a plain tab
+  control (`notesBar_`) that `showNotesBar` fills. A file of more than
+  `kMaxNotes` is only read: a million tabs took the strip 40 seconds to make.
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

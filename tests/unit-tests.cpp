@@ -546,6 +546,8 @@ int main(int argc, char** argv) {
         CHECK_EQ(fill(L"use tool \"C:\\dir\\\" {tries}").text, L"tool \"C:\\dir\\\\\" 3");
         CHECK_EQ(fill(L"use tool {usb}\\x {usb}\\\\x").text, L"tool E:\\x E:\\\\x");   // E:\ and \x: one backslash
         CHECK_EQ(fillIn(L"use tool {my_dir}", L"set on\r\npath my_dir = D:\\x\r\nset off", home).text, L"tool D:\\x");
+        // The block in a later note: the page break before it ends a line (5.12).
+        CHECK_EQ(fillIn(L"use tool {a}", L"milk\fset on\r\npath a = D:\\x\r\nset off", home).text, L"tool D:\\x");
         // Windows' own rules give each word back whole.
         f = fill(L"use tool \"{proj}\\a b\" {usb} \"{usb}\" {proj}\\ /x:{tries}");
         std::vector<std::wstring> whole{L"tool", L"D:\\my work\\a b", L"E:\\", L"E:\\", L"D:\\my work\\", L"/x:3"};
@@ -708,6 +710,15 @@ int main(int argc, char** argv) {
     CHECK_EQ(inRows(L"abcdef", 3), L"abc\ndef");
     CHECK_EQ(inRows(L"ab\U0001F600c", 3), L"ab\n\U0001F600c");
     CHECK_EQ(inRows(L"", 3), L"");
+    // Several notes in one file, a page break between each and the next (5.12): no page break is one note, and one
+    // at the end is an empty note after the rest. Joined, they come back as they were; a page break inside a note
+    // becomes a blank, as it would start another note.
+    CHECK(splitNotes(L"") == std::vector<std::wstring>{L""});
+    CHECK(splitNotes(L"milk\r\ntea") == std::vector<std::wstring>{L"milk\r\ntea"});
+    CHECK((splitNotes(L"a\fb c\f") == std::vector<std::wstring>{L"a", L"b c", L""}));
+    CHECK_EQ(joinNotes({L"a", L"b c", L""}), L"a\fb c\f");
+    CHECK_EQ(joinNotes({L"x\fy", L"z"}), L"x y\fz");
+    CHECK(splitNotes(joinNotes({L"one\r\n", L"", L"three"})) == (std::vector<std::wstring>{L"one\r\n", L"", L"three"}));
 
     // An exception nothing catches stops the program with exit code 3, and the crash log names it (4.10).
     {

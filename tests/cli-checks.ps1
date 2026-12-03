@@ -349,6 +349,14 @@ CloseIt $p
 $after = [IO.File]::ReadAllBytes($notesFile)
 Check ($reads -and [Convert]::ToBase64String($after) -eq [Convert]::ToBase64String($odd)) `
   "a notes file that is not UTF-8 text (saved as UTF-16) is shown to read only, and is as it was after the window closes (read only: $([bool]$reads), $($after.Length) bytes)"
+# Several notes, a page break between each and the next: the one shown as the window closed comes back (5.11, 5.12).
+[IO.File]::WriteAllText($notesFile, "milk`ftea`fjuice")
+Set-Content -Path $ini -Value "[Window]`r`nNotesPage=2"
+$p = StartOnPublic
+$second = if ($p.HasExited) { '' } else { [QoqdirHelp]::ItemText($p.MainWindowHandle, 111) }
+CloseIt $p
+Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$' -Quiet)) `
+  "with NotesPage=2 in qoqdir.ini it starts on the second note, and keeps that as it closes (shown: '$second')"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.

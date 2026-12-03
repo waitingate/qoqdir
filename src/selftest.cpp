@@ -685,15 +685,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     // The notes under the tree (5.12).
     auto notesFile = [=] { return fileText(dir + L"-notes.txt"); };
-    add(L"the notes lie under the folder tree, 190 pixels high at 100% scaling, and start empty (5.12)", nullptr,
+    add(L"the notes lie under the folder tree, 190 pixels high at 100% scaling with the strip over them, and start "
+        L"empty (5.12)",
+        nullptr,
         [=, this] {
-            RECT tree = rectOf(tree_.hwnd()), notes = rectOf(notes_), list = rectOf(list_.hwnd());
+            RECT tree = rectOf(tree_.hwnd()), bar = rectOf(notesBar_), notes = rectOf(notes_), list = rectOf(list_.hwnd());
             LONG body = list.bottom - list.top;
             selfTest_->note = L"tree " + std::to_wstring(tree.bottom - tree.top) + L", notes " +
                               std::to_wstring(notes.bottom - notes.top) + L" of " + std::to_wstring(body);
-            return IsWindowVisible(notes_) && notes.bottom - tree.bottom == scale(190, dpi_) && notes.bottom == list.bottom &&
-                   notes.top == tree.bottom + scale(kSplitterWidth, dpi_) && notes.left == tree.left &&
-                   notes.right == tree.right && windowText(notes_).empty();
+            return IsWindowVisible(notes_) && IsWindowVisible(notesBar_) && notes.bottom - tree.bottom == scale(190, dpi_) &&
+                   notes.bottom == list.bottom && bar.top == tree.bottom + scale(kSplitterWidth, dpi_) &&
+                   notes.top == bar.bottom && bar.left == tree.left && notes.left == tree.left &&
+                   bar.right == tree.right && notes.right == tree.right && windowText(notes_).empty();
         });
     add(L"the notes are as gray as the tree, and a pale line runs between the two and between them and the list (5.2)",
         nullptr,
@@ -843,8 +846,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('M', true);
         },
         [=, this] {
-            return !IsWindowVisible(notes_) && rectOf(tree_.hwnd()).bottom == rectOf(list_.hwnd()).bottom &&
-                   GetFocus() == list_.hwnd() && message() == L"Notes hidden; Ctrl+M shows them";
+            return !IsWindowVisible(notes_) && !IsWindowVisible(notesBar_) &&
+                   rectOf(tree_.hwnd()).bottom == rectOf(list_.hwnd()).bottom && GetFocus() == list_.hwnd() &&
+                   message() == L"Notes hidden; Ctrl+M shows them";
         });
     add(L"with the tree hidden as well, Ctrl+M brings both back (5.12)",
         [=, this] {
@@ -852,7 +856,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('M', true);
         },
         [=, this] {
-            return IsWindowVisible(tree_.hwnd()) && IsWindowVisible(notes_) && message() == L"Showing the notes";
+            return IsWindowVisible(tree_.hwnd()) && IsWindowVisible(notes_) && IsWindowVisible(notesBar_) &&
+                   message() == L"Showing the notes";
         });
     add(L"(empty the notes)",
         [=, this] {
@@ -991,6 +996,91 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             saveNotes();
         },
         [=] { return notesFile().empty(); });
+    // Several notes (5.12): the strip over them has a tab for each and "+" last, the one shown chosen.
+    auto strip = [this](int notes, int shown) {
+        return TabCtrl_GetItemCount(notesBar_) == notes + 1 && TabCtrl_GetCurSel(notesBar_) == shown;
+    };
+    auto label = [this](int tab) {
+        wchar_t text[8] = {};
+        TCITEMW item{};
+        item.mask = TCIF_TEXT;
+        item.pszText = text;
+        item.cchTextMax = 8;
+        TabCtrl_GetItem(notesBar_, tab, &item);
+        return std::wstring(text);
+    };
+    auto pick = [this](int tab) {   // as a click on a tab does: it is chosen, and the window told
+        TabCtrl_SetCurSel(notesBar_, tab);
+        NMHDR nm{notesBar_, UINT_PTR(GetDlgCtrlID(notesBar_)), UINT(TCN_SELCHANGE)};
+        SendMessageW(wnd_, WM_NOTIFY, nm.idFrom, LPARAM(&nm));
+    };
+    auto wheelOnStrip = [=, this](int delta) {   // one step, with the cursor in the middle of the strip
+        RECT bar = rectOf(notesBar_);
+        SendMessageW(notesBar_, WM_MOUSEWHEEL, MAKEWPARAM(0, delta),
+                     MAKELPARAM((bar.left + bar.right) / 2, (bar.top + bar.bottom) / 2));
+    };
+    auto noteSeen = std::make_shared<std::wstring>();   // what a note showed on the way
+    add(L"a click on \"+\" over the notes shows a new one, empty, as note 2, and the first is saved before it (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            selfTestType(L"milk");
+            pick(1);
+            *savedAtOnce = notesFile() == "milk\f";   // not two seconds after the typing
+        },
+        [=, this] {
+            return *savedAtOnce && windowText(notes_).empty() && !SendMessageW(notes_, EM_CANUNDO, 0, 0) &&
+                   strip(2, 1) && label(0) == L"1" && label(1) == L"2" && label(2) == L"+";
+        });
+    add(L"the mouse wheel over the strip shows the note before and the one after, and each keeps its text (5.12)",
+        [=, this] {
+            selfTestType(L"tea");
+            wheelOnStrip(WHEEL_DELTA);
+            *noteSeen = windowText(notes_);
+            wheelOnStrip(-WHEEL_DELTA);
+        },
+        [=, this] { return *noteSeen == L"milk" && windowText(notes_) == L"tea" && strip(2, 1) && notesFile() == "milk\ftea"; });
+    add(L"Ctrl+PgUp and Ctrl+PgDn in the notes show the note before and after, and past the last a new one (5.12)",
+        [=, this] {
+            SetFocus(notes_);
+            selfTestKey(VK_PRIOR, true);
+            *noteSeen = windowText(notes_);
+            selfTestKey(VK_NEXT, true);
+            selfTestKey(VK_NEXT, true);
+        },
+        [=, this] { return *noteSeen == L"milk" && windowText(notes_).empty() && strip(3, 2); });
+    add(L"a note left empty goes when another is shown, and the notes after it move up (5.12)",
+        [=, this] {
+            wheelOnStrip(WHEEL_DELTA);   // from the new one
+            SetFocus(notes_);
+            selfTestKey(VK_PRIOR, true);
+            SetWindowTextW(notes_, L"");   // the first, emptied
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            selfTestKey(VK_NEXT, true);
+        },
+        [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"1" && notesFile() == "tea"; });
+    add(L"a line of one note gets the variables set in another (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, (L"set on\r\npath here = " + dir + L"\r\nset off").c_str());
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            pick(1);
+            SetWindowTextW(notes_, L"use {here}\\sub");
+            SetFocus(notes_);
+            selfTestKey(VK_RETURN, true);
+        },
+        [=, this] {
+            selfTest_->note = std::to_wstring(notePages_.size()) + L" notes, status: " + message();
+            return at(path(L"sub"));
+        });
+    add(L"(back to the test folder, one note, empty)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            pick(0);   // the empty one goes
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            saveNotes();
+            open(dir, Nav::New);
+        },
+        [=, this] { return at(dir) && strip(1, 0) && notesFile().empty(); });
     add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
         [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
         [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });
@@ -5482,6 +5572,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 selfTest_->note = std::wstring(*focusWas ? L"" : L"the focus was not in the notes; ") + L"status: " + message();
             return toldWhy;
         });
+    add(L"there \"+\" over the notes makes no new note, and says why (5.12)",
+        [=, this] {
+            setMessage(L"");
+            pick(1);
+        },
+        [=, this] { return message() == another && strip(1, 0); });
     add(L"notes that another editor saved as UTF-16 are not taken to write, and the status bar says why (5.12)",
         [=, this] {
             DWORD n = 0;
@@ -5552,6 +5648,40 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return notesFile_ != INVALID_HANDLE_VALUE && windowText(notes_) == L"milk\r\n\r\ntea\r\ncoffee\r\njuice";
         });
+    // A note shown that their file has no more, read again: the last one there is shown.
+    auto readAgain = [=, this](const std::string& bytes) {
+        CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
+        writeFile(notesAt, bytes);
+        SetFocus(list_.hwnd());
+        SetFocus(notes_);
+    };
+    add(L"a page break in their file starts another note, and a note shown that is gone gives way to the last (5.12)",
+        [=, this] {
+            readAgain("milk\fte\na\fjuice");
+            selfTestKey(VK_NEXT, true);
+            *noteSeen = windowText(notes_);
+            selfTestKey(VK_NEXT, true);
+            readAgain("milk\ftea");
+        },
+        [=, this] {
+            return *noteSeen == L"te\r\na" && windowText(notes_) == L"tea" && strip(2, 1) && notesFile() == "milk\ftea";
+        });
+    auto full = std::make_shared<bool>(false);   // 1000 notes took no new one
+    add(L"of 1000 notes \"+\" makes no 1001st, and a file of more is only read, its first 1000 shown (5.12)",
+        [=, this] {
+            std::string many;
+            for (int i = 1; i < 1000; ++i) many += "x\f";
+            readAgain(many + "x");
+            pick(1000);
+            *full = notesFile_ != INVALID_HANDLE_VALUE && strip(1000, 1);
+            readAgain(many + "x\fx");
+        },
+        [=, this] {
+            return *full && notesFile_ == INVALID_HANDLE_VALUE && readOnly() && strip(1000, 1) &&
+                   message() == L"The notes' file has characters the notes can't keep: here it can only be read";
+        });
+    add(L"(one note again)", [=] { readAgain("milk"); },
+        [=, this] { return notesFile_ != INVALID_HANDLE_VALUE && strip(1, 0) && windowText(notes_) == L"milk"; });
     // Their file opens, but can't be read: another program locked all of it, or a stick failed.
     add(L"notes whose file opens but can't be read are not taken to write, and the status bar says why (5.12)",
         [=, this] {
