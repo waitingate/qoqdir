@@ -1058,6 +1058,44 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_NEXT, true);
         },
         [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"1" && notesFile() == "tea"; });
+    auto notePlace = std::make_shared<std::pair<DWORD, LRESULT>>();   // a note's caret and first line in view, as left
+    add(L"a note shown again has its caret and the lines in view where they were (5.12)",
+        [=, this] {
+            std::wstring lines = std::wstring(70, L'x') + L"\r\n";   // a first line too long for a tooltip
+            for (int i = 2; i <= 80; ++i) lines += L"line " + std::to_wstring(i) + L"\r\n";
+            SetWindowTextW(notes_, lines.c_str());
+            SendMessageW(notes_, EM_SETSEL, 100, 100);
+            SendMessageW(notes_, EM_LINESCROLL, 0, 40);
+            DWORD caret = 0;
+            SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&caret), 0);
+            *notePlace = {caret, SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0)};
+            pick(1);   // a new note, and back
+            pick(0);
+        },
+        [=, this] {
+            DWORD caret = 0;
+            SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&caret), 0);
+            return notePlace->first == 100 && notePlace->second >= 30 && caret == notePlace->first &&
+                   SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0) == notePlace->second && strip(1, 0);
+        });
+    auto tipOf = [this](int tab) {   // what the strip's tooltip says over a tab
+        NMTTDISPINFOW tip{};
+        tip.hdr = {TabCtrl_GetToolTips(notesBar_), UINT_PTR(tab), UINT(TTN_GETDISPINFOW)};
+        SendMessageW(wnd_, WM_NOTIFY, 0, LPARAM(&tip));
+        return std::wstring(tip.lpszText ? tip.lpszText : L"");
+    };
+    auto tips = std::make_shared<std::wstring>();
+    add(L"the mouse resting on a note's tab shows its first line, cut at 60 characters, and on \"+\" \"New note\" (5.12)",
+        [=, this] {
+            pick(1);   // a second note, empty, and back
+            *tips = tipOf(0) + L"|" + tipOf(1) + L"|" + tipOf(2);
+            pick(0);
+        },
+        [=, this] {
+            selfTest_->note = *tips;
+            return TabCtrl_GetToolTips(notesBar_) && *tips == std::wstring(60, L'x') + L"…|Empty note|New note" &&
+                   strip(1, 0);
+        });
     add(L"a line of one note gets the variables set in another (5.12)",
         [=, this] {
             SetWindowTextW(notes_, (L"set on\r\npath here = " + dir + L"\r\nset off").c_str());

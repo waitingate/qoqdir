@@ -159,11 +159,13 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   empty box's name, as it draws the filter box's funnel.
   Several notes share the one file, a page break between each and the next
   (`splitNotes` and `joinNotes` in `folder.cpp`). The box shows one, and the
-  others wait in `notePages_`; `notesText` joins them, the box's text in its
-  place, for a save and for the variables. `showNote` goes to another, drops
-  the one left if it is empty, and saves; the strip over them is a plain tab
-  control (`notesBar_`) that `showNotesBar` fills. A file of more than
-  `kMaxNotes` is only read: a million tabs took the strip 40 seconds to make.
+  others wait in `notePages_`, each with where its caret and view were;
+  `notesText` joins them, the box's text in its place, for a save and for the
+  variables. `showNote` goes to another, drops the one left if it is empty,
+  and saves; the strip over them is a plain tab control (`notesBar_`) that
+  `showNotesBar` fills, whose tooltips `onNotify` gives each note's first
+  line. A file of more than `kMaxNotes` is only read: a million tabs took the
+  strip 40 seconds to make.
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

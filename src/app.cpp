@@ -299,7 +299,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         serveNotes(notes_);
         // Over them a strip of tabs, a number for each note and "+" for a new one. The note shown last is shown again
         // (5.11), or the last there is.
-        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER, 0, ID_NOTESBAR);
+        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | TCS_TOOLTIPS, 0, ID_NOTESBAR);
         notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
         notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read
@@ -1011,6 +1011,18 @@ LRESULT App::onNotify(NMHDR* nm) {
         return 0;
     }
     if (nm->hwndFrom == notesBar_ && nm->code == TCN_SELCHANGE) showNote(TabCtrl_GetCurSel(notesBar_));
+    // The mouse resting on a note's tab: its first line with text as the tooltip, cut at 60 characters (5.12).
+    if (nm->code == TTN_GETDISPINFOW && nm->hwndFrom && nm->hwndFrom == TabCtrl_GetToolTips(notesBar_)) {
+        auto* tip = reinterpret_cast<NMTTDISPINFOW*>(nm);
+        size_t i = nm->idFrom;
+        std::wstring text = i == size_t(notePage_) ? windowText(notes_) : i < notePages_.size() ? notePages_[i].text : L"";
+        size_t from = text.find_first_not_of(L" \t\r\n");
+        std::wstring line = from == text.npos ? L"" : text.substr(from, text.find_first_of(L"\r\n", from) - from);
+        if (line.size() > 60) line = line.substr(0, IS_HIGH_SURROGATE(line[59]) ? 59 : 60) + L"…";   // halves together
+        line = i >= notePages_.size() ? L"New note" : line.empty() ? L"Empty note" : line;
+        lstrcpynW(tip->szText, line.c_str(), int(std::size(tip->szText)));
+        tip->lpszText = tip->szText;
+    }
     return 0;
 }
 
@@ -2368,13 +2380,14 @@ bool App::readNotes() {
         if (c == L'\n') crLf += L'\r';
         crLf += c;
     }
-    notePages_ = splitNotes(crLf);
+    notePages_.clear();
+    for (std::wstring& note : splitNotes(crLf)) notePages_.emplace_back().text = std::move(note);
     if (notePages_.size() > size_t(kMaxNotes)) {   // the page breaks past the last are none the notes can keep
-        notePages_.resize(size_t(kMaxNotes));
+        notePages_.erase(notePages_.begin() + kMaxNotes, notePages_.end());
         notesKept_ = false;
     }
     notePage_ = std::min(notePage_, int(notePages_.size()) - 1);
-    SetWindowTextW(notes_, notePages_[size_t(notePage_)].c_str());
+    SetWindowTextW(notes_, notePages_[size_t(notePage_)].text.c_str());
     showNotesBar();
     SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
     notesRead_ = std::move(bytes);
@@ -2382,7 +2395,8 @@ bool App::readNotes() {
 }
 
 std::wstring App::notesText() const {
-    std::vector<std::wstring> notes = notePages_;
+    std::vector<std::wstring> notes;
+    for (const Note& note : notePages_) notes.push_back(note.text);
     notes[size_t(notePage_)] = windowText(notes_);
     return joinNotes(notes);
 }
@@ -2397,15 +2411,21 @@ void App::showNote(int note) {
     }
     if (note < 0 || note > int(notePages_.size()) || note == kMaxNotes || note == notePage_) return showNotesBar();
     bool changed = SendMessageW(notes_, EM_GETMODIFY, 0, 0) != 0;
-    notePages_[size_t(notePage_)] = windowText(notes_);
-    if (note == int(notePages_.size())) notePages_.emplace_back();
-    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].empty()) {
+    Note& left = notePages_[size_t(notePage_)];
+    left.text = windowText(notes_);
+    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&left.from), reinterpret_cast<LPARAM>(&left.to));
+    left.top = SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0);
+    if (note == int(notePages_.size())) notePages_.emplace_back();   // `left` goes with a vector that grows
+    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].text.empty()) {
         notePages_.erase(notePages_.begin() + notePage_);
         note -= note > notePage_ ? 1 : 0;
         changed = true;
     }
     notePage_ = note;
-    SetWindowTextW(notes_, notePages_[size_t(note)].c_str());
+    const Note& shown = notePages_[size_t(note)];   // with its caret and view where they were
+    SetWindowTextW(notes_, shown.text.c_str());
+    SendMessageW(notes_, EM_SETSEL, shown.from, shown.to);
+    SendMessageW(notes_, EM_LINESCROLL, 0, shown.top - SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0));
     SendMessageW(notes_, EM_SETMODIFY, changed, 0);
     saveNotes();   // unless nothing changed
     showNotesBar();

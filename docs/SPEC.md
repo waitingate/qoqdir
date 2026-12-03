@@ -887,8 +887,11 @@ that is on a monitor.
   one, empty. A note left empty goes when another is shown, and the ones after
   it move up; the only note stays. What was typed in a note is saved as
   another is shown, and Undo starts afresh there: it can't bring one note's
-  text into another. The note shown is remembered (5.11). There are 1000
-  notes at most: "+" makes no more.
+  text into another. A note shown again has its caret and the lines in view
+  where they were, while the window is open. The mouse resting on a number
+  shows that note's first line with text, cut at 60 characters ("Empty note"
+  when it has none), and on "+" "New note". The note shown is remembered
+  (5.11). There are 1000 notes at most: "+" makes no more.
 - Text can be dragged in from another program, out to one, and from one place
   in the notes to another. Files and folders dragged in, from the file list or
   from Explorer, leave their full paths, a line each, where they are dropped:
@@ -1072,9 +1075,10 @@ that is on a monitor.
   focus on (5.9), Ctrl+PgUp and Ctrl+PgDn show the note before and after
   (above), and the keys that work anywhere in the window work here too,
   Ctrl+S apart.
-- What a drag out of the notes does, the menu, and the box of the question
-  above are checked by hand: the self-test moves no mouse and opens no menu
-  or box (7.2). There a test answers the question in the user's place.
+- What a drag out of the notes does, the menu, the box of the question above
+  and the tooltip showing over a note's tab are checked by hand: the self-test
+  moves no mouse and opens no menu or box (7.2). There a test answers the
+  question in the user's place.
 
 ## 6. Out of scope
 
@@ -1478,7 +1482,10 @@ result:
     once. The wheel over the strip shows the note before and the one after,
     each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
     last, Ctrl+PgDn shows a new one. A note left empty goes when another is
-    shown, the one after it taking its number. A line of one note gets the
+    shown, the one after it taking its number. A note shown again has its
+    caret and first line in view as they were. Asked as by a resting mouse,
+    the strip's tooltip says a note's first line (one of 70 characters cut to
+    60 and "…"), "Empty note" and "New note". A line of one note gets the
     variables set in another.
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
     `one\later` made by another program shows up under `one` by itself.

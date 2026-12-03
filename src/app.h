@@ -278,12 +278,17 @@ private:
     // A window that could not open the file for that shows the notes to read (no file handle), or has none.
     HWND notes_ = nullptr;
     // Several notes in their file, a page break between each and the next (5.12): the box shows one, and a strip of
-    // tabs over it numbers them. Each note's text as the box gives it back (a line ends in CR LF); the one shown's
-    // is the box's own until another is shown.
+    // tabs over it numbers them. Each note's text as the box gives it back (a line ends in CR LF), and where its
+    // caret and view were; the one shown's are the box's own until another is shown.
     HWND notesBar_ = nullptr;
     // At most: a file with more is only read. A million tabs took the strip 40 seconds to make.
     static constexpr int kMaxNotes = 1000;
-    std::vector<std::wstring> notePages_{L""};
+    struct Note {
+        std::wstring text;
+        DWORD from = 0, to = 0;   // the selection, as EM_GETSEL gives it
+        LRESULT top = 0;          // the first line in view
+    };
+    std::vector<Note> notePages_{Note{}};
     int notePage_ = 0;              // the one shown, which qoqdir.ini keeps (NotesPage, from 1)
     std::wstring notesPath_;
     HANDLE notesFile_ = INVALID_HANDLE_VALUE;
