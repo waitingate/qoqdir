@@ -1282,13 +1282,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")) && !exists(path(L"dragto"));
         });
+    // In the list, as the user types there. The steps before end with Windows' copy engine, whose progress window can
+    // give the focus to the window's frame as it closes, after the step that put it in the list: twice the keys went
+    // nowhere then ("typed elsewhere"). The note says where the focus was, and the item the filter left focused.
     add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
         [=, this] {
-            // What the keys met, for when it fails: where the focus was, and the item the filter left focused.
-            bool inList = GetFocus() == list_.hwnd();
+            HWND was = GetFocus();
+            SetFocus(list_.hwnd());
             selfTestType(L"sub");
-            selfTest_->note = std::wstring(inList ? L"typed in the list" : L"typed elsewhere") + L", Enter on \"" +
-                              list_.focusedName() + L"\"";
+            selfTest_->note = std::wstring(L"the focus was on ") +
+                              (was == list_.hwnd() ? L"the list" : was == wnd_ ? L"the window's frame"
+                               : was ? L"another window" : L"none") +
+                              L", Enter on \"" + list_.focusedName() + L"\"";
             selfTestKey(VK_RETURN);
         },
         [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });
