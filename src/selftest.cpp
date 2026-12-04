@@ -242,6 +242,13 @@ std::wstring App::prepareSelfTest() {
     // What a run that stopped left beside it.
     for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone"})
         deleteTree(root + beside);
+    // And a drive letter it made for a folder of the test, as subst does: Windows keeps it until the user signs out.
+    for (wchar_t d = L'A'; d <= L'Z'; ++d) {
+        const wchar_t letter[] = {d, L':', 0};
+        wchar_t target[1024] = {};
+        if (QueryDosDeviceW(letter, target, 1024) && std::wstring(target).find(root) != std::wstring::npos)
+            DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_NO_BROADCAST_SYSTEM, letter, nullptr);
+    }
     DeleteFileW((root + L"-notes.txt").c_str());   // the notes start empty (5.12)
     CreateDirectoryW(root.c_str(), nullptr);
     CreateDirectoryW(joinPath(root, L"sub").c_str(), nullptr);
