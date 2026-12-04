@@ -1228,7 +1228,10 @@ and exits with code 0 only if every step passed. It must:
   still running. A step that must wait on such a server uses one no step before
   it has asked (`192.0.2.2` to `192.0.2.11`): for half a minute or so after
   Windows gives up on a server, it answers for that one at once;
-- give each step a timeout and carry on after a failed step;
+- give each step a timeout and carry on after a failed step, but stop before a
+  step while the list shows the folder the test folder is in: after a failed
+  step a Backspace can take it there, and the steps after would make, rename
+  and paste among the user's own files;
 - share the clipboard with whatever else runs, so the user can go on copying and
   pasting: a step that copies does it again while its files aren't there, and a
   paste step first puts its file back if another program took the clipboard.

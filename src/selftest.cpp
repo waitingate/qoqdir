@@ -6047,6 +6047,14 @@ void App::selfTestTick() {
                 t.index = t.steps.size();
                 return;
             }
+            // A failed step can leave the list on the folder the test folder is in (a Backspace from it): the steps
+            // after it would make, rename and paste there, among the user's own files. The run stops instead.
+            if (list_.shows(parentPath(t.dir))) {
+                ++t.failures;
+                selfTestLog(L"FAIL  " + s.name + L"   (not started: the list shows the folder the test folder is in)\n");
+                t.index = t.steps.size();
+                return;
+            }
             t.heldTick = 0;
             t.started = true;
             t.note.clear();
