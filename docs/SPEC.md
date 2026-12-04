@@ -1774,10 +1774,13 @@ own, so never in the user's crash log):
   window's close. Notes changed by a message just before the window closes
   are saved as it closes, at once, before their save two seconds on.
 - A command typed just before the window closes (posted to the address bar as a
-  key press) is still looked for after it: along a PATH whose first folder is
-  on a server that never answers (one of `192.0.2.100` to `192.0.2.254`, at
+  key press) is still looked for after it: along a PATH that starts with
+  folders on servers that never answer (of `192.0.2.100` to `192.0.2.254`, at
   random: those the self-test doesn't ask), the window goes at once, and the
   process stays until the lookup is done, then ends with exit code 0 (4.9).
+  Windows gives up on such a server after 20 s and more on most PCs, but after
+  a second or so on some: timed first, on a server of its own, there are as
+  many on the PATH as make 3 s.
 - From a folder it can't write to (as Program Files is for most users), it runs,
   closes with no error box and exit code 0, and writes nothing there.
 

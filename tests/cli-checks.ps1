@@ -95,6 +95,13 @@ public class QoqdirHelp {
     }, IntPtr.Zero);
     return found;
   }
+  // How long Windows takes to give up on a path's server, up to capMs: it may go on, on a thread nothing waits for.
+  public static long GiveUpMs(string path, int capMs) {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
+    var t = new System.Threading.Thread(() => { try { System.IO.Directory.Exists(path); } catch { } });
+    t.IsBackground = true; t.Start();
+    return t.Join(capMs) ? clock.ElapsedMilliseconds : capMs;
+  }
 }
 '@
 
@@ -381,13 +388,18 @@ Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$'
   "with NotesPage=2 in qoqdir.ini it starts on the second note, and keeps that as it closes (shown: '$second')"
 
 # Work started in the window goes on after it closes (4.9). A typed command is looked up on a worker, here along a PATH
-# whose first folder is on a server that never answers, so the lookup waits for Windows to give up on it, 20 s or more.
-# The window goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the
-# address bar (control 103) as a key press would arrive: nothing global. The server is picked at random, out of those
-# the self-test doesn't ask: for half a minute after Windows gives up on one, it answers for that one at once, and a
-# run of these checks just before would have it so.
+# that starts with folders on servers that never answer, so the lookup waits for Windows to give up on each. The window
+# goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the address bar
+# (control 103) as a key press would arrive: nothing global. Windows gives up on such a server after 20 s and more on
+# most PCs, but after a second or so on some (GitHub's ARM machines): timed first, on a server of its own, there are as
+# many on the PATH as make 3 s. The servers are picked at random, out of those the self-test doesn't ask: for half a
+# minute after Windows gives up on one, it answers for that one at once, and a run of these checks just before would
+# have it so.
+$servers = @(Get-Random -InputObject (100..254) -Count 9 | ForEach-Object { "\\192.0.2.$_\share" })
+$gaveUpMs = [QoqdirHelp]::GiveUpMs("$($servers[0])\x", 3000)
+$asked = [Math]::Min(8, [int][Math]::Ceiling(3000.0 / [Math]::Max($gaveUpMs, 1)))
 $savedPath = $env:PATH
-$env:PATH = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share;" + $env:PATH
+$env:PATH = ($servers[1..$asked] -join ';') + ';' + $env:PATH
 $p = StartOnPublic
 $env:PATH = $savedPath
 $window = $p.MainWindowHandle
@@ -402,7 +414,7 @@ $p.Refresh(); $stayed = -not $p.HasExited
 $ended = $p.WaitForExit(120000)
 if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
 Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
-  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode))"
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a server took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }) to give up, $asked on the PATH)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
