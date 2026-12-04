@@ -67,7 +67,10 @@ jobs:
           $bin = if ('${{ matrix.gcc }}' -eq 'msys2') { '${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin' } else { "$env:LOCALAPPDATA\Programs\mingw64\bin" }
           $env:PATH = "$bin;$env:PATH"
           g++ --version | Select-Object -First 1
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Test
+          # Kept in a file too: the FAIL lines of the unit tests and the exe and command-line checks become annotations
+          # below, as the self-test's do.
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Test | Tee-Object -FilePath checks.txt
+          exit $LASTEXITCODE
 
       - name: Collect logs
         if: always()
@@ -79,6 +82,12 @@ jobs:
           foreach ($f in $logs) {
             $p = Join-Path ([IO.Path]::GetTempPath()) $f   # as Windows gives it to the exe: TMP first
             if (Test-Path $p) { Copy-Item $p (Join-Path 'logs' ($f -replace '\\', '-')) }
+          }
+          # What the checks printed up to the self-test, whose steps are in its own log.
+          if (Test-Path checks.txt) {
+            $printed = @(Get-Content checks.txt)
+            $at = [array]::IndexOf($printed, '== self-test')
+            $(if ($at -gt 0) { $printed[0..($at - 1)] } else { $printed }) | Set-Content logs\checks.log
           }
           Get-ChildItem logs
           # Each failed step and crash as an annotation of the run, which can be read without signing in, unlike the
