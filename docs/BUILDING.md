@@ -152,9 +152,9 @@ What each one is:
   still start. It needs MinGW's `objdump` on the PATH.
 - `tests\cli-checks.ps1` starts a copy of the exe in a temp folder (so your
   settings stay untouched) with several command lines, a damaged `qoqdir.ini`, a
-  folder it can't write to, and a PATH that starts with folders on servers
-  that never answer (that check waits about half a minute here for Windows to
-  give up on them).
+  folder it can't write to, and a PATH that starts with a folder on a server
+  that never answers (that check waits about half a minute for Windows to give
+  up on it).
 - `tests\watch-windows.ps1` runs the self-test and lists every window that pops
   up meanwhile, from any program. It only reports: it never closes a window. A
   run still going after 30 minutes (a step waiting on a box of its own) is

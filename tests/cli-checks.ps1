@@ -95,15 +95,6 @@ public class QoqdirHelp {
     }, IntPtr.Zero);
     return found;
   }
-  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern uint SearchPath(string dir, string file, string ext, uint n, StringBuilder found, IntPtr part);
-  // How long a program's lookup in a folder takes, as Qoqdir looks one up on the PATH, up to capMs: in a folder on a
-  // server that never answers, as long as Windows takes to give up on it. It may go on, on a thread nothing waits for.
-  public static long LookupMs(string dir, int capMs) {
-    var clock = System.Diagnostics.Stopwatch.StartNew();
-    var t = new System.Threading.Thread(() => { SearchPath(dir, "qoqdir-no-such-program", ".exe", 260, new StringBuilder(260), IntPtr.Zero); });
-    t.IsBackground = true; t.Start();
-    return t.Join(capMs) ? clock.ElapsedMilliseconds : capMs;
-  }
 }
 '@
 
@@ -390,29 +381,23 @@ Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$'
   "with NotesPage=2 in qoqdir.ini it starts on the second note, and keeps that as it closes (shown: '$second')"
 
 # Work started in the window goes on after it closes (4.9). A typed command is looked up on a worker, here along a PATH
-# that starts with folders on servers that never answer, so the lookup waits for Windows to give up on each. The window
-# goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the address bar
-# (control 103) as a key press would arrive: nothing global. Windows gives up on such a server after 20 s and more on
-# most PCs, but after a second or so on some (GitHub's ARM machines): timed first, on a server of its own, there are as
-# many on the PATH as make 3 s. The servers are picked at random, out of those the self-test doesn't ask: for half a
-# minute after Windows gives up on one, it answers for that one at once, and a run of these checks just before would
-# have it so.
-$servers = @(Get-Random -InputObject (100..254) -Count 9 | ForEach-Object { "\\192.0.2.$_\share" })
-$gaveUpMs = [QoqdirHelp]::LookupMs($servers[0], 3000)
-$asked = [Math]::Min(8, [int][Math]::Ceiling(3000.0 / [Math]::Max($gaveUpMs, 1)))
+# whose first folder is on a server that never answers, so the lookup waits for Windows to give up on it, 20 s or more.
+# The window goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the
+# address bar (control 103) as a key press would arrive, and the close right after it: nothing global. Typed once the
+# list (108) shows the folder's rows: a name typed while the window's first read is still out waits for that read
+# (5.3), and the close drops it, so the process goes at once. So it went on GitHub's ARM machine, which reads Public
+# slower than a PC. The server is picked at random, out of those the self-test doesn't ask: for half a minute after
+# Windows gives up on one, it answers for that one at once, and a run of these checks just before would have it so.
 $savedPath = $env:PATH
-$env:PATH = ($servers[1..$asked] -join ';') + ';' + $env:PATH
+$env:PATH = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share;" + $env:PATH
 $p = StartOnPublic
 $env:PATH = $savedPath
 $window = $p.MainWindowHandle
-$threads = '?'
+$rows = 0
 if (-not $p.HasExited) {
-  Start-Sleep -Milliseconds 1000   # the folder's read and its icons done: their workers gone
-  $p.Refresh(); $before = $p.Threads.Count
+  $rows = WaitFor { [QoqdirHelp]::Ask($window, 108, 0x1004, 0) } 10000   # LVM_GETITEMCOUNT
   [QoqdirHelp]::SetItemText($window, 103, 'qoqdir-no-such-program')
   [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($window, 103), 0x0100, [IntPtr]0x0D, [IntPtr]::Zero)   # WM_KEYDOWN, VK_RETURN
-  Start-Sleep -Milliseconds 1500   # the lookup under way: its worker waits on the server
-  $p.Refresh(); $threads = "$before, then $($p.Threads.Count)"
   [void]$p.CloseMainWindow()
 }
 $gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($window) } 3000
@@ -420,10 +405,10 @@ $afterWindow = [Diagnostics.Stopwatch]::StartNew()
 # A process that doesn't wait for its worker ends within that second.
 $stayed = -not (WaitFor { $p.Refresh(); $p.HasExited } 1000)
 $ended = $p.WaitForExit(120000)
-$lived = $afterWindow.ElapsedMilliseconds   # how long the process lived after its window
+$lived = $afterWindow.ElapsedMilliseconds
 if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
 Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
-  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a lookup there took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }), $asked on the PATH, the process went $lived ms after its window; its threads $threads)"
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); typed with $rows rows shown, the process went $lived ms after its window)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
