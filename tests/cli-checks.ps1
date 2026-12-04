@@ -405,9 +405,14 @@ $env:PATH = ($servers[1..$asked] -join ';') + ';' + $env:PATH
 $p = StartOnPublic
 $env:PATH = $savedPath
 $window = $p.MainWindowHandle
+$threads = '?'
 if (-not $p.HasExited) {
+  Start-Sleep -Milliseconds 1000   # the folder's read and its icons done: their workers gone
+  $p.Refresh(); $before = $p.Threads.Count
   [QoqdirHelp]::SetItemText($window, 103, 'qoqdir-no-such-program')
   [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($window, 103), 0x0100, [IntPtr]0x0D, [IntPtr]::Zero)   # WM_KEYDOWN, VK_RETURN
+  Start-Sleep -Milliseconds 1500   # the lookup under way: its worker waits on the server
+  $p.Refresh(); $threads = "$before, then $($p.Threads.Count)"
   [void]$p.CloseMainWindow()
 }
 $gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($window) } 3000
@@ -418,7 +423,7 @@ $ended = $p.WaitForExit(120000)
 $lived = $afterWindow.ElapsedMilliseconds   # how long the process lived after its window
 if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
 Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
-  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a lookup there took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }), $asked on the PATH, the process went $lived ms after its window)"
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a lookup there took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }), $asked on the PATH, the process went $lived ms after its window; its threads $threads)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
