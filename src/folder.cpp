@@ -210,6 +210,27 @@ std::wstring asNamed(const std::wstring& path) {
     return isUnc(path) ? L"\\\\?\\UNC\\" + path.substr(2) : L"\\\\?\\" + path;
 }
 
+std::wstring deviceNameIn(const std::wstring& path) {
+    if (isVerbatim(path) || path.starts_with(L"\\\\.\\")) return L"";   // there each name is taken as it is
+    // Which names those are depends on the Windows version (Windows 11 takes "aux.log" for a file), and the shell
+    // follows the path rules for a name on its own: GetFullPathName gives "\\.\CON" for it, asking no disk. A share's
+    // server and share are no names of files.
+    size_t from = 0;
+    if (isUnc(path)) {
+        size_t share = path.find(L'\\', 2);
+        from = share == path.npos ? path.size() : std::min(path.find(L'\\', share + 1), path.size());
+    }
+    for (size_t end; from < path.size(); from = end + 1) {
+        end = std::min(path.find(L'\\', from), path.size());
+        std::wstring name = path.substr(from, end - from);
+        if (name.empty() || name.find_first_of(L":/") != name.npos) continue;   // "C:", or a web link's: no file's
+        wchar_t full[16];
+        DWORD n = GetFullPathNameW(name.c_str(), 16, full, nullptr);
+        if (n > 4 && n < 16 && wcsncmp(full, L"\\\\.\\", 4) == 0) return name;
+    }
+    return L"";
+}
+
 // ---------------------------------------------------------------- typed text and the command line
 
 std::wstring expandVars(const std::wstring& text) {

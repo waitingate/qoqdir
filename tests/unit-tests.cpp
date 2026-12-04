@@ -194,6 +194,20 @@ int main(int argc, char** argv) {
     CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x\\data.", L"..\\y"))), L"C:\\x\\y");
     CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x", L"data."))), L"\\\\?\\C:\\x\\data.");
     CHECK_EQ(normalizePath(asNamed(joinPath(L"C:\\x", L"sub\\.."))), L"C:\\x");
+    // A device's name, anywhere in a path, as every Windows takes it (which others, such as "aux.log", depends on the
+    // version, and the self-test checks the shell agrees there); a share's server and share are no file names.
+    CHECK_EQ(deviceNameIn(L"C:\\x\\CON"), L"CON");
+    CHECK_EQ(deviceNameIn(L"C:\\com1\\y"), L"com1");
+    CHECK_EQ(deviceNameIn(L"nul"), L"nul");
+    CHECK_EQ(deviceNameIn(L"\\\\srv\\share\\x\\LPT1"), L"LPT1");
+    CHECK_EQ(deviceNameIn(L"\\\\con\\nul"), L"");
+    CHECK_EQ(deviceNameIn(L"C:\\x\\CONx"), L"");
+    CHECK_EQ(deviceNameIn(L"C:\\x\\COM10"), L"");
+    CHECK_EQ(deviceNameIn(L"C:\\x\\data."), L"");
+    CHECK_EQ(deviceNameIn(L"\\\\?\\C:\\x\\CON"), L"");
+    CHECK_EQ(deviceNameIn(L"\\\\.\\C:\\x"), L"");
+    CHECK_EQ(deviceNameIn(L"https://example.com/nul"), L"");
+    CHECK_EQ(deviceNameIn(L""), L"");
     {   // A long path too: with its front it could be listed, but no command of the shell's would work on it.
         std::wstring deep = L"C:\\" + std::wstring(300, L'a');
         CHECK_EQ(normalizePath(L"\\\\?\\" + deep), deep);

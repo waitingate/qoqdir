@@ -5726,9 +5726,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // "data") and its shell takes the name for the other item (5.4). Beside the test folder: made and removed through
     // "\\?\", and no later step reads its removal.
     const std::wstring ends = dir + L"-ends", endsNamed = L"\\\\?\\" + ends;
+    // Names some Windows take for devices, and names like them (5.4): which ones it takes depends on the version.
+    const std::vector<std::wstring> deviceLike = {L"CON", L"com1", L"AUX", L"NUL", L"PRN", L"LPT1", L"aux.log",
+                                                  L"nul.txt", L"con.txt", L"CONx", L"COM0"};
     auto removeEnds = [=] {
-        for (const wchar_t* name : {L"\\report.", L"\\report", L"\\data.\\in_data_period.txt", L"\\data\\in_data.txt"})
+        for (const wchar_t* name : {L"\\report.", L"\\report", L"\\data.\\in_data_period.txt", L"\\data\\in_data.txt",
+                                    L"\\console"})
             DeleteFileW((endsNamed + name).c_str());
+        for (const std::wstring& name : deviceLike) DeleteFileW((endsNamed + L"\\" + name).c_str());
         for (const wchar_t* name : {L"\\data.", L"\\data", L""}) RemoveDirectoryW((endsNamed + name).c_str());
         return !exists(ends);
     };
@@ -5832,6 +5837,102 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             bool cut = std::ranges::any_of(clipboardFiles(),
                                            [&](const std::wstring& f) { return f.find(ends + L"\\") != std::wstring::npos; });
             return !cut && message() == L"Windows can't take a name that ends in a period or a blank";
+        });
+    // A name Windows takes for a device (CON, com1; on older Windows "aux.log" too), which WSL or a checkout made on
+    // Linux can give a file: Windows' shell has no item for it either. One item was handed on by its path, which the
+    // shell refuses, and the command did nothing without a word; with another item it went by name, and was done.
+    // Now each of them does nothing, and the status bar says why (5.4).
+    add(L"(files named CON and com1 there, as WSL can make them)",
+        [=, this] {
+            for (const wchar_t* name : {L"\\CON", L"\\com1"}) writeFile(endsNamed + name);
+            refresh();
+        },
+        [=, this] { return idle() && listed(L"CON") && listed(L"com1"); });
+    auto deviceSaid = [this](const wchar_t* name) {
+        return message() == L"Windows can't take \"" + std::wstring(name) + L"\", a device's name";
+    };
+    add(L"Delete on a file named CON, a device's name to Windows, leaves it, and the status bar says why (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"CON"}, L"CON");
+            selfTestKey(VK_DELETE);
+        },
+        [=, this] {
+            selfTest_->note = message();
+            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") && deviceSaid(L"CON");
+        });
+    add(L"...and Delete on it with another file deletes neither (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"CON", L"report"}, L"report");
+            selfTestKey(VK_DELETE);
+        },
+        [=, this] {
+            selfTest_->note = message();
+            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") &&
+                   exists(ends + L"\\report") && deviceSaid(L"CON");
+        });
+    add(L"...and a new name typed for CON, with Enter, renames nothing (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"CON"}, L"CON");
+            selfTestKey(VK_F2);
+            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
+                SetWindowTextW(box, L"console");
+                selfTestKey(VK_RETURN);
+            }
+        },
+        [=, this] {
+            selfTest_->note = message();
+            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") &&
+                   !exists(ends + L"\\console") && !list_.renaming() && deviceSaid(L"CON");
+        });
+    add(L"...and Ctrl+X on com1 cuts nothing (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"com1"}, L"com1");
+            selfTestKey('X', true);
+        },
+        [=, this] {
+            selfTest_->note = message();
+            bool cut = std::ranges::any_of(clipboardFiles(),
+                                           [&](const std::wstring& f) { return f.find(ends + L"\\") != std::wstring::npos; });
+            return !cut && deviceSaid(L"com1");
+        });
+    add(L"...and Enter on CON hands Windows nothing to open (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"CON"}, L"CON");
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            selfTest_->note = message();
+            return at(ends) && deviceSaid(L"CON");
+        });
+    // The shell refuses the path of an item whose name is a device's (ERROR_BAD_DEVICE) on the Windows this runs on
+    // for exactly the names deviceNameIn gives: it follows Windows' rules for a name on its own, which differ.
+    add(L"Windows' shell refuses an item by its path for exactly the names Qoqdir takes for devices' (5.4)",
+        [=] {
+            for (const std::wstring& name : deviceLike) writeFile(endsNamed + L"\\" + name);
+        },
+        [=, this] {
+            std::wstring wrong;
+            for (const std::wstring& name : deviceLike) {
+                PIDLIST_ABSOLUTE id = nullptr;
+                HRESULT hr = SHParseDisplayName((ends + L"\\" + name).c_str(), nullptr, &id, 0, nullptr);
+                CoTaskMemFree(id);
+                bool shellRefuses = hr == HRESULT_FROM_WIN32(ERROR_BAD_DEVICE), ours = !deviceNameIn(name).empty();
+                if (shellRefuses != ours)
+                    wrong += name + (shellRefuses ? L": the shell refuses it, Qoqdir doesn't; "
+                                                  : L": Qoqdir refuses it, the shell doesn't; ");
+            }
+            selfTest_->note = wrong.empty() ? L"they agree on all " + std::to_wstring(deviceLike.size()) : wrong;
+            return wrong.empty();
         });
     add(L"(back, and remove that folder)",
         [=, this] {

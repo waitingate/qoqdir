@@ -2166,8 +2166,14 @@ void App::addSavedTabs(const std::vector<std::wstring>& folders) {
 bool App::refused(const std::wstring& path, const std::vector<Item>& items) {
     bool lost = losesNameEnd(path) ||
                 std::any_of(items.begin(), items.end(), [](const Item& it) { return losesNameEnd(it.name); });
-    if (lost) warn(L"Windows can't take a name that ends in a period or a blank");
-    return lost;
+    if (lost) {
+        warn(L"Windows can't take a name that ends in a period or a blank");
+        return true;
+    }
+    std::wstring device = deviceNameIn(path);
+    for (size_t i = 0; device.empty() && i < items.size(); ++i) device = deviceNameIn(items[i].name);
+    if (!device.empty()) warn(L"Windows can't take \"" + device + L"\", a device's name");
+    return !device.empty();
 }
 
 // A command on a folder's items asks the shell about the folder on this thread: in a network folder whose server

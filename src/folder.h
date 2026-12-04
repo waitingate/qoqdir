@@ -35,6 +35,9 @@ bool losesNameEnd(const std::wstring& path);
 // The path with "\\?\" in front when a name in it ends so, as a folder is read by: there Windows takes each name as it
 // is, and "." and ".." go by name (normalizePath, joinPath). Otherwise as it is.
 std::wstring asNamed(const std::wstring& path);
+// The first name in the path that Windows takes for a device ("CON", "com1"; on older Windows "aux.log" too), or "".
+// The shell has no item for a file or folder of such a name, which WSL or a checkout made on Linux can give one.
+std::wstring deviceNameIn(const std::wstring& path);
 
 // ---------------------------------------------------------------- typed text and the command line
 

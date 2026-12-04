@@ -468,6 +468,12 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   nothing, and the status bar says "Windows can't take a name that ends in a
   period or a blank". A drop there is refused, and such a folder has no
   change watch (F5 reads it again) and can't be bookmarked or saved as a tab.
+- A name Windows takes for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1`,
+  `LPT1`; on older Windows `aux.log` too), which WSL or a checkout made on Linux
+  can give a file, has no item in Windows' shell either. The same commands do
+  nothing with it, alone or with other items, and the status bar says
+  `Windows can't take "CON", a device's name`. Which names those are, Windows
+  says, asked about the name on its own.
 - Click a column header to sort, and click again to reverse. Name and Type start A
   to Z, Date and Size start with the newest or largest. Numbers in names sort
   naturally (`file2` before `file10`), ties go by name, and Type sorts by the type
@@ -1143,7 +1149,8 @@ At least these, with concrete examples:
   from a command, comparing paths ignoring case, and which child of A leads
   to B (used to select the folder you came from), with `\\?\` in front of one
   or both. A name that ends in a period or a blank is found anywhere in a path
-  (`C:\data.\x`), and `.` and `..` are none (5.4).
+  (`C:\data.\x`), and `.` and `..` are none (5.4). So is a device's name
+  (`C:\com1\y`), but not a share's server or share, nor behind `\\?\` (5.4).
 - Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
   too), duplicates removed (letter case, trailing backslash), `.`, `-h`, `-?`,
   `--selftest`; unknown options (`-t` without `=` among them) are errors. The
@@ -1301,6 +1308,11 @@ result:
     `data`; and with a file `report.`
     beside a `report`, Delete on `report.` deletes neither, a new name typed
     for it renames nothing, Ctrl+X cuts nothing, and the status bar says why.
+    So it is with files named `CON` and `com1` there: Delete on `CON`, alone or
+    with `report`, deletes nothing, a new name typed for it renames nothing,
+    Ctrl+X on `com1` cuts nothing, and Enter on `CON` hands Windows nothing;
+    the status bar names the device's name. The shell refuses an item by its
+    path for exactly the names Qoqdir takes for devices'.
 15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
     folder right away cancels it, and that folder is shown.
 16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.
