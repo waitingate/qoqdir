@@ -227,6 +227,13 @@ Check ($r.Text.StartsWith('Navigation') -and $r.Text -match 'Refresh: F5' -and $
 $r = HelpBox '-x'
 Check ($r.Shown -and $r.Code -eq 1 -and $r.Text.StartsWith('Unknown option: -x') -and $r.Title -match '^Qoqdir \d') `
   "with no terminal (as from a shortcut), -x shows the error and help in a box and exits with 1 (shown: $($r.Shown), exit code $($r.Code))"
+# The window shows up well under a second after the start (4.7), twice that allowed, as the self-test's speed steps
+# allow (a busy PC is slower). Not this copy's first start: a virus scanner reads a new exe first.
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$p = StartQuiet $copy '--tab=C:\Users\Public'
+$shownMs = WaitFor { $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne [IntPtr]::Zero) { $clock.ElapsedMilliseconds } } 5000
+CloseIt $p
+Check ($shownMs -and $shownMs -lt 2000) "its window shows up within 2 s of the start, twice the 1 s it should take ($shownMs ms)"
 # A damaged qoqdir.ini: a number far off any screen gives the default (x + width must not overflow and stop it), 0
 # for X, and the rest is taken as saved. A column width below zero gives that column's default too (5.11): the Name
 # column (the list's first, control 108) is 320 wide at 100%, give or take a pixel of rounding.
@@ -349,6 +356,21 @@ CloseIt $p
 $after = [IO.File]::ReadAllBytes($notesFile)
 Check ($reads -and [Convert]::ToBase64String($after) -eq [Convert]::ToBase64String($odd)) `
   "a notes file that is not UTF-8 text (saved as UTF-16) is shown to read only, and is as it was after the window closes (read only: $([bool]$reads), $($after.Length) bytes)"
+# Changed just before the window closes, well before their save two seconds after the last change: the close saves
+# them (5.12).
+[IO.File]::WriteAllText($notesFile, '')
+$p = StartOnPublic
+$closed = $false
+if (-not $p.HasExited) {
+  [QoqdirHelp]::SetItemText($p.MainWindowHandle, 111, 'typed just now')
+  [void][QoqdirHelp]::Ask($p.MainWindowHandle, 111, 0xB9, 1)   # EM_SETMODIFY: changed, as by typing
+  [void]$p.CloseMainWindow()
+  $closed = $p.WaitForExit(1500)   # gone before their save two seconds on: the close saved them, or nothing did
+}
+CloseIt $p
+$saved = [IO.File]::ReadAllText($notesFile)
+Check ($closed -and $saved -eq 'typed just now') `
+  "notes changed just before the window closes are saved as it closes ('$saved', closed at once: $closed)"
 # Several notes, a page break between each and the next: the one shown as the window closed comes back (5.11, 5.12).
 [IO.File]::WriteAllText($notesFile, "milk`ftea`fjuice")
 Set-Content -Path $ini -Value "[Window]`r`nNotesPage=2"
@@ -357,6 +379,30 @@ $second = if ($p.HasExited) { '' } else { [QoqdirHelp]::ItemText($p.MainWindowHa
 CloseIt $p
 Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$' -Quiet)) `
   "with NotesPage=2 in qoqdir.ini it starts on the second note, and keeps that as it closes (shown: '$second')"
+
+# Work started in the window goes on after it closes (4.9). A typed command is looked up on a worker, here along a PATH
+# whose first folder is on a server that never answers, so the lookup waits for Windows to give up on it, 20 s or more.
+# The window goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the
+# address bar (control 103) as a key press would arrive: nothing global. The server is picked at random, out of those
+# the self-test doesn't ask: for half a minute after Windows gives up on one, it answers for that one at once, and a
+# run of these checks just before would have it so.
+$savedPath = $env:PATH
+$env:PATH = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share;" + $env:PATH
+$p = StartOnPublic
+$env:PATH = $savedPath
+$window = $p.MainWindowHandle
+if (-not $p.HasExited) {
+  [QoqdirHelp]::SetItemText($window, 103, 'qoqdir-no-such-program')
+  [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($window, 103), 0x0100, [IntPtr]0x0D, [IntPtr]::Zero)   # WM_KEYDOWN, VK_RETURN
+  [void]$p.CloseMainWindow()
+}
+$gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($window) } 3000
+Start-Sleep -Milliseconds 1000   # a process that doesn't wait for its worker has ended by now
+$p.Refresh(); $stayed = -not $p.HasExited
+$ended = $p.WaitForExit(120000)
+if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
+Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode))"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
