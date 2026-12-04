@@ -89,17 +89,20 @@ std::string unitsInHex(const std::wstring& text) {
     return hex;
 }
 
+// Through "\\?\", where each name is itself: one that ends in a period or a blank, or a device's (CON), which a run
+// that stopped halfway can leave, goes too (5.4).
 void deleteTree(const std::wstring& dir) {
-    Listing l = listFolder(dir, true);
+    const std::wstring named = dir.starts_with(L"\\\\") ? dir : L"\\\\?\\" + dir;
+    Listing l = listFolder(named, true);
     for (const Item& it : l.items) {
-        std::wstring p = joinPath(dir, it.name);
+        std::wstring p = joinPath(named, it.name);
         // Read-only is the one attribute that stops DeleteFileW and RemoveDirectoryW.
         if (it.attrs & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL);
         if (!it.isDir()) DeleteFileW(p.c_str());
         else if (it.attrs & FILE_ATTRIBUTE_REPARSE_POINT) RemoveDirectoryW(p.c_str());   // a junction: never followed
         else if (!RemoveDirectoryW(p.c_str())) deleteTree(p);   // an empty folder goes without being listed
     }
-    RemoveDirectoryW(dir.c_str());
+    RemoveDirectoryW(named.c_str());
 }
 
 std::vector<std::wstring> clipboardFiles() {
@@ -166,7 +169,9 @@ std::wstring App::prepareSelfTest() {
         DeleteFileW(mark.c_str());
     }
     deleteTree(root);
-    for (const wchar_t* beside : {L"-many", L"-race"}) deleteTree(root + beside);   // what a run that stopped left
+    // What a run that stopped left beside it.
+    for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone"})
+        deleteTree(root + beside);
     DeleteFileW((root + L"-notes.txt").c_str());   // the notes start empty (5.12)
     CreateDirectoryW(root.c_str(), nullptr);
     CreateDirectoryW(joinPath(root, L"sub").c_str(), nullptr);
@@ -510,7 +515,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(text in it hides the funnel)", [=, this] { SetWindowTextW(filter_, L"zzz"); },
         [=, this] { return list_.count() == 0 && !funnelShown(); });
     add(L"(empty again, it shows the funnel)", [=, this] { SetWindowTextW(filter_, L""); },
-        [=, this] { return list_.count() == 6 && funnelShown(); });
+        [=, this] {
+            selfTest_->note.clear();
+            for (int row = 0; list_.count() != 6 && row < list_.count(); ++row)   // what came in, if anything did
+                selfTest_->note += (row ? L", " : L"rows: ") + list_.at(row).name;
+            return list_.count() == 6 && funnelShown();
+        });
     // The list drawn into a bitmap, as the filter box is: which rows have a line under them, and whether one shows
     // below the last row, where the next would be (5.2).
     auto rowLines = [this](std::vector<bool>& lined, bool& below) {
