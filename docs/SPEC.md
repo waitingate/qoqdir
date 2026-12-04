@@ -1410,7 +1410,9 @@ result:
     comes back sorted, so the window does not sort it again, unless the sort
     changed while it was read: then it shows in the new order.
 40. Copying 10,000 selected files to the clipboard is within the target of 4.7,
-    and the clipboard then holds 10,000 files.
+    and the clipboard then holds 10,000 files. With the clipboard held open by
+    another thread, Ctrl+C says so, not "copied", and Ctrl+V, Ctrl+X and
+    Ctrl+Shift+C each answer within 100 ms and say why; Ctrl+V pastes nothing.
 41. With three tabs (the test folder, `sub`, This PC), Ctrl+S leaves one shortcut
     per tab in `Bookmarks\Tabs`, in tab order: an old shortcut there is gone and a
     text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC

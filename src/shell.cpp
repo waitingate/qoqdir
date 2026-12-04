@@ -362,10 +362,15 @@ bool copyToClipboard(HWND owner, const std::wstring& dir, const std::vector<Item
     return SUCCEEDED(OleSetClipboard(obj.get()));
 }
 
-void pasteInto(HWND owner, const std::wstring& dir, bool shortcuts) {
-    if (dir.empty()) return;
+bool pasteInto(HWND owner, const std::wstring& dir, bool shortcuts) {
+    if (dir.empty()) return true;
+    // Windows' paste tries again and again to open a clipboard another program holds open, on this thread, for a good
+    // part of a second, and then does nothing without a word: asked once first, it says so at once (4.1, 4.4).
+    if (!OpenClipboard(owner)) return false;
+    CloseClipboard();
     // Same code path as Explorer's Paste (and Paste shortcut), with Windows' progress UI.
     invokeVerb(owner, backgroundMenu(owner, dir).get(), shortcuts ? "pastelink" : "paste");
+    return true;
 }
 
 bool canPaste() {

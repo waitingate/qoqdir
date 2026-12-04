@@ -5158,27 +5158,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         ~ClipboardHolder() { CloseHandle(release); }
     };
     auto holder = std::make_shared<ClipboardHolder>();
-    add(L"(another thread takes the clipboard and keeps it open)",
-        [=] {
-            std::thread([holder] {   // its own reference: the thread can outlast the steps
-                // A message-only window: never shown, and destroyed with the thread.
-                HWND w = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
-                if (!w) return;
-                for (ULONGLONG end = GetTickCount64() + 4000;; Sleep(10)) {
-                    ++holder->tries;
-                    if (OpenClipboard(w)) break;
-                    if (GetTickCount64() > end) return;
-                }
-                holder->window = w;
-                WaitForSingleObject(holder->release, 10000);
-                CloseClipboard();
-                holder->window = nullptr;
-            }).detach();
-        },
-        [=, this] {
-            selfTest_->note = std::to_wstring(holder->tries.load()) + L" try(s)";
-            return holder->window.load() != nullptr;
-        });
+    auto holdClipboard = [holder] {
+        ResetEvent(holder->release);
+        holder->tries = 0;
+        std::thread([holder] {   // its own reference: the thread can outlast the steps
+            // A message-only window: never shown, and destroyed with the thread.
+            HWND w = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
+            if (!w) return;
+            for (ULONGLONG end = GetTickCount64() + 4000;; Sleep(10)) {
+                ++holder->tries;
+                if (OpenClipboard(w)) break;
+                if (GetTickCount64() > end) return;
+            }
+            holder->window = w;
+            WaitForSingleObject(holder->release, 10000);
+            CloseClipboard();
+            holder->window = nullptr;
+        }).detach();
+    };
+    auto heldNow = [=, this] {
+        selfTest_->note = std::to_wstring(holder->tries.load()) + L" try(s)";
+        return holder->window.load() != nullptr;
+    };
+    add(L"(another thread takes the clipboard and keeps it open)", holdClipboard, heldNow);
     add(L"a Ctrl+C that cannot reach the clipboard says so, not \"copied\" (another program holds it open)",
         [=, this] {
             // Selected again and read at once: a refresh in between would replace the files or clear the message.
@@ -5199,6 +5201,44 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return selfTest_->note.find(L"copied") == std::wstring::npos &&
                    selfTest_->note.find(L"clipboard") != std::wstring::npos;
         });
+    // The other keys that use the clipboard, held again: each answers at once and says why, Ctrl+V too, which hands
+    // Windows' paste nothing then: it would try to open the clipboard for a good part of a second, on the window's
+    // thread, and then do nothing without a word (4.1, 4.4). The folder shown keeps exactly what it had on disk.
+    add(L"(it takes the clipboard again)", holdClipboard, heldNow);
+    auto heldKeys = std::make_shared<bool>(false);   // every key said why, at once, with the clipboard still held
+    auto bigBefore = std::make_shared<size_t>(0);     // what the folder shown holds on disk
+    add(L"Ctrl+V, Ctrl+X and Ctrl+Shift+C with the clipboard held each answer at once and say why, and Ctrl+V pastes "
+        L"nothing (4.1, 4.4)",
+        [=, this] {
+            *heldKeys = true;
+            *bigBefore = listFolder(path(L"big"), true).items.size();
+            selfTest_->note.clear();
+            struct Press { const wchar_t* name; WPARAM vk; bool shift; };
+            for (Press k : {Press{L"Ctrl+V", 'V', false}, Press{L"Ctrl+X", 'X', false},
+                            Press{L"Ctrl+Shift+C", 'C', true}}) {
+                showGhosts();
+                setMessage(L"");
+                SetFocus(list_.hwnd());
+                HWND w = holder->window;
+                bool held = w && GetOpenClipboardWindow() == w;
+                if (!held) {   // a paste could then reach the clipboard, which holds files that exist only in the list
+                    *heldKeys = false;
+                    selfTest_->note += std::wstring(selfTest_->note.empty() ? L"" : L"; ") + k.name + L" not pressed: "
+                                       L"the test's hold was gone";
+                    continue;
+                }
+                double start = nowMs();
+                selfTestKey(k.vk, true, k.shift);
+                int ms = int(nowMs() - start);
+                std::wstring said = statusMessage();
+                *heldKeys = *heldKeys && ms < 100 && said.find(L"clipboard") != std::wstring::npos;
+                selfTest_->note += std::wstring(selfTest_->note.empty() ? L"" : L"; ") + k.name + L" " +
+                                   std::to_wstring(ms) + L" ms, '" + said + L"'";
+            }
+            SetEvent(holder->release);
+            while (holder->window) Sleep(1);   // free again for the steps after this one
+        },
+        [=, this] { return *heldKeys && listFolder(path(L"big"), true).items.size() == *bigBefore; });
     // 5.8: Open in new window starts this exe on the folder, a title bar down and right of this window. A start would
     // show a window, which the self-test never does: it checks what would be started.
     add(L"Open in new window starts Qoqdir on the folder, a title bar down and right of this window (5.8)", nullptr,

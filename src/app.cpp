@@ -1090,7 +1090,9 @@ void App::onContextMenu(HWND from, POINT pt) {
             const std::wstring& dir = m.dir;
             if (!dir.empty() && !refused(dir) && reaches(dir)) {
                 bool copied = canPaste();   // else Paste is greyed
-                auto paste = [&](bool shortcuts) { if (list_.shows(dir)) pasteInto(wnd_, dir, shortcuts); };
+                auto paste = [&](bool shortcuts) {
+                    if (list_.shows(dir) && !pasteInto(wnd_, dir, shortcuts)) warn(L"Can't read the clipboard");
+                };
                 std::vector<OwnItem> own{{L"Paste\tCtrl+V", copied, [&] { paste(false); }},
                                          {L"Paste shortcut", copied, [&] { paste(true); }}};
                 if (!picked_.empty())   // only while some are, so the menu is Explorer's own otherwise (5.13)
@@ -1355,7 +1357,8 @@ bool App::onKey(const Key& key) {
             return true;
         }
         if (ctrl && k == 'V') {
-            if (!refused(list_.dir()) && reaches(list_.dir())) pasteInto(wnd_, list_.dir());
+            if (!refused(list_.dir()) && reaches(list_.dir()) && !pasteInto(wnd_, list_.dir()))
+                warn(L"Can't read the clipboard");
             return true;
         }
         return false;

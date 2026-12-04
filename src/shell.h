@@ -64,7 +64,8 @@ void invokeVerb(HWND owner, IContextMenu* menu, const char* verb);
 bool setData(IDataObject* data, UINT format, const void* bytes, size_t size);
 // False when the clipboard could not be set: a path too long for the shell, or another program holds it.
 bool copyToClipboard(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool cut);
-void pasteInto(HWND owner, const std::wstring& dir, bool shortcuts = false);   // shortcuts: "Paste shortcut"
+// shortcuts: "Paste shortcut". False: the clipboard is held open by another program, and nothing was pasted.
+bool pasteInto(HWND owner, const std::wstring& dir, bool shortcuts = false);
 bool canPaste();   // the clipboard holds something Paste puts in a folder
 // False when nothing was deleted: the user said No to Windows' question, or it failed.
 bool deleteItems(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool permanently);
