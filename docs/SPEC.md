@@ -1288,7 +1288,8 @@ result:
    at once, and the folder goes to the Recycle Bin on a worker.
 10. Another program creates a file in the shown folder: it shows up by itself.
     Twenty notices of a change from the folder's watch in one second read it
-    again a few times, not once each (played by the test: Windows sends one
+    again a few times, not once each, and at least once before the last
+    notice, not only once they stop (played by the test: Windows sends one
     notice for many changes made at once).
 11. Another program deletes the shown folder: the tab stays on it with an empty
     list and the "not available … (F5 tries again)" message. The folder comes
@@ -1729,8 +1730,49 @@ result:
     that it can't be opened, a close leaves the window standing and says that
     the notes can't be saved, and a rename box open in the list then is
     closed, the name typed in it not given to the file.
-70. A status text of 70,000 characters reads back whole.
-71. Last, a window thread stuck for 7 s leaves a line in the crash log naming
+70. A day's work, checked on disk: in a folder with a file of 70,000 bytes and
+    one named in other scripts (with an emoji), each with a time of its own,
+    Ctrl+C there and Ctrl+V in a second tab copies both, each with its bytes
+    and time, and leaves them; Ctrl+X on the big copy and Ctrl+V in a third
+    tab moves it there with its bytes and time; a new name in other scripts,
+    with F2 and Enter, renames it on disk (the old name gone, the new one
+    selected); and Delete puts it in the Recycle Bin: Windows' record there
+    has its path, the time of the delete and its size. Pastes are guarded as
+    the one in 7 (the mark beside the test folder). Picked items moved or
+    copied (5.13) keep their bytes and times too.
+71. A drive letter for a folder of the test, made as subst makes one (without
+    telling every window, for a few seconds), is shown in a tab; removed, and
+    the drive notice played as subst /d sends it, the tab stays on it, not
+    available, and the folder behind it keeps its file.
+72. A folder whose name ends in a blank opens from the list as itself, and
+    Delete on a file whose name ends in one leaves it and says why (5.4).
+    `nul` typed in the address bar starts nothing: the status bar says it
+    can't find it.
+73. A junction (made as mklink /J makes one) back to the folder it is in
+    opens three deep as itself, and Enter on it there goes one deeper; one
+    that leads to itself leaves the tab where it was, with the error and a
+    beep. The window waits no longer than 100 ms in either. A path over 260
+    characters, typed or reached with Enter from a folder under that length,
+    opens where Windows lets this program use long paths (as it says itself),
+    and elsewhere leaves the tab where it was, naming the folder in the status
+    bar, with a beep (3, 4.3).
+74. A program another program holds open with no sharing, and a file under a
+    byte-range lock, are listed with their sizes, the program's own icon read
+    ends, and F5 reads them again; the window waits no longer than 100 ms.
+75. A file another thread writes every 10 ms for 3 s while its folder is shown
+    has the folder read again 3 to 12 times meanwhile (Windows gathers its
+    changes into a few notices a second, so this can't tell a read at every
+    notice: 10 does); the selection stays, the window waits no longer
+    than 100 ms, and the size shown at the end is the one on disk.
+76. 100,000 files, played into a tab on an empty folder as a read hands them
+    in (made on a thread of the test's own; a real folder of them took over a
+    minute to make), are taken in within 0.2 s; a filter finds every match and
+    a sort of all of them selected keeps them selected, each within 1 s (ten
+    times 4.7's 10,000: there it is only a freeze that fails). The folder's
+    own creation notice is let in first: the read it asks for would replace
+    the played one.
+77. A status text of 70,000 characters reads back whole.
+78. Last, a window thread stuck for 7 s leaves a line in the crash log naming
     where it is (the self-test's crash log is in its own folder), with a frame
     in the exe; on an ARM64 PC, with Windows' own code only.
 
@@ -1860,6 +1902,18 @@ has the commands):
   Move or Copy picked items here done on the window thread, whose check would
   need a box of Windows' own. A break that would open a menu or a box that
   waits on the desktop was not made: those rules are in 7.6.
+- Daily use and hostile cases (7.2, 70 to 76): copies, moves, a rename and a
+  delete checked on disk, a subst drive, names that end in a blank, device
+  names, junctions, files another program holds, a file written every 10 ms,
+  the clipboard held, 100,000 files and paths over 260 characters. On
+  2026-12-05 each new step was seen failing on a break of the code it guards
+  (23 breaks; 22 caught by their own step). A read at every notice and a wait
+  started again at every notice don't show with real writes, which Windows
+  gathers into a few notices a second: the played burst (10) catches both.
+  Two bugs came to light: Ctrl+V with the clipboard held waited up to 0.7 s
+  and said nothing, and a file named `CON` did nothing on Delete without a
+  word, or went with another item (5.4). With 100,000 files a filter key
+  takes up to 0.3 s and a sort 0.2 s; 4.7's targets are for 10,000.
 
 ### 7.6 By hand, before a release
 What no test may do, as it needs the screen, the keyboard and other people.
@@ -1902,6 +1956,15 @@ Note what goes wrong, with the step:
    window takes each back, the last first (5.8).
 10. A file dragged onto the notes with the right button leaves its path there
     and opens no menu (5.12).
+11. A file another program holds open (a document open in Word, a video
+    playing): Delete and a new name for it bring Windows' own "File In Use"
+    box; Cancel there leaves the file as it was, and Qoqdir answers all the
+    while (4.1, 4.8).
+12. A file no program is set for (a `README` with no extension): Enter brings
+    Windows' "How do you want to open this?"; while it is up, Qoqdir's window
+    still answers (4.1).
+13. A junction (`mklink /J link folder`) deleted in Qoqdir goes to the Recycle
+    Bin alone: the folder it led to keeps all its files (4.8).
 
 ## 8. Build order
 

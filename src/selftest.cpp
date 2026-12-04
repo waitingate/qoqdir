@@ -151,6 +151,76 @@ double nowMs() {
     return double(c.QuadPart) * 1000.0 / double(f.QuadPart);
 }
 
+// A file with these bytes, last written at that time: a copy or a move must keep both.
+void writeDated(const std::wstring& p, const std::string& bytes, FILETIME written) {
+    writeFile(p, bytes);
+    HANDLE f = CreateFileW(p.c_str(), FILE_WRITE_ATTRIBUTES, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;
+    SetFileTime(f, nullptr, nullptr, &written);
+    CloseHandle(f);
+}
+
+// Whether the file at p is there with exactly these bytes and that time of its last write.
+bool sameOnDisk(const std::wstring& p, const std::string& bytes, FILETIME written) {
+    WIN32_FILE_ATTRIBUTE_DATA a{};
+    return GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &a) &&
+           CompareFileTime(&a.ftLastWriteTime, &written) == 0 && fileText(p) == bytes;
+}
+
+// A junction at 'link' (made here) to the folder 'target', as mklink /J makes one. Its reparse data: the tag, the data's
+// length and a reserved word, then the two names' offsets and lengths in bytes, then the names, each with a zero after
+// it: the target as Windows' own path ("\??\C:\...") and as shown.
+bool makeJunction(const std::wstring& link, const std::wstring& target) {
+    if (!CreateDirectoryW(link.c_str(), nullptr)) return false;
+    HANDLE h = CreateFileW(link.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    const std::wstring nt = L"\\??\\" + target, names = nt + L'\0' + target + L'\0';
+    const DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
+    const WORD fields[6] = {WORD(8 + names.size() * 2), 0, 0, WORD(nt.size() * 2), WORD((nt.size() + 1) * 2),
+                            WORD(target.size() * 2)};
+    std::vector<char> data(16 + names.size() * 2);
+    memcpy(data.data(), &tag, 4);
+    memcpy(data.data() + 4, fields, sizeof fields);
+    memcpy(data.data() + 16, names.data(), names.size() * 2);
+    DWORD done = 0;
+    bool made = DeviceIoControl(h, FSCTL_SET_REPARSE_POINT, data.data(), DWORD(data.size()), nullptr, 0, &done, nullptr);
+    CloseHandle(h);
+    return made;
+}
+
+// The size Windows wrote down for a file it put in its drive's Recycle Bin at 'since' or later, or -1 if the bin holds
+// no such file of that path. Each deleted item has a record there ($I...): a version, the size, the time of the
+// delete, then the path it had. The bin of the user running this is the one folder in $Recycle.Bin that can be read.
+long long binnedSize(const std::wstring& path, FILETIME since) {
+    if (path.size() < 3 || path[1] != L':') return -1;
+    const std::wstring bins = path.substr(0, 3) + L"$Recycle.Bin";
+    for (const Item& user : listFolder(bins, true).items) {
+        std::wstring bin = joinPath(bins, user.name);
+        for (const Item& it : listFolder(bin, true).items) {
+            if (!it.name.starts_with(L"$I")) continue;
+            std::string rec = fileText(joinPath(bin, it.name));
+            if (rec.size() < 28) continue;
+            long long version = 0, size = 0;
+            FILETIME when{};
+            memcpy(&version, rec.data(), 8);
+            memcpy(&size, rec.data() + 8, 8);
+            memcpy(&when, rec.data() + 16, 8);
+            std::wstring was;
+            if (version == 2) {   // Windows 10 and later: the path's length, then the path
+                uint32_t chars = 0;
+                memcpy(&chars, rec.data() + 24, 4);
+                if (chars > 0 && rec.size() >= 28 + size_t(chars) * 2) {
+                    was.resize(chars - 1);
+                    memcpy(was.data(), rec.data() + 28, was.size() * 2);
+                }
+            }
+            if (!was.empty() && samePath(was, path) && CompareFileTime(&when, &since) >= 0) return size;
+        }
+    }
+    return -1;
+}
+
 }  // namespace
 
 std::wstring App::prepareSelfTest() {
@@ -1163,10 +1233,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         return std::wstring(text);
     };
     auto pickAnswers = std::make_shared<std::pair<DWORD, DWORD>>();   // to a drop, and to one while they are out
+    // Each with bytes and a time of its own, which a copy or a move must keep.
+    auto pickTimes = std::make_shared<std::pair<FILETIME, FILETIME>>();
+    auto pickedOnDisk = [=](const std::wstring& folder) {
+        return sameOnDisk(path(folder + L"\\pick1.txt"), "first picked", pickTimes->first) &&
+               sameOnDisk(path(folder + L"\\pick2.txt"), "second picked", pickTimes->second);
+    };
     add(L"(files to pick, and folders to put them in)",
         [=, this] {
-            writeFile(path(L"pick1.txt"));
-            writeFile(path(L"sub\\pick2.txt"));
+            SYSTEMTIME one{2019, 5, 0, 6, 7, 8, 9, 0}, two{2018, 10, 0, 11, 12, 13, 14, 0};
+            SystemTimeToFileTime(&one, &pickTimes->first);
+            SystemTimeToFileTime(&two, &pickTimes->second);
+            writeDated(path(L"pick1.txt"), "first picked", pickTimes->first);
+            writeDated(path(L"sub\\pick2.txt"), "second picked", pickTimes->second);
             CreateDirectoryW(path(L"picked").c_str(), nullptr);
             CreateDirectoryW(path(L"pickmoved").c_str(), nullptr);
         },
@@ -1229,7 +1308,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             putPicked(false, path(L"picked"));
         },
         [=, this] {
-            return exists(path(L"picked\\pick1.txt")) && exists(path(L"picked\\pick2.txt")) && exists(path(L"pick1.txt")) &&
+            return pickedOnDisk(L"picked") && exists(path(L"pick1.txt")) &&
                    !exists(path(L"pickmoved\\pick1.txt")) && picked_.empty() &&
                    SendMessageW(status_, SB_GETPARTS, 0, 0) == 2;
         });
@@ -1241,8 +1320,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             putPicked(true, path(L"pickmoved"));
         },
         [=, this] {
-            return exists(path(L"pickmoved\\pick1.txt")) && exists(path(L"pickmoved\\pick2.txt")) &&
-                   !exists(path(L"pick1.txt")) && !exists(path(L"sub\\pick2.txt")) && picked_.empty();
+            return pickedOnDisk(L"pickmoved") && !exists(path(L"pick1.txt")) && !exists(path(L"sub\\pick2.txt")) &&
+                   picked_.empty();
         });
     // Their drag out, as Windows ends it on a folder: what it carries dropped on the list's drop target. Ctrl held, as a
     // plain drag there would ask with Windows' menu (5.8). The mouse that moves a real one is the user's (7.6).
@@ -1684,7 +1763,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // A burst of changes is read once, not once for each (4.5): the folder is read again once each 0.4 s at most. Here
     // the folder's watch tells of a change at every tick of the window's timer for a second, played by the test:
     // Windows itself sends one notice for many changes made at once, so files made by the test would not show it.
-    auto burst = std::make_shared<std::pair<int, int>>();   // the notices so far, and the reads before them
+    // And the changes show while they still come, as during a long copy into the folder: not only once they stop.
+    struct Burst { int notices = 0, readsBefore = 0, readsWhileComing = -1; };
+    auto burst = std::make_shared<Burst>();
     add(L"(an empty folder for a burst of changes)",
         [=, this] {
             CreateDirectoryW(path(L"burst").c_str(), nullptr);
@@ -1692,15 +1773,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(path(L"burst")) && list_.count() == 0; });
     add(L"twenty notices of a change in one second read the folder again a few times, not once for each (4.5)",
-        [=, this] { *burst = {0, loadsDone_}; },
+        [=, this] { *burst = {0, loadsDone_, -1}; },
         [=, this] {
-            if (burst->first < 20) {
-                ++burst->first;
+            if (burst->notices < 20) {
+                if (++burst->notices == 20) burst->readsWhileComing = loadsDone_ - burst->readsBefore;
                 onFolderChanged();
             }
-            int reads = loadsDone_ - burst->second;
-            selfTest_->note = std::to_wstring(burst->first) + L" notices, " + std::to_wstring(reads) + L" read(s)";
-            return burst->first == 20 && idle() && !refreshQueued_ && reads <= 5;
+            int reads = loadsDone_ - burst->readsBefore;
+            selfTest_->note = std::to_wstring(burst->notices) + L" notices, " + std::to_wstring(reads) + L" read(s), " +
+                              std::to_wstring(burst->readsWhileComing) + L" while they came";
+            return burst->notices == 20 && idle() && !refreshQueued_ && reads <= 5 && burst->readsWhileComing >= 1;
         });
     add(L"(back, and remove that folder)", [=, this] { open(dir, Nav::New); },
         [=, this] {
@@ -6464,6 +6546,563 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto readCrashLog = [=] { return fileText(joinPath(dir, L"qoqdir-crash.log")); };
     // The status bar holds a text of any length (a long typed line, a notes value): read back whole, not by a length
     // that counts only to 65,535.
+    // A day's work, checked on disk: files copied and moved between tabs keep their bytes and the time they were last
+    // written, a rename keeps them too, and Delete puts the file in the Recycle Bin, as Windows' own record there says.
+    // The names are in other scripts, one with an emoji (two UTF-16 units). Pastes are guarded as the first one is: a
+    // mark beside the test folder stays until only the test's own files have come (7.2).
+    const std::wstring daily = path(L"daily"), dayA = daily + L"\\a", dayB = daily + L"\\b", dayC = daily + L"\\c";
+    const std::wstring dayBig = L"report.bin", dayUni = L"日記 ✓ \U0001F600.txt",
+                       dayRenamed = L"Größe 報告 ✓.bin";
+    auto dayBytes = std::make_shared<std::pair<std::string, std::string>>();   // the big file's and the other's
+    auto dayTimes = std::make_shared<std::pair<FILETIME, FILETIME>>();
+    auto tabOn = [this](const std::wstring& p) {   // the index of the tab on that folder, or -1
+        for (size_t i = 0; i < tabs_.size(); ++i)
+            if (samePath(tabs_[i].path, p)) return int(i);
+        return -1;
+    };
+    // Only the test's own files are in the folder (any other came with a paste of someone's clipboard), each with its
+    // bytes and time: then the mark goes.
+    auto pastedHere = [=, this](const std::wstring& folder, const std::vector<std::wstring>& names) {
+        std::wstring others;
+        for (const Item& it : listFolder(folder, true).items)
+            if (std::find(names.begin(), names.end(), it.name) == names.end())
+                others += (others.empty() ? L"" : L", ") + it.name;
+        if (!others.empty()) selfTest_->note = L"not the test's: " + others;
+        bool all = others.empty();
+        for (const std::wstring& name : names)
+            all = all && listed(name) &&
+                  (name == dayUni ? sameOnDisk(joinPath(folder, name), dayBytes->second, dayTimes->second)
+                                  : sameOnDisk(joinPath(folder, name), dayBytes->first, dayTimes->first));
+        if (all) DeleteFileW(pasteMark(dir).c_str());
+        return all;
+    };
+    add(L"(a folder of the day's work: a file of 70,000 bytes and one named in other scripts, and tabs on its b and c)",
+        [=, this] {
+            for (const std::wstring& d : {daily, dayA, dayB, dayC}) CreateDirectoryW(d.c_str(), nullptr);
+            dayBytes->first.resize(70000);
+            for (size_t i = 0; i < dayBytes->first.size(); ++i) dayBytes->first[i] = char(i % 251);
+            dayBytes->second = std::string(1234, 'u') + "\xE6\x97\xA5";
+            SYSTEMTIME big{2021, 3, 0, 4, 5, 6, 7, 0}, uni{2020, 1, 0, 2, 3, 4, 5, 0};
+            SystemTimeToFileTime(&big, &dayTimes->first);
+            SystemTimeToFileTime(&uni, &dayTimes->second);
+            writeDated(joinPath(dayA, dayBig), dayBytes->first, dayTimes->first);
+            writeDated(joinPath(dayA, dayUni), dayBytes->second, dayTimes->second);
+            open(dayA, Nav::New);
+            newTab(dayB, false);
+            newTab(dayC, false);
+        },
+        [=, this] { return at(dayA) && listed(dayBig) && listed(dayUni) && tabOn(dayB) >= 0 && tabOn(dayC) >= 0; });
+    add(L"(both files copied there with Ctrl+C)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({dayBig, dayUni}, dayBig);
+            selfTestKey('C', true);
+        },
+        [=] {
+            std::vector<std::wstring> files = clipboardFiles();
+            std::sort(files.begin(), files.end());
+            std::vector<std::wstring> mine{joinPath(dayA, dayBig), joinPath(dayA, dayUni)};
+            std::sort(mine.begin(), mine.end());
+            return files == mine;
+        }).copies = true;
+    add(L"(the tab on b)", [=, this] { switchTab(tabOn(dayB)); }, [=, this] { return at(dayB); });
+    add(L"Ctrl+V in another tab copies both files there, each with its bytes and the time it was last written, and "
+        L"leaves them where they were (5.8)",
+        [=, this] {
+            writeFile(pasteMark(dir));
+            SetFocus(list_.hwnd());
+            selfTestKey('V', true);
+        },
+        [=, this] {
+            return pastedHere(dayB, {dayBig, dayUni}) &&
+                   sameOnDisk(joinPath(dayA, dayBig), dayBytes->first, dayTimes->first) &&
+                   sameOnDisk(joinPath(dayA, dayUni), dayBytes->second, dayTimes->second);
+        },
+        15000);
+    add(L"(the big copy cut there with Ctrl+X)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({dayBig}, dayBig);
+            selfTestKey('X', true);
+        },
+        [=] { return clipboardFiles() == std::vector<std::wstring>{joinPath(dayB, dayBig)}; }).copies = true;
+    add(L"(the tab on c)", [=, this] { switchTab(tabOn(dayC)); }, [=, this] { return at(dayC); });
+    add(L"Ctrl+V in a third tab moves the file: gone from the second tab's folder, in the third with its bytes and "
+        L"time (5.8)",
+        [=, this] {
+            writeFile(pasteMark(dir));
+            SetFocus(list_.hwnd());
+            selfTestKey('V', true);
+        },
+        [=, this] { return pastedHere(dayC, {dayBig}) && !exists(joinPath(dayB, dayBig)) && exists(joinPath(dayB, dayUni)); },
+        15000);
+    add(L"a new name in other scripts, typed with F2 and Enter, renames the file on disk: the old name is gone, the new "
+        L"one has its bytes and time, and is selected (4.6, 5.8)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({dayBig}, dayBig);
+            selfTestKey(VK_F2);
+            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
+                SetWindowTextW(box, dayRenamed.c_str());
+                selfTestKey(VK_RETURN);
+            }
+        },
+        [=, this] {
+            return idle() && !exists(joinPath(dayC, dayBig)) &&
+                   sameOnDisk(joinPath(dayC, dayRenamed), dayBytes->first, dayTimes->first) &&
+                   list_.selectedNames() == std::vector<std::wstring>{dayRenamed};
+        });
+    auto deletedSince = std::make_shared<FILETIME>();
+    add(L"Delete puts it in the Recycle Bin: gone from its folder, and Windows' record in the bin has its path, the "
+        L"time just now and its size (4.8)",
+        [=, this] {
+            ULARGE_INTEGER now;
+            GetSystemTimeAsFileTime(deletedSince.get());
+            now.LowPart = deletedSince->dwLowDateTime;
+            now.HighPart = deletedSince->dwHighDateTime;
+            now.QuadPart -= 20000000;   // 2 s, for a clock that rounds
+            deletedSince->dwLowDateTime = now.LowPart;
+            deletedSince->dwHighDateTime = now.HighPart;
+            SetFocus(list_.hwnd());
+            list_.select({dayRenamed}, dayRenamed);
+            selfTestKey(VK_DELETE);
+        },
+        [=, this] {
+            long long binned = binnedSize(joinPath(dayC, dayRenamed), *deletedSince);
+            selfTest_->note = L"the bin's record: " + (binned < 0 ? std::wstring(L"none") : std::to_wstring(binned) + L" bytes");
+            return idle() && !exists(joinPath(dayC, dayRenamed)) && binned == 70000;
+        },
+        10000);
+    add(L"(close those tabs, and remove that folder)",
+        [=, this] {
+            for (int k = int(tabs_.size()) - 1; k >= 1; --k) closeTab(k);
+            open(dir, Nav::New);
+            deleteTree(daily);
+        },
+        [=, this] { return oneTabHome() && !exists(daily); });
+
+    // A drive letter for a folder of the test, as subst makes one, removed while the tab shows it. Made without telling
+    // every window, so only this one hears of its removal, as from subst /d. The folder behind it keeps its file.
+    const std::wstring substed = path(L"substed");
+    auto substLetter = std::make_shared<std::wstring>();   // "Q:" while the test has one
+    add(L"(a drive letter for a folder of the test, as subst makes one, shown in the tab)",
+        [=, this] {
+            CreateDirectoryW(substed.c_str(), nullptr);
+            writeFile(joinPath(substed, L"kept.txt"), "kept");
+            DWORD used = GetLogicalDrives();
+            for (wchar_t d = L'Z'; d >= L'G' && substLetter->empty(); --d) {
+                std::wstring letter{d, L':'};
+                if (!(used & (1u << (d - L'A'))) && DefineDosDeviceW(DDD_NO_BROADCAST_SYSTEM, letter.c_str(), substed.c_str()))
+                    *substLetter = letter;
+            }
+            if (!substLetter->empty()) open(*substLetter + L"\\", Nav::New);
+        },
+        [=, this] { return !substLetter->empty() && at(*substLetter + L"\\") && listed(L"kept.txt"); });
+    add(L"a subst drive removed while shown leaves the tab on it, not available, and the folder behind it as it was "
+        L"(4.3, 4.5)",
+        [=, this] {
+            DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_NO_BROADCAST_SYSTEM, substLetter->c_str(), nullptr);
+            volumeChange(DBT_DEVICEREMOVECOMPLETE);   // what subst /d tells every window
+        },
+        [=, this] {
+            return at(*substLetter + L"\\") && list_.count() == 0 && statusHas(L"not available") &&
+                   fileText(joinPath(substed, L"kept.txt")) == "kept";
+        });
+    add(L"(back to the test folder, and remove that folder)",
+        [=, this] {
+            reopenHome();
+            deleteTree(substed);
+        },
+        [=, this] { return at(dir) && !exists(substed); });
+
+    // Hostile cases: each ends as SPEC says, and the window waits no longer than SPEC 4.1's 100 ms meanwhile: the
+    // longest it went between two of the self-test's ticks, less the tick's own 50 ms.
+    auto waitsFrom = [] {
+        lastTick = nowMs();
+        longestWait = 0;
+    };
+    auto waitedMs = [] {
+        longestWait = std::max(longestWait, nowMs() - lastTick);
+        lastTick = nowMs();
+        return int(longestWait) - 50;
+    };
+    // Names that end in a blank, as WSL can make them: listed and opened as themselves, and Delete refused (5.4).
+    add(L"(a folder whose name ends in a blank, with a file in it, and a file named so too)",
+        [=, this] {
+            CreateDirectoryW((L"\\\\?\\" + path(L"trail ")).c_str(), nullptr);
+            writeFile(L"\\\\?\\" + path(L"trail \\inside.txt"));
+            writeFile(L"\\\\?\\" + path(L"end "));
+            refresh();
+        },
+        [=, this] { return idle() && listed(L"trail ") && listed(L"end "); });
+    add(L"a folder whose name ends in a blank opens from the list as itself (5.4)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"trail "}, L"trail ");
+            waitsFrom();
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            return at(path(L"trail ")) && listed(L"inside.txt") && stall < 100;
+        });
+    add(L"(back)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
+    add(L"Delete on a file whose name ends in a blank leaves it, and the status bar says why (5.4)",
+        [=, this] {
+            setMessage(L"");
+            SetFocus(list_.hwnd());
+            list_.select({L"end "}, L"end ");
+            selfTestKey(VK_DELETE);
+        },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(L"\\\\?\\" + path(L"end ")) &&
+                   message() == L"Windows can't take a name that ends in a period or a blank";
+        });
+    add(L"(remove them)",
+        [=, this] {
+            DeleteFileW((L"\\\\?\\" + path(L"trail \\inside.txt")).c_str());
+            RemoveDirectoryW((L"\\\\?\\" + path(L"trail ")).c_str());
+            DeleteFileW((L"\\\\?\\" + path(L"end ")).c_str());
+            refresh();
+        },
+        [=, this] { return idle() && !listed(L"trail ") && !listed(L"end "); });
+    // A device's name typed in the address bar is no program's: nothing starts, and the status bar says so (5.3).
+    auto typedBefore = std::make_shared<UINT>(0);
+    add(L"\"nul\" typed in the address bar starts nothing, and the status bar says it can't find it (5.3)",
+        [=, this] {
+            *typedBefore = commandsDone_;
+            setMessage(L"");
+            goTo(L"nul");
+        },
+        [=, this] { return commandsDone_ > *typedBefore && message() == L"Can't find \"nul\"" && at(dir); });
+    add(L"(Esc puts the path back)", [=, this] { selfTestKey(VK_ESCAPE); }, [=, this] { return at(dir); });
+    // Junctions, as mklink /J makes them: one that leads back to the folder it is in, opened again and again, and one
+    // that leads to itself, which Windows can't follow (4.3).
+    add(L"(a folder with a junction in it back to itself, and a junction that leads to itself)",
+        [=, this] {
+            CreateDirectoryW(path(L"loop").c_str(), nullptr);
+            writeFile(path(L"loop\\in.txt"));
+            makeJunction(path(L"loop\\again"), path(L"loop"));
+            makeJunction(path(L"self"), path(L"self"));
+            refresh();
+        },
+        [=, this] {
+            DWORD a = GetFileAttributesW(path(L"loop\\again").c_str()), b = GetFileAttributesW(path(L"self").c_str());
+            return idle() && listed(L"self") && a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT) &&
+                   b != INVALID_FILE_ATTRIBUTES && (b & FILE_ATTRIBUTE_REPARSE_POINT);
+        });
+    add(L"a junction back to its own folder opens three deep, as itself, the window answering (4.1)",
+        [=, this] {
+            waitsFrom();
+            open(path(L"loop\\again\\again\\again"), Nav::New);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            return at(path(L"loop\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
+        });
+    add(L"...and Enter on it there goes one deeper (4.1)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"again"}, L"again");
+            waitsFrom();
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            return at(path(L"loop\\again\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
+        });
+    auto selfBeeps = std::make_shared<int>(0);
+    add(L"Enter on a junction that leads to itself leaves the tab where it was, and the status bar says why, with a "
+        L"beep (4.3)",
+        [=, this] { open(dir, Nav::New); },
+        [=, this] { return at(dir) && listed(L"self"); });
+    add(L"(...Enter)",
+        [=, this] {
+            setMessage(L"");
+            *selfBeeps = beeps_;
+            SetFocus(list_.hwnd());
+            list_.select({L"self"}, L"self");
+            waitsFrom();
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms; " + message();
+            return idle() && at(dir) && message().starts_with(L"self: ") && beeps_ == *selfBeeps + 1 && stall < 100;
+        });
+    add(L"(remove them)",
+        [=, this] {
+            RemoveDirectoryW(path(L"self").c_str());
+            deleteTree(path(L"loop"));
+            refresh();
+        },
+        [=, this] { return idle() && !exists(path(L"loop")) && !exists(path(L"self")) && !listed(L"self"); });
+    // A path over 260 characters (3): where Windows lets this program use long paths, it opens; where not (their
+    // setting is off by default), the tab stays where it was and the status bar names the folder, with a beep (4.3).
+    // Windows says which, as it decides for this process. Never a freeze.
+    const std::wstring longBase = path(L"long"), longC = longBase + L"\\" + std::wstring(60, L'a') + L"\\" +
+                                                         std::wstring(60, L'b') + L"\\" + std::wstring(60, L'c'),
+                       longD = longC + L"\\" + std::wstring(60, L'd'), longE = longD + L"\\" + std::wstring(60, L'e');
+    auto longPathsOn = [] {
+        auto on = reinterpret_cast<BOOLEAN(WINAPI*)()>(
+            reinterpret_cast<void (*)()>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlAreLongPathsEnabled")));
+        return on && on();
+    };
+    auto longEnded = [=, this](const std::wstring& tried, const std::wstring& stayed, int beepsThen) {
+        if (longPathsOn()) return idle() && at(tried) && listed(tried == longE ? L"deep.txt" : leafName(longE));
+        return idle() && at(stayed) && message().starts_with(leafName(tried) + L": ") && beeps_ == beepsThen + 1;
+    };
+    auto longBeeps = std::make_shared<int>(0);
+    add(L"(a folder five levels down whose path is over 260 characters, with a file in it)",
+        [=] {
+            CreateDirectoryW(longBase.c_str(), nullptr);
+            for (const std::wstring& level : {longBase + L"\\" + std::wstring(60, L'a'),
+                                               longBase + L"\\" + std::wstring(60, L'a') + L"\\" + std::wstring(60, L'b'),
+                                               longC, longD, longE})
+                CreateDirectoryW((L"\\\\?\\" + level).c_str(), nullptr);
+            writeFile(L"\\\\?\\" + longE + L"\\deep.txt");
+        },
+        [=] { return exists(L"\\\\?\\" + longE + L"\\deep.txt"); });
+    add(L"a path over 260 characters typed in the address bar opens where Windows lets it, and elsewhere leaves the "
+        L"tab where it was and says why, the window answering (3, 4.3)",
+        [=, this] {
+            setMessage(L"");
+            *longBeeps = beeps_;
+            waitsFrom();
+            goTo(longE);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = std::wstring(longPathsOn() ? L"long paths on" : L"long paths off") + L", the window waited up "
+                              L"to " + std::to_wstring(stall) + L" ms; " + message().substr(0, 70);
+            return longEnded(longE, dir, *longBeeps) && stall < 100;
+        });
+    add(L"(Esc puts the path back, and the folder three levels down, under 260 characters, shown)",
+        [=, this] {
+            selfTestKey(VK_ESCAPE);
+            open(longC, Nav::New);
+        },
+        [=, this] { return at(longC) && listed(leafName(longD)); });
+    add(L"...and so does Enter on a folder whose path goes over 260 there (3, 4.3)",
+        [=, this] {
+            setMessage(L"");
+            *longBeeps = beeps_;
+            SetFocus(list_.hwnd());
+            list_.select({leafName(longD)}, leafName(longD));
+            waitsFrom();
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms; " + message().substr(0, 70);
+            return longEnded(longD, longC, *longBeeps) && stall < 100;
+        });
+    add(L"(back, and remove that folder)",
+        [=, this] {
+            open(dir, Nav::New);
+            deleteTree(L"\\\\?\\" + longBase);
+        },
+        [=, this] { return at(dir) && !exists(longBase); });
+    // Files another program holds: a program opened with no sharing, and a file under a byte-range lock. They are
+    // listed with their sizes, the program's own icon is given up on, and F5 reads them again (4.1).
+    auto locks = std::make_shared<std::pair<HANDLE, HANDLE>>(INVALID_HANDLE_VALUE, INVALID_HANDLE_VALUE);
+    auto lockedSize = std::make_shared<uint64_t>(0);
+    add(L"(a folder with a program another program holds with no sharing, and a file under a byte-range lock)",
+        [=] {
+            wchar_t sys[MAX_PATH] = {};
+            GetSystemDirectoryW(sys, MAX_PATH);
+            CreateDirectoryW(path(L"locked").c_str(), nullptr);
+            CopyFileW(joinPath(sys, L"cmd.exe").c_str(), path(L"locked\\tool.exe").c_str(), FALSE);
+            writeFile(path(L"locked\\data.txt"), std::string(5000, 'd'));
+            WIN32_FILE_ATTRIBUTE_DATA a{};
+            GetFileAttributesExW(path(L"locked\\tool.exe").c_str(), GetFileExInfoStandard, &a);
+            *lockedSize = (uint64_t(a.nFileSizeHigh) << 32) | a.nFileSizeLow;
+            locks->first = CreateFileW(path(L"locked\\tool.exe").c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0,
+                                       nullptr);
+            locks->second = CreateFileW(path(L"locked\\data.txt").c_str(), GENERIC_READ | GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+            LockFile(locks->second, 0, 0, 5000, 0);
+        },
+        [=] { return locks->first != INVALID_HANDLE_VALUE && locks->second != INVALID_HANDLE_VALUE; });
+    auto sizesShown = [this](uint64_t tool) {
+        bool toolShown = false, dataShown = false;
+        for (int row = 0; row < list_.count(); ++row) {
+            toolShown = toolShown || (list_.at(row).name == L"tool.exe" && list_.at(row).size == tool);
+            dataShown = dataShown || (list_.at(row).name == L"data.txt" && list_.at(row).size == 5000);
+        }
+        return toolShown && dataShown;
+    };
+    add(L"files another program holds are listed with their sizes, and the held program's own icon is given up on, "
+        L"the window answering (4.1)",
+        [=, this] {
+            waitsFrom();
+            open(path(L"locked"), Nav::New);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            return at(path(L"locked")) && sizesShown(*lockedSize) && list_.ownIconKnown(L"tool.exe") && stall < 100;
+        });
+    auto readsThen = std::make_shared<int>(0);
+    add(L"...and F5 reads them again, the window answering (4.1)",
+        [=, this] {
+            *readsThen = loadsDone_;
+            waitsFrom();
+            selfTestKey(VK_F5);
+        },
+        [=, this] {
+            int stall = waitedMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            return idle() && loadsDone_ > *readsThen && sizesShown(*lockedSize) && stall < 100;
+        });
+    add(L"(let them go, back, and remove that folder)",
+        [=, this] {
+            CloseHandle(std::exchange(locks->first, INVALID_HANDLE_VALUE));
+            UnlockFile(locks->second, 0, 0, 5000, 0);
+            CloseHandle(std::exchange(locks->second, INVALID_HANDLE_VALUE));
+            open(dir, Nav::New);
+            deleteTree(path(L"locked"));
+        },
+        [=, this] { return at(dir) && !exists(path(L"locked")); });
+    // A file another program writes every 10 ms for 3 s while its folder is shown: the folder is read again a few
+    // times a second meanwhile (4.5), the selection stays, and the size shown at the end is the one on disk. Windows
+    // gathers the changes into a few notices a second, so a read at every notice can't show here: the burst does.
+    auto churned = std::make_shared<std::atomic<bool>>(false);
+    auto churnReads = std::make_shared<std::pair<int, int>>();   // reads before, and while it was written
+    add(L"(a folder with a file in it that another thread will write)",
+        [=, this] {
+            CreateDirectoryW(path(L"churn").c_str(), nullptr);
+            writeFile(path(L"churn\\keep.txt"));
+            writeFile(path(L"churn\\busy.log"));
+            open(path(L"churn"), Nav::New);
+        },
+        [=, this] { return at(path(L"churn")) && list_.count() == 2; });
+    add(L"a file written every 10 ms while shown has its folder read again a few times a second, the selection kept, "
+        L"the window answering, and its size on disk shown at the end (4.5)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"keep.txt"}, L"keep.txt");
+            *churned = false;
+            *churnReads = {loadsDone_, -1};
+            waitsFrom();
+            std::thread([churned, busy = path(L"churn\\busy.log")] {
+                for (size_t i = 1; i <= 300; ++i) {
+                    writeFile(busy, std::string(i * 10, 'x'));
+                    Sleep(10);
+                }
+                *churned = true;
+            }).detach();
+        },
+        [=, this] {
+            int stall = waitedMs();
+            if (*churned && churnReads->second < 0) churnReads->second = loadsDone_ - churnReads->first;
+            uint64_t shown = 0;
+            for (int row = 0; row < list_.count(); ++row)
+                if (list_.at(row).name == L"busy.log") shown = list_.at(row).size;
+            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms, " +
+                              std::to_wstring(churnReads->second) + L" read(s) while written, size shown " +
+                              std::to_wstring(shown);
+            return *churned && idle() && !refreshQueued_ && shown == 3000 && fileText(path(L"churn\\busy.log")).size() == 3000 &&
+                   churnReads->second >= 3 && churnReads->second <= 12 &&
+                   list_.selectedNames() == std::vector<std::wstring>{L"keep.txt"} && stall < 100;
+        },
+        15000);
+    add(L"(back, and remove that folder)",
+        [=, this] {
+            open(dir, Nav::New);
+            deleteTree(path(L"churn"));
+        },
+        [=, this] { return at(dir) && !exists(path(L"churn")); });
+    // 100,000 files, as a read of a folder hands them in: played into a tab on an empty folder, through the same code a
+    // read's reply runs (a real folder of them took over a minute to make). The window takes them in within twice
+    // 4.1's 100 ms; a filter and a sort there are ten times SPEC's 10,000 (4.7), and only must not freeze it.
+    // Windows tells of the folder's making a second or so late, and the read that notice asks for would replace the
+    // played one: it is let in first.
+    // The 100,000 are made, typed and sorted on a thread of the test's own meanwhile, as a read's worker does.
+    auto hugeFirst = std::make_shared<int>(-1);   // reads done once the folder was first shown
+    auto hugeRead = std::make_shared<std::pair<Listing, std::atomic<bool>>>();   // the read, and whether it is made
+    add(L"(an empty folder, to show 100,000 files in, and the read its making asks for)",
+        [=, this] {
+            *hugeFirst = -1;
+            CreateDirectoryW(path(L"huge").c_str(), nullptr);
+            open(path(L"huge"), Nav::New);
+            hugeRead->second = false;
+            std::thread([hugeRead, key = list_.sortKey(), ascending = list_.sortAscending()] {
+                CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);   // as a worker is, for the shell's type names
+                std::vector<Item>& items = hugeRead->first.items;
+                items.resize(100000);
+                for (size_t i = 0; i < items.size(); ++i) {
+                    items[i].name = L"item " + std::to_wstring(i) + L".dat";
+                    items[i].size = i;
+                    items[i].attrs = FILE_ATTRIBUTE_ARCHIVE;
+                    items[i].modified = {DWORD(i * 10000000), 0x01D70000};
+                }
+                fillTypes(items);
+                sortItems(items, key, ascending);
+                hugeRead->first.sorted = {key, ascending};
+                CoUninitialize();
+                hugeRead->second = true;
+            }).detach();
+        },
+        [=, this] {
+            if (*hugeFirst < 0 && at(path(L"huge"))) *hugeFirst = loadsDone_;
+            selfTest_->note = std::to_wstring(*hugeFirst < 0 ? 0 : loadsDone_ - *hugeFirst) + L" read(s) after the first";
+            return at(path(L"huge")) && list_.count() == 0 && !refreshQueued_ && hugeRead->second &&
+                   GetTickCount64() - selfTest_->startTick >= 3000;
+        },
+        30000);
+    auto hugeReads = std::make_shared<int>(0);   // reads done as they were shown: none may come after
+    add(L"100,000 files, read in, are shown, the window taking them in within 0.2 s (4.1, 4.7)",
+        [=, this] {
+            Listing huge = std::move(hugeRead->first);
+            huge.path = tab().path;
+            huge.written = folderWritten(huge.path);   // as it is: no change seen, so no read after
+            pending_ = {++generation_, Nav::Refresh, {}, tab().id, {}, {}};
+            t0 = nowMs();
+            onLoaded(std::move(huge), pending_.generation);
+            keyMs = nowMs() - t0;
+            *hugeReads = loadsDone_;
+            selfTest_->note = L"taken in in " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] { return list_.count() == 100000 && keyMs < 200; });
+    add(L"filtering 100,000 files finds every match, without freezing the window (4.7)",
+        [=, this] {
+            t0 = nowMs();
+            SetWindowTextW(filter_, L"99");
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"filter " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] {
+            int expected = 0;
+            for (int i = 0; i < 100000; ++i) expected += std::to_wstring(i).find(L"99") != std::wstring::npos;
+            return list_.count() == expected && list_.topRow() == 0 && keyMs < 1000;
+        });
+    add(L"all 100,000 selected and sorted by size stay selected, the largest first, without freezing the window (4.7)",
+        [=, this] {
+            SetWindowTextW(filter_, L"");
+            int rowsBefore = list_.count();
+            list_.selectAll();
+            t0 = nowMs();
+            list_.setSort(SortKey::Size, false);
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"sort " + std::to_wstring(int(keyMs)) + L" ms, " + std::to_wstring(rowsBefore) +
+                              L" rows before it, " + std::to_wstring(loadsDone_ - *hugeReads) + L" read(s) since shown";
+        },
+        [=, this] {
+            return list_.count() == 100000 && list_.selectedNames().size() == 100000 &&
+                   list_.at(0).name == L"item 99999.dat" && keyMs < 1000;
+        });
+    add(L"(sorted by name again, back, and remove that folder)",
+        [=, this] {
+            list_.setSort(SortKey::Name, true);
+            open(dir, Nav::New);
+            RemoveDirectoryW(path(L"huge").c_str());
+        },
+        [=, this] { return at(dir) && !exists(path(L"huge")); });
+
     add(L"a status text of 70,000 characters is read back whole",
         [=, this] { setMessage(std::wstring(70000, L'x')); },
         [=, this] {
