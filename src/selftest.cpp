@@ -2486,24 +2486,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(dir) && statusHas(L"Can't find") && from == 0 && int(to) == GetWindowTextLengthW(address_);
         });
     // The program is looked up on the PATH and started on a worker, so a folder there that doesn't answer (Windows can
-    // take 20 to 60 s to give up on one) can't hold the window (4.1). Its reply is a message, so it can't be in yet
-    // when the key press returns.
+    // take 20 to 60 s to give up on one) can't hold the window (4.1). Here the PATH's first folder is on a server that
+    // never answers (the process's own PATH, for this step: nothing else on the PC sees it): the key press returns at
+    // once, and Can't find comes once Windows has given up. Its reply is a message, so it can't be in before that.
     auto answeredAtOnce = std::make_shared<bool>(false);
+    auto pathKept = std::make_shared<std::wstring>(32767, L'\0');
     add(L"a typed command is looked up and started on a worker, so a folder on the PATH that doesn't answer can't "
         L"hold the window (4.1)",
         [=, this] {
             setMessage(L"");
+            pathKept->resize(GetEnvironmentVariableW(L"PATH", pathKept->data(), DWORD(pathKept->size())));
+            SetEnvironmentVariableW(L"PATH", (L"\\\\192.0.2.15\\share;" + *pathKept).c_str());
+            t0 = nowMs();
             goTo(L"no-such-program-qoqdir");
+            keyMs = nowMs() - t0;
             *answeredAtOnce = !statusMessage().empty();
+            selfTest_->note = L"the key press took " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [=, this] {
             if (*answeredAtOnce) selfTest_->note = L"answered before the key press returned";
-            return !*answeredAtOnce && statusHas(L"Can't find");
-        });
+            return !*answeredAtOnce && keyMs < 100 && statusHas(L"Can't find");
+        },
+        90000);
     // A late reply (a folder on the PATH that doesn't answer) must not take the focus back from where the user went:
     // keys typed there, or a rename box, would end up in the address bar.
     add(L"...and its Can't find leaves the focus where it went meanwhile (5.3)",
         [=, this] {
+            SetEnvironmentVariableW(L"PATH", pathKept->c_str());   // the PATH as it was
             setMessage(L"");
             goTo(L"no-such-program-qoqdir");
             SetFocus(list_.hwnd());
@@ -2967,6 +2976,30 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    // So is one over a folder's row there: no row of a folder on the network takes a drop (5.8), as each would be asked
+    // about on the window thread as the pointer crosses it (4.1).
+    add(L"...and so is one over a folder's row there (5.8)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.17\\share", false);
+            Listing shown;
+            shown.path = L"\\\\192.0.2.17\\share";
+            Item folder;
+            folder.name = L"d";
+            folder.attrs = FILE_ATTRIBUTE_DIRECTORY;
+            shown.items.push_back(folder);
+            list_.setListing(std::move(shown));
+            UpdateWindow(list_.hwnd());
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;
+            keyMs = 1e9;
+            if (!data) return noData();
+            t0 = nowMs();
+            listDrop_->DragEnter(data.get(), MK_LBUTTON, rowPoint(L"d"), &dragEffect);
+            listDrop_->DragLeave();
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
     // Properties, a drag out of the list and the end of a rename ask the server first too: each asks Windows about the
     // folder on the window thread (4.1). Properties is for the folder the tab shows: here the tab is on that share too.
     add(L"...and so does Alt+Enter on a file there (4.1)",
@@ -2995,6 +3028,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             PostMessageW(wnd_, WM_APP_RENAME, 0, 0);
         },
         [=] { return answeredSoon(L"\\\\192.0.2.14\\share"); });
+    // A file's own icon is read on a worker (4.1): there, a program's would hold the window for Windows' timeout. Its
+    // row, drawn, asks for it; the window keeps answering meanwhile.
+    add(L"...and a program's row there, drawn, asks for its own icon without holding the window (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.16\\share", false);
+            Listing shown;
+            shown.path = L"\\\\192.0.2.16\\share";
+            Item program;
+            program.name = L"tool.exe";
+            shown.items.push_back(program);
+            list_.setListing(std::move(shown));
+            UpdateWindow(list_.hwnd());
+        },
+        [=, this] {
+            longestWait = std::max(longestWait, nowMs() - lastTick);
+            lastTick = nowMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
+            return GetTickCount64() - selfTest_->startTick >= 1500 && longestWait < 500;
+        });
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
     add(L"a shortcut to a folder that is gone says so here (no Windows dialog)",
         [=, this] {
@@ -3779,12 +3831,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_RIGHT, 0);
         },
         [=, this] { return TreeView_GetChild(tree_.hwnd(), one()) != nullptr; });
+    auto drivesRead = std::make_shared<unsigned>(0);   // the tree's reads before (This PC's starts with the notice)
     add(L"a drive coming or going re-reads This PC and leaves the rest of the tree as it was (4.5)",
-        [=, this] { volumeChange(DBT_DEVICEARRIVAL); },
+        [=, this] {
+            *drivesRead = tree_.reads_;
+            volumeChange(DBT_DEVICEARRIVAL);
+        },
         [=, this] {
             HWND tv = tree_.hwnd();
-            return bookmarkNodes() == L"one,two,sub" && one() && TreeView_GetChild(tv, one()) &&
-                   expanded(one()) && TreeView_GetChild(tv, tree_.lastRoot());
+            return tree_.reads_ > *drivesRead && bookmarkNodes() == L"one,two,sub" && one() &&
+                   TreeView_GetChild(tv, one()) && expanded(one()) && TreeView_GetChild(tv, tree_.lastRoot());
         });
     // Made where no watch sees them (Bookmarks' watch takes only its own children, and the list shows another folder):
     // only the read when the node opens again can show them, and never the hidden one (5.5).
@@ -4729,6 +4785,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return *bigRead && at(path(L"big")) && listed(L"aaa late.dat"); });
     add(L"(remove that file too)", [=, this] { DeleteFileW(path(L"big\\aaa late.dat").c_str()); refresh(); },
         [=, this] { return idle() && !listed(L"aaa late.dat"); });
+    // Windows still told the watch of that file, made just before it was set up. Without a notice, the folder's own
+    // time compared once the watch is there tells of a change during the read (4.5). Played by the test: a read of the
+    // folder shown that says it began before the folder's last change. Another read follows it, asked for by that read
+    // itself: first the folder is quiet, the notice of the file just removed read.
+    add(L"(the folder quiet: no refresh asked for in a second)", nullptr,
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 1000 && idle() && !refreshQueued_; });
+    auto readsAfter = std::make_shared<std::pair<int, bool>>();   // reads by then, and whether one was asked for
+    add(L"a read that began before the folder's last change is followed by another (4.5)",
+        [=, this] {
+            Listing olderRead = listFolder(tab().path, true);
+            olderRead.written = {};   // the folder's time as the read began: older than it is now
+            sortItems(olderRead.items, list_.sortKey(), list_.sortAscending());
+            olderRead.sorted = {list_.sortKey(), list_.sortAscending()};
+            pending_ = {++generation_, Nav::Refresh, {}, tab().id, {}, {}};
+            onLoaded(std::move(olderRead), pending_.generation);
+            *readsAfter = {loadsDone_, refreshQueued_};
+        },
+        [=, this] { return readsAfter->second && idle() && loadsDone_ > readsAfter->first; });
     // Shown by a tab switch, This PC must get its own watch and the folder shown before must lose its, with a refresh
     // only that watch asked for: a change there would reload This PC for nothing, and This PC's own changes would go
     // unseen (4.5).
@@ -6021,12 +6095,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 selfTest_->note = std::wstring(*focusWas ? L"" : L"the focus was not in the notes; ") + L"status: " + message();
             return toldWhy;
         });
+    // With text in the note shown: on an empty last note "+" shows that one, and would make none either way.
     add(L"there \"+\" over the notes makes no new note, and says why (5.12)",
         [=, this] {
+            DWORD n = 0;   // the other window writes them, as through its own handle
+            SetFilePointer(*other, 0, nullptr, FILE_BEGIN);
+            WriteFile(*other, "milk", 4, &n, nullptr);
+            SetEndOfFile(*other);
+            followNotes(false);   // read again, as the window coming to the front reads them
             setMessage(L"");
             chooseNote(1);
         },
-        [=, this] { return message() == another && strip(1, 0); });
+        [=, this] { return message() == another && strip(1, 0) && windowText(notes_) == L"milk"; });
     // Their file written as by the window that has them (here through the test's handle), twice: the second time just
     // after another note is shown, before the read that the window coming to the front asks for a moment later.
     auto writeOther = [=](const std::string& bytes) {

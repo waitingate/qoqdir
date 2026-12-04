@@ -1226,7 +1226,7 @@ and exits with code 0 only if every step passed. It must:
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
   still running. A step that must wait on such a server uses one no step before
-  it has asked (`192.0.2.2` to `192.0.2.14`): for half a minute or so after
+  it has asked (`192.0.2.2` to `192.0.2.17`): for half a minute or so after
   Windows gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step, but stop before a
   step while the list shows the folder the test folder is in: after a failed
@@ -1321,8 +1321,10 @@ result:
     timer's ticks never wait half a second. There Ctrl+V, Ctrl+C on a file,
     the menu of the list's empty space, Alt+Enter on a file, a drag of a file
     out of the list and the end of a rename each ask the server first and give
-    up within 1.5 s, naming it, and a file dragged over the list is refused
-    within 100 ms. Once Windows gives up on the share,
+    up within 1.5 s, naming it, a file dragged over the list, and over a
+    folder's row there, is refused within 100 ms, and a program's row drawn
+    there asks for its own icon while
+    the timer's ticks never wait half a second. Once Windows gives up on the share,
     the reply says why in the status bar, before any later step. A tab whose
     folder was shown, on a share whose server stopped answering since, refuses
     a file dragged over it within 100 ms while a worker asks that server; it
@@ -1387,7 +1389,9 @@ result:
 31. Middle-click on a tree node opens a new background tab with that folder.
     On a bookmark of a program it starts nothing and opens no tab. Arrowing
     onto a bookmark that says folder but leads to a file starts nothing.
-32. The tree lists the drives under This PC.
+32. The tree lists the drives under This PC. A drive coming or going (Windows'
+    notice, sent by the test) reads This PC again and leaves the rest of the
+    tree as it was.
 33. Expanding a tree folder lists exactly its subfolders (not the hidden ones).
 34. With a subfolder `one` and a shortcut `sub.lnk` in Bookmarks, rebuilding the
     tree as at startup: Bookmarks is open and lists "one", then "sub" (no `.lnk`).
@@ -1477,15 +1481,19 @@ result:
     it) and the picked items' part of the status bar (5.13); the message for
     the old scaling restores them.
 52. A file created in the 10,000-file folder while it is still being read, coming
-    from This PC so that no watch covers it yet, shows up by itself.
+    from This PC so that no watch covers it yet, shows up by itself. Windows
+    tells the watch set up just after of that file too, so the folder's own
+    time is checked apart: a read of the folder shown that says it began before
+    the folder's last change (played by the test) is followed by another.
 53. A word an input method types at once (its letters queued for the list
     together) goes into the filter box whole. A folder that fails to open
     leaves the filter of the folder still shown, and so does one that fails
     after taking over from another that was still loading.
 54. With a broken `rundll32.exe` in the shown folder, typing `rundll32` runs
     Windows' own program: no `Can't find`. A typed command's program is looked
-    up and started on a worker: the key press returns before its reply, and its
-    `Can't find` leaves the focus where it went meanwhile. A name
+    up and started on a worker: with the PATH's first folder on a server that
+    never answers, the key press returns within 100 ms and its `Can't find`
+    comes later, and that leaves the focus where it went meanwhile. A name
     that ends as a program's does and starts with `www.` is found as a web
     address, with `http://` in front; without the `www.` it is no program. A
     name with a blank after its period is no document's name.
@@ -1686,9 +1694,9 @@ result:
     what it held before them (a leak of one a round would be 25).
 69. The notes in a window that hasn't got them to write, another window's hold
     on their file played by a handle of the test's own: Ctrl+S there says why,
-    and so does "+", which makes no new note. Another note shown there leaves
-    the read two and a half seconds after the window came to the front: a
-    change written then is shown.
+    and so does "+", which makes no new note after one with text. Another
+    note shown there leaves the read two and a half seconds after the window
+    came to the front: a change written then is shown.
     Saved as UTF-16 through that handle and let go, they are not taken to
     write when they get the focus, the status bar says why, and the file is
     left as it is. So it is with UTF-8 text that holds characters the box
