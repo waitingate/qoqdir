@@ -5820,7 +5820,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     const std::wstring ends = dir + L"-ends", endsNamed = L"\\\\?\\" + ends;
     // Names some Windows take for devices, and names like them (5.4): which ones it takes depends on the version.
     const std::vector<std::wstring> deviceLike = {L"CON", L"com1", L"AUX", L"NUL", L"PRN", L"LPT1", L"aux.log",
-                                                  L"nul.txt", L"con.txt", L"CONx", L"COM0"};
+                                                  L"nul.txt", L"con.txt", L"CONx", L"COM0", L"LPT0"};
     auto removeEnds = [=] {
         for (const wchar_t* name : {L"\\report.", L"\\report", L"\\data.\\in_data_period.txt", L"\\data\\in_data.txt",
                                     L"\\console"})
@@ -5930,7 +5930,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                                            [&](const std::wstring& f) { return f.find(ends + L"\\") != std::wstring::npos; });
             return !cut && message() == L"Windows can't take a name that ends in a period or a blank";
         });
-    // A name Windows takes for a device (CON, com1; on older Windows "aux.log" too), which WSL or a checkout made on
+    // A name Windows takes for a device (CON, com1; on older Windows COM0 too), which WSL or a checkout made on
     // Linux can give a file: Windows' shell has no item for it either. One item was handed on by its path, which the
     // shell refuses, and the command did nothing without a word; with another item it went by name, and was done.
     // Now each of them does nothing, and the status bar says why (5.4).
@@ -6007,7 +6007,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(ends) && deviceSaid(L"CON");
         });
     // The shell refuses the path of an item whose name is a device's (ERROR_BAD_DEVICE) on the Windows this runs on
-    // for exactly the names deviceNameIn gives: it follows Windows' rules for a name on its own, which differ.
+    // for exactly the names Qoqdir refuses: those it asks the shell about in the root of Windows' drive. Which they
+    // are differs (Windows Server 2022's shell refuses "COM0", Windows 11's takes it).
     add(L"Windows' shell refuses an item by its path for exactly the names Qoqdir takes for devices' (5.4)",
         [=] {
             for (const std::wstring& name : deviceLike) writeFile(endsNamed + L"\\" + name);
@@ -6018,7 +6019,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 PIDLIST_ABSOLUTE id = nullptr;
                 HRESULT hr = SHParseDisplayName((ends + L"\\" + name).c_str(), nullptr, &id, 0, nullptr);
                 CoTaskMemFree(id);
-                bool shellRefuses = hr == HRESULT_FROM_WIN32(ERROR_BAD_DEVICE), ours = !deviceNameIn(name).empty();
+                std::vector<std::wstring> likely = deviceLikeNames(name);
+                bool shellRefuses = hr == HRESULT_FROM_WIN32(ERROR_BAD_DEVICE),
+                     ours = !likely.empty() && takenForDevice(likely[0]);
                 if (shellRefuses != ours)
                     wrong += name + (shellRefuses ? L": the shell refuses it, Qoqdir doesn't; "
                                                   : L": Qoqdir refuses it, the shell doesn't; ");

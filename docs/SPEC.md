@@ -469,11 +469,13 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   period or a blank". A drop there is refused, and such a folder has no
   change watch (F5 reads it again) and can't be bookmarked or saved as a tab.
 - A name Windows takes for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1`,
-  `LPT1`; on older Windows `aux.log` too), which WSL or a checkout made on Linux
+  `LPT1`; on older Windows `COM0` too), which WSL or a checkout made on Linux
   can give a file, has no item in Windows' shell either. The same commands do
   nothing with it, alone or with other items, and the status bar says
-  `Windows can't take "CON", a device's name`. Which names those are, Windows
-  says, asked about the name on its own.
+  `Windows can't take "CON", a device's name`. Which names those are, the
+  shell says: a name that could be one is asked about once, in the root of
+  Windows' own drive, where the shell refuses a device's name before it looks
+  for a file (not in the folder shown, whose server may not answer).
 - Click a column header to sort, and click again to reverse. Name and Type start A
   to Z, Date and Size start with the newest or largest. Numbers in names sort
   naturally (`file2` before `file10`), ties go by name, and Type sorts by the type
@@ -1149,8 +1151,9 @@ At least these, with concrete examples:
   from a command, comparing paths ignoring case, and which child of A leads
   to B (used to select the folder you came from), with `\\?\` in front of one
   or both. A name that ends in a period or a blank is found anywhere in a path
-  (`C:\data.\x`), and `.` and `..` are none (5.4). So is a device's name
-  (`C:\com1\y`), but not a share's server or share, nor behind `\\?\` (5.4).
+  (`C:\data.\x`), and `.` and `..` are none (5.4). So are names some Windows
+  take for a device's (`C:\com1\y`, `aux.log`), but not a share's server or
+  share, nor behind `\\?\` (5.4).
 - Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
   too), duplicates removed (letter case, trailing backslash), `.`, `-h`, `-?`,
   `--selftest`; unknown options (`-t` without `=` among them) are errors. The
@@ -1907,13 +1910,16 @@ has the commands):
   names, junctions, files another program holds, a file written every 10 ms,
   the clipboard held, 100,000 files and paths over 260 characters. On
   2026-12-05 each new step was seen failing on a break of the code it guards
-  (23 breaks; 22 caught by their own step). A read at every notice and a wait
+  (26 breaks; 25 caught by their own step). A read at every notice and a wait
   started again at every notice don't show with real writes, which Windows
   gathers into a few notices a second: the played burst (10) catches both.
   Two bugs came to light: Ctrl+V with the clipboard held waited up to 0.7 s
   and said nothing, and a file named `CON` did nothing on Delete without a
-  word, or went with another item (5.4). With 100,000 files a filter key
-  takes up to 0.3 s and a sort 0.2 s; 4.7's targets are for 10,000.
+  word, or went with another item (5.4). Told first by Windows' path rules,
+  device names were then asked of the shell, as GitHub's windows-2022 machine
+  showed the two differ there (its shell refuses `COM0`). With 100,000 files
+  a filter key takes up to 0.3 s and a sort 0.2 s; 4.7's targets are for
+  10,000.
 
 ### 7.6 By hand, before a release
 What no test may do, as it needs the screen, the keyboard and other people.

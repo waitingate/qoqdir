@@ -373,6 +373,29 @@ bool pasteInto(HWND owner, const std::wstring& dir, bool shortcuts) {
     return true;
 }
 
+namespace {
+// The shell's answers for names that could be a device's, asked on the UI thread (App::refused). Not a local static:
+// see typeCache.
+std::unordered_map<std::wstring, bool> deviceAnswers;
+}  // namespace
+
+bool takenForDevice(const std::wstring& name) {
+    // Asked with the name in the root of Windows' own drive, where no file of it needs to be: the shell's parse
+    // refuses a device's name (ERROR_BAD_DEVICE) before it looks for the file. Which names those are depends on the
+    // Windows version: Windows Server 2022's shell refuses "COM0", Windows 11's takes it.
+    auto [at, fresh] = deviceAnswers.try_emplace(toLower(name), false);
+    if (fresh) {
+        wchar_t windows[MAX_PATH] = {};
+        UINT n = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+        std::wstring root = n >= 3 && n < MAX_PATH ? std::wstring(windows, 3) : L"C:\\";
+        PIDLIST_ABSOLUTE id = nullptr;
+        at->second = SHParseDisplayName((root + name).c_str(), nullptr, &id, 0, nullptr) ==
+                     HRESULT_FROM_WIN32(ERROR_BAD_DEVICE);
+        CoTaskMemFree(id);
+    }
+    return at->second;
+}
+
 bool canPaste() {
     // Files, or items with no file path that Windows' Paste takes too: from inside a zip, on a phone, or attachments
     // another program offers as files.

@@ -2170,8 +2170,13 @@ bool App::refused(const std::wstring& path, const std::vector<Item>& items) {
         warn(L"Windows can't take a name that ends in a period or a blank");
         return true;
     }
-    std::wstring device = deviceNameIn(path);
-    for (size_t i = 0; device.empty() && i < items.size(); ++i) device = deviceNameIn(items[i].name);
+    std::wstring device;
+    auto check = [&](const std::wstring& p) {
+        for (const std::wstring& name : deviceLikeNames(p))
+            if (device.empty() && takenForDevice(name)) device = name;
+    };
+    check(path);
+    for (size_t i = 0; device.empty() && i < items.size(); ++i) check(items[i].name);
     if (!device.empty()) warn(L"Windows can't take \"" + device + L"\", a device's name");
     return !device.empty();
 }

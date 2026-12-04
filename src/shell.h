@@ -67,6 +67,9 @@ bool copyToClipboard(HWND owner, const std::wstring& dir, const std::vector<Item
 // shortcuts: "Paste shortcut". False: the clipboard is held open by another program, and nothing was pasted.
 bool pasteInto(HWND owner, const std::wstring& dir, bool shortcuts = false);
 bool canPaste();   // the clipboard holds something Paste puts in a folder
+// Whether this Windows' shell takes a name for a device's, as it does "CON" (one of deviceLikeNames), and so has no
+// item for a file of that name (5.4). Asks the shell once a name, in the root of Windows' drive, not the folder shown.
+bool takenForDevice(const std::wstring& name);
 // False when nothing was deleted: the user said No to Windows' question, or it failed.
 bool deleteItems(HWND owner, const std::wstring& dir, const std::vector<Item>& items, bool permanently);
 // Windows' own rename, Explorer's: it asks before "b (2).txt" when b.txt is taken, where IFileOperation::RenameItem

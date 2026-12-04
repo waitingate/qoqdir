@@ -210,12 +210,10 @@ std::wstring asNamed(const std::wstring& path) {
     return isUnc(path) ? L"\\\\?\\UNC\\" + path.substr(2) : L"\\\\?\\" + path;
 }
 
-std::wstring deviceNameIn(const std::wstring& path) {
-    if (isVerbatim(path) || path.starts_with(L"\\\\.\\")) return L"";   // there each name is taken as it is
-    // Which names those are depends on the Windows version (Windows 11 takes "aux.log" for a file), and the shell
-    // follows the path rules for a name on its own: GetFullPathName gives "\\.\CON" for it, asking no disk. A share's
-    // server and share are no names of files.
-    size_t from = 0;
+std::vector<std::wstring> deviceLikeNames(const std::wstring& path) {
+    std::vector<std::wstring> found;
+    if (isVerbatim(path) || path.starts_with(L"\\\\.\\")) return found;   // there each name is taken as it is
+    size_t from = 0;   // a share's server and share are no names of files
     if (isUnc(path)) {
         size_t share = path.find(L'\\', 2);
         from = share == path.npos ? path.size() : std::min(path.find(L'\\', share + 1), path.size());
@@ -224,11 +222,16 @@ std::wstring deviceNameIn(const std::wstring& path) {
         end = std::min(path.find(L'\\', from), path.size());
         std::wstring name = path.substr(from, end - from);
         if (name.empty() || name.find_first_of(L":/") != name.npos) continue;   // "C:", or a web link's: no file's
-        wchar_t full[16];
-        DWORD n = GetFullPathNameW(name.c_str(), 16, full, nullptr);
-        if (n > 4 && n < 16 && wcsncmp(full, L"\\\\.\\", 4) == 0) return name;
+        // What comes before the first period, as Windows reads a device's name: "con" in "con.txt".
+        std::wstring base = toLower(name.substr(0, name.find(L'.')));
+        bool numbered = base.size() == 4 && (base.starts_with(L"com") || base.starts_with(L"lpt")) &&
+                        ((base[3] >= L'0' && base[3] <= L'9') || base[3] == L'\u00B9' || base[3] == L'\u00B2' ||
+                         base[3] == L'\u00B3');
+        if (numbered || base == L"con" || base == L"prn" || base == L"aux" || base == L"nul" || base == L"conin$" ||
+            base == L"conout$" || base == L"clock$")
+            found.push_back(name);
     }
-    return L"";
+    return found;
 }
 
 // ---------------------------------------------------------------- typed text and the command line
