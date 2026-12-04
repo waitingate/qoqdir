@@ -3692,7 +3692,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             writeFile(stale);
             tree_.refreshFolder(tree_.bookmarks());
         },
-        [=, this] { return bookmarkNodes().find(L"was a folder") != std::wstring::npos; });
+        // And the shortcut can be read: a shortcut just made can be open in another program for a moment (the shell, a
+        // virus scanner), and a move onto one that can't be read starts nothing, which the next step would take for
+        // what it checks.
+        [=, this] {
+            std::optional<ShortcutTarget> target = shortcutTarget(path(L"Bookmarks\\was a folder.lnk"));
+            return bookmarkNodes().find(L"was a folder") != std::wstring::npos && target && target->folder;
+        });
     add(L"arrowing onto a bookmark that says folder but leads to a file starts nothing (5.6)",
         [=, this] {
             HTREEITEM node = one();
