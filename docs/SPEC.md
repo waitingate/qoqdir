@@ -1831,6 +1831,19 @@ has the commands):
   from the version's tag, with `scripts\release.ps1`, and attests there. Its
   SHA-256 goes in the release notes and in a file beside it, and Defender finds
   nothing in it.
+- Breaks on purpose: each rule of section 4, and the parts of 5.8, 5.12 and
+  5.13 that keep data safe, broken in a copy of the code by one small change
+  (a worker's job done on the window thread, a check or a wait left out, a
+  limit raised), and the checks run on each. On 2026-12-04, 99 of 120 breaks
+  were caught. 18 of the other 21 got steps and checks of their own, each seen
+  failing on its break; among them were steps that named a rule but did not
+  check it (a reply that comes as a message, whether its work was done on a
+  worker or not). Three are left: a speed step allows twice its target, so a
+  10,000-file read slowed from 0.1 to 1.6 s passes; subfolders put into the
+  tree all at once take 90 ms here, where no antivirus hooks each insert; and
+  Move or Copy picked items here done on the window thread, whose check would
+  need a box of Windows' own. A break that would open a menu or a box that
+  waits on the desktop was not made: those rules are in 7.6.
 
 ### 7.6 By hand, before a release
 What no test may do, as it needs the screen, the keyboard and other people.
@@ -1864,6 +1877,15 @@ Note what goes wrong, with the step:
    A click on the part lists them; one chosen is shown in its folder. The
    folder's empty-space menu has Move, Copy and Clear picked items while some
    are picked, and none of them after Clear.
+7. The focus back: with the focus in the filter box, another window clicked and
+   then Qoqdir's again, the focus is in the filter box (4.6).
+8. 10,000 files (a copy of a folder of that many): all selected, the right-click
+   menu, a drag and Delete each come within a few seconds (4.7). Shift+Delete
+   on a few asks with Windows' box before it deletes them for good (4.8).
+9. Undo: a file renamed, copied and deleted in Qoqdir; Ctrl+Z in an Explorer
+   window takes each back, the last first (5.8).
+10. A file dragged onto the notes with the right button leaves its path there
+    and opens no menu (5.12).
 
 ## 8. Build order
 
