@@ -38,6 +38,8 @@ struct App::SelfTest {
     std::wstring dir, logPath, note;
     int failures = 0;
     std::set<std::wstring> subBefore;   // what `sub` held before the paste step, so anything else can be named
+    // When each step began, in the crash log's own form of the time: a hang line it logged then names its step.
+    std::vector<std::pair<std::string, std::wstring>> began;
 };
 
 namespace {
@@ -224,6 +226,7 @@ long long binnedSize(const std::wstring& path, FILETIME since) {
 }  // namespace
 
 std::wstring App::prepareSelfTest() {
+    const ULONGLONG began = GetTickCount64();
     std::wstring root = testRoot(), mark = pasteMark(root);
     if (exists(mark)) {
         // The last run's paste may have brought in someone's files: its folder moves aside, whole. While that fails
@@ -255,6 +258,10 @@ std::wstring App::prepareSelfTest() {
     for (const wchar_t* name : {L"file1.txt", L"file2.txt", L"file10.txt", L"\u5831\u544A.pdf"})
         writeFile(joinPath(root, name));
     crashLogIn(root);   // a crash or hang from here on is logged in the test's folder
+    // A start that takes over 5 s before its window, as clearing a stopped run's 20,000 files and folders can, or a
+    // settings file on a stick that has to spin up: every run takes 6 s here, so that its first steps show the window
+    // is judged from its message loop on, not called "not responding" for the time before it was made (4.10).
+    while (GetTickCount64() - began < 6000) Sleep(50);
     return root;
 }
 
@@ -534,6 +541,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"at start, the status bar says F1 shows the keys (5.10)", nullptr,
         [=, this] { return message() == L"F1 shows the keys"; });
     add(L"shows a Chinese file name", nullptr, [=, this] { return listed(L"\u5831\u544A.pdf"); });
+    // The start took 6 s before the window was made (prepareSelfTest): its hang watch writes no line for that time.
+    add(L"a start that took 6 s before its window leaves no line in the crash log: the window is judged from its "
+        L"message loop on (4.10)",
+        nullptr, [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 2500 && !exists(path(L"qoqdir-crash.log"));
+        });
     add(L"the folder Qoqdir was started from is not kept open (its working folder is the system folder)", nullptr,
         [=, this] {
             wchar_t cwd[MAX_PATH] = {}, sys[MAX_PATH] = {};
@@ -7178,6 +7191,12 @@ void App::selfTestTick() {
             t.heldTick = 0;
             t.started = true;
             t.note.clear();
+            SYSTEMTIME now;
+            GetLocalTime(&now);
+            char stamp[24];
+            snprintf(stamp, sizeof stamp, "%04d-%02d-%02d %02d:%02d:%02d", now.wYear, now.wMonth, now.wDay, now.wHour,
+                     now.wMinute, now.wSecond);
+            t.began.emplace_back(stamp, s.name);
             t.busy = true;
             if (s.act) s.act();
             t.busy = false;
@@ -7210,7 +7229,13 @@ void App::selfTestTick() {
     for (size_t from = 0, end; from < logged.size(); from = end + 1) {
         end = std::min(logged.find('\n', from), logged.size());
         std::string line = logged.substr(from, end - from);
-        if (!line.empty()) selfTestLog(L"logged: " + std::wstring(line.begin(), line.end()) + L"\n");
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        // The step it was in: the last one to begin by the time of the line (no step begins while the window waits).
+        std::wstring during;
+        for (const auto& [when, name] : t.began)
+            if (when <= line.substr(0, 19)) during = name;
+        selfTestLog(L"logged: " + std::wstring(line.begin(), line.end()) + L"\n        (during: " + during + L")\n");
     }
     selfTestLog(t.failures ? std::to_wstring(t.failures) + L" step(s) FAILED\n" : L"all steps passed\n");
     if (exists(pasteMark(t.dir)))

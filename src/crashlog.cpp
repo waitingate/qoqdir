@@ -205,12 +205,14 @@ int walkStack(DWORD thread, DWORD64 (&frames)[24]) {
 }
 
 // Every second: once the window is hung, where its thread is, once per hang. The frames are named after the thread
-// runs again.
+// runs again. The first look comes a second after the window is made, with its message loop running: Windows counts
+// the time since the thread last asked for a message, which at the window's making holds all it did before (clearing
+// a stopped self-test's 20,000 files, a settings file on a stick that has to spin up), and called it not responding.
 DWORD WINAPI hangWatch(void*) {
     ULONG guard = 64 * 1024;   // room for onCrash's line should this thread overflow its stack (as the main one has)
     SetThreadStackGuarantee(&guard);
     bool said = false;
-    for (;; Sleep(1000)) {
+    for (Sleep(1000);; Sleep(1000)) {
         if (!IsWindow(g_watched)) return 0;
         if (!IsHungAppWindow(g_watched)) {
             said = false;

@@ -1228,8 +1228,8 @@ which users don't get. It runs the real app on a fresh test folder in `%TEMP%`
 through the app's own key handling and controls, never global input. It writes
 one line per step (`ok` or `FAIL`, with timings) to a log next to that folder,
 then the lines its crash log holds (each hang of 5 s, with where the window's
-thread was: the folder goes at the end), and exits with code 0 only if every
-step passed. It must:
+thread was and the step it came in: the folder goes at the end), and exits with
+code 0 only if every step passed. It must:
 - never take the focus (the window opens without activating), never beep, never
   show a window that waits for an answer, and never open an Explorer window
   (Windows' copy progress may flash up during copy steps);
@@ -1263,7 +1263,10 @@ The test folder starts with a few files (one with a Chinese name), a subfolder
 result:
 
 1. Start: the test folder shows the expected item count, the status bar says
-   "F1 shows the keys", and the Chinese name shows correctly.
+   "F1 shows the keys", and the Chinese name shows correctly. The start takes
+   6 s before the window is made (as clearing a stopped run's 20,000 files and
+   folders can), and the crash log gets no line for it: the window is judged
+   from its message loop on (4.10).
 2. Typing letters in the list moves the focus to the filter box and filters the
    list, and the status bar says so, this first time. Esc clears the filter and
    goes back to the list. (The first Backspace that goes up is said the same
