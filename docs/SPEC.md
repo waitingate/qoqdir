@@ -1227,7 +1227,9 @@ which users don't get. It runs the real app on a fresh test folder in `%TEMP%`
 (for example `%TEMP%\qoqdir-selftest`) and drives it from inside the process,
 through the app's own key handling and controls, never global input. It writes
 one line per step (`ok` or `FAIL`, with timings) to a log next to that folder,
-and exits with code 0 only if every step passed. It must:
+then the lines its crash log holds (each hang of 5 s, with where the window's
+thread was: the folder goes at the end), and exits with code 0 only if every
+step passed. It must:
 - never take the focus (the window opens without activating), never beep, never
   show a window that waits for an answer, and never open an Explorer window
   (Windows' copy progress may flash up during copy steps);

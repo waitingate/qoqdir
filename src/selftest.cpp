@@ -7203,6 +7203,15 @@ void App::selfTestTick() {
     }
 
     KillTimer(wnd_, kSelfTestTimer);
+    // What the run's crash log holds goes into its log before the folder goes: a hang of 5 s names where the window's
+    // thread was (4.10). The steps that make 10,000 files or folders, or show 1000 notes, can make one on a busy PC,
+    // and the 7 s hang step makes one.
+    std::string logged = fileText(joinPath(t.dir, L"qoqdir-crash.log"));   // a time, the version and DLL names: ASCII
+    for (size_t from = 0, end; from < logged.size(); from = end + 1) {
+        end = std::min(logged.find('\n', from), logged.size());
+        std::string line = logged.substr(from, end - from);
+        if (!line.empty()) selfTestLog(L"logged: " + std::wstring(line.begin(), line.end()) + L"\n");
+    }
     selfTestLog(t.failures ? std::to_wstring(t.failures) + L" step(s) FAILED\n" : L"all steps passed\n");
     if (exists(pasteMark(t.dir)))
         selfTestLog(L"its paste may have brought in files that aren't the test's: the test folder stays, and the next "
