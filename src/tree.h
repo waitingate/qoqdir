@@ -50,6 +50,7 @@ public:
     bool onNotify(NMHDR* nm, std::wstring* open, bool* shortcut, bool* keyed);
 
 private:
+    friend class App;   // its self-test plays a read that waits on a server (startWorker)
     HTREEITEM add(HTREEITEM parent, const std::wstring& path, const std::wstring& text, int icon, bool shortcut = false,
                   HTREEITEM after = TVI_LAST);   // a bookmark shortcut gets no expand arrow
     void startReading(HTREEITEM node);

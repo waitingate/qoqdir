@@ -2290,6 +2290,7 @@ void App::showStatus() {
 
 void App::warn(const std::wstring& text) {
     setMessage(text);
+    ++beeps_;
     if (!selfTest_) MessageBeep(MB_ICONWARNING);   // self-tests trigger errors on purpose; keep them quiet
 }
 

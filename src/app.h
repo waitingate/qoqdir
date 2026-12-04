@@ -374,6 +374,7 @@ private:
     int bookmarksDone_ = 0;   // Bookmark this folder's replies, done with (self-test)
     int tabSavesDone_ = 0;    // Ctrl+S's replies, done with (self-test)
     int tabReadsDone_ = 0;    // Ctrl+O's replies, done with (self-test)
+    int beeps_ = 0;           // warn()'s beeps, counted in a self-test too, which makes no sound (self-test)
 
     struct Rename {                 // done after the edit box has closed
         std::wstring path, name;

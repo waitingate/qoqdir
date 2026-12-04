@@ -1200,6 +1200,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"tabs " + tabs + L", status bar " + parts.substr(0, 80);
             return tabs.find(L"|1|+|") != std::wstring::npos && parts.find(L"|2 items picked|") != std::wstring::npos;
         });
+    // A Move or Copy of them that Windows' copy engine gave up (Cancel or Skip in its box) leaves them picked (5.13).
+    // The engine's box would wait on the desktop: its worker's reply that it gave up is the test's.
+    add(L"a Move or Copy of them that Windows gave up leaves them picked (5.13)",
+        [=, this] {
+            std::vector<std::wstring> names;
+            for (const PickedItem& item : picked_) names.push_back(item.name);
+            putting_ = true;
+            post(wnd_, WM_APP_PUT, 0, std::make_unique<PutDone>(PutDone{names}));
+        },
+        [=, this] { return !putting_ && picked_.size() == 2 && pickedSays() == L"2 items picked"; });
     add(L"(the folder picked shown)", [=, this] { open(path(L"picked"), Nav::New); },
         [=, this] { return at(path(L"picked")); });
     add(L"Copy picked items here copies them into the folder shown, with Windows' copy engine on a worker; then none "
@@ -1273,7 +1283,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")) && !exists(path(L"dragto"));
         });
     add(L"filter + Enter opens a folder, which starts unfiltered (5.4)",
-        [=, this] { selfTestType(L"sub"); selfTestKey(VK_RETURN); },
+        [=, this] {
+            // What the keys met, for when it fails: where the focus was, and the item the filter left focused.
+            bool inList = GetFocus() == list_.hwnd();
+            selfTestType(L"sub");
+            selfTest_->note = std::wstring(inList ? L"typed in the list" : L"typed elsewhere") + L", Enter on \"" +
+                              list_.focusedName() + L"\"";
+            selfTestKey(VK_RETURN);
+        },
         [=, this] { return at(path(L"sub")) && windowText(filter_).empty(); });
     add(L"Ctrl+V pastes with the Windows copy engine",
         [=, this] {
@@ -1413,6 +1430,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             refresh();
         },
         [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    // New folder's reply that comes in a later visit to its folder (on a slow share the user went on and came back)
+    // leaves that visit as it is: no name box opens there (4.6). The late reply is the test's, posted as its worker
+    // posts one, after the list went to sub and back.
+    auto madeVisit = std::make_shared<std::pair<UINT, int>>();   // the visit it was asked in, and the replies before
+    add(L"(a folder to name)",
+        [=, this] {
+            CreateDirectoryW(path(L"late").c_str(), nullptr);
+            refresh();
+        },
+        [=, this] { return idle() && listed(L"late"); });
+    add(L"(the list to sub)",
+        [=, this] {
+            *madeVisit = {list_.visit(), newFoldersDone_};
+            open(path(L"sub"), Nav::New);
+        },
+        [=, this] { return at(path(L"sub")); });
+    add(L"(and back: a later visit to the folder)", [=, this] { goBack(); }, [=, this] { return at(dir) && listed(L"late"); });
+    add(L"New folder's reply in a later visit to its folder opens no name box there (4.6)",
+        [=, this] { post(wnd_, WM_APP_NEWFOLDER, 0, std::make_unique<FolderMade>(FolderMade{madeVisit->first, L"late"})); },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 600 && newFoldersDone_ == madeVisit->second + 1 && idle() &&
+                   !list_.renaming();
+        });
+    add(L"(remove that folder)",
+        [=, this] {
+            cancelRename();
+            RemoveDirectoryW(path(L"late").c_str());
+            refresh();
+        },
+        [=, this] { return idle() && !listed(L"late"); });
     // A click on a column header sorts by it (5.4): names and types start A to Z, dates and sizes with the newest or
     // largest, and a second click on the same column turns the order round. The list's own notice, as a click sends it.
     auto sortsSeen = std::make_shared<std::wstring>();
@@ -1468,6 +1515,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return list_.renaming() && editText() == L"file1.txt"; });
     add(L"(cancel that rename)", [=, this] { cancelRename(); },
         [=, this] { return !list_.renaming(); });
+    // Renamed to its own name, or to none, an item stays as it is: nothing goes to Windows (4.8), which would ask about
+    // an empty name in a box. What the box's close handed on is taken back at once, so a build that hands it on shows
+    // no box either.
+    auto handedOn = std::make_shared<std::wstring>();
+    add(L"a rename to the same name, or to an empty one, does nothing (4.8)",
+        [=, this] {
+            handedOn->clear();
+            for (const wchar_t* typed : {L"file1.txt", L""}) {
+                SetFocus(list_.hwnd());
+                list_.select({L"file1.txt"}, L"file1.txt");
+                selfTestKey(VK_F2);
+                SetWindowTextW(ListView_GetEditControl(list_.hwnd()), typed);
+                selfTestKey(VK_RETURN);
+                if (!rename_.path.empty()) *handedOn += L"\"" + std::wstring(typed) + L"\" ";
+                rename_ = {};
+            }
+            selfTest_->note = handedOn->empty() ? L"nothing handed on" : L"handed on: " + *handedOn;
+        },
+        [=, this] { return handedOn->empty() && !list_.renaming() && exists(path(L"file1.txt")); });
     // The menu is modal, and a reload can land while it is open: one with a new file above the item the menu is for
     // keeps that item selected, a row further down.
     auto menu = std::make_shared<MenuItems>();
@@ -1600,6 +1666,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             writeFile(path(L"external.txt"));
         },
         [=, this] { return idle() && listed(L"external.txt") && list_.focusedName() == L"file1.txt"; });
+    // A burst of changes is read once, not once for each (4.5): the folder is read again once each 0.4 s at most. Here
+    // the folder's watch tells of a change at every tick of the window's timer for a second, played by the test:
+    // Windows itself sends one notice for many changes made at once, so files made by the test would not show it.
+    auto burst = std::make_shared<std::pair<int, int>>();   // the notices so far, and the reads before them
+    add(L"(an empty folder for a burst of changes)",
+        [=, this] {
+            CreateDirectoryW(path(L"burst").c_str(), nullptr);
+            open(path(L"burst"), Nav::New);
+        },
+        [=, this] { return at(path(L"burst")) && list_.count() == 0; });
+    add(L"twenty notices of a change in one second read the folder again a few times, not once for each (4.5)",
+        [=, this] { *burst = {0, loadsDone_}; },
+        [=, this] {
+            if (burst->first < 20) {
+                ++burst->first;
+                onFolderChanged();
+            }
+            int reads = loadsDone_ - burst->second;
+            selfTest_->note = std::to_wstring(burst->first) + L" notices, " + std::to_wstring(reads) + L" read(s)";
+            return burst->first == 20 && idle() && !refreshQueued_ && reads <= 5;
+        });
+    add(L"(back, and remove that folder)", [=, this] { open(dir, Nav::New); },
+        [=, this] {
+            if (at(dir) && exists(path(L"burst"))) deleteTree(path(L"burst"));
+            return at(dir) && !exists(path(L"burst"));
+        });
     add(L"opening a folder", [=, this] { CreateDirectoryW(path(L"gone").c_str(), nullptr); open(path(L"gone"), Nav::New); },
         [=, this] { return at(path(L"gone")); });
     add(L"...that another program deletes stays in its tab, shown as not available",
@@ -1619,6 +1711,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    statusHas(L"not available");
         });
     add(L"F5 tries again once it is back", [=, this] { CreateDirectoryW(path(L"gone").c_str(), nullptr); selfTestKey(VK_F5); },
+        [=, this] { return at(path(L"gone")) && list_.shows(path(L"gone")) && !statusHas(L"not available"); });
+    add(L"...and one that another program renames is shown as not available too (4.5)",
+        [=, this] { MoveFileW(path(L"gone").c_str(), path(L"gone2").c_str()); },
+        [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); });
+    add(L"(its name back, and F5 shows it)",
+        [=, this] {
+            MoveFileW(path(L"gone2").c_str(), path(L"gone").c_str());
+            selfTestKey(VK_F5);
+        },
         [=, this] { return at(path(L"gone")) && list_.shows(path(L"gone")) && !statusHas(L"not available"); });
     add(L"(back up to the test folder)", [=, this] { SetFocus(list_.hwnd()); selfTestKey(VK_BACK); }, [=, this] { return at(dir); });
     add(L"Ctrl+T opens a tab of the same folder", [=, this] { selfTestKey('T', true); },
@@ -2362,6 +2463,21 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(path(L"Bookmarks")) && !refreshQueued_ && generation_ == *readsBefore + 2;
         });
     backHome(L"(back to the test folder)");
+    // It beeps only for what the user did wrong (4.9): counted here, as a self-test is kept quiet.
+    auto beepsBefore = std::make_shared<int>(0);
+    add(L"what works says so without a beep: F5 says Refreshed (4.9)",
+        [=, this] {
+            *beepsBefore = beeps_;
+            SetFocus(list_.hwnd());
+            selfTestKey(VK_F5);
+        },
+        [=, this] { return at(dir) && message() == L"Refreshed" && beeps_ == *beepsBefore; });
+    add(L"...and a typed folder that can't be opened leaves the tab where it was and says why, with one beep (4.3, 4.9)",
+        [=, this] {
+            *beepsBefore = beeps_;
+            goTo(path(L"no such folder"));
+        },
+        [=, this] { return at(dir) && statusHas(L"no such folder") && beeps_ == *beepsBefore + 1; });
     add(L"a command that does not exist says Can't find",
         [=, this] { goTo(L"no-such-program-qoqdir"); },
         [=, this] {
@@ -2851,6 +2967,34 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    // Properties, a drag out of the list and the end of a rename ask the server first too: each asks Windows about the
+    // folder on the window thread (4.1). Properties is for the folder the tab shows: here the tab is on that share too.
+    add(L"...and so does Alt+Enter on a file there (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.12\\share", true);
+            tab().path = L"\\\\192.0.2.12\\share";
+            selfTestKey(VK_RETURN, false, false, true);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.12\\share"); });
+    add(L"...and a drag of a file out of the list there (4.1)",
+        [=, this] {
+            tab().path = dir;
+            deadShare(L"\\\\192.0.2.13\\share", true);
+            NMLISTVIEW begin{};
+            begin.hdr.hwndFrom = list_.hwnd();
+            begin.hdr.idFrom = UINT_PTR(GetDlgCtrlID(list_.hwnd()));
+            begin.hdr.code = LVN_BEGINDRAG;
+            begin.iItem = 0;
+            onNotify(&begin.hdr);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.13\\share"); });
+    add(L"...and the end of a rename there (4.1)",
+        [=, this] {
+            deadShare(L"\\\\192.0.2.14\\share", true);
+            rename_ = {L"\\\\192.0.2.14\\share\\a.txt", L"b.txt", list_.visit()};
+            PostMessageW(wnd_, WM_APP_RENAME, 0, 0);
+        },
+        [=] { return answeredSoon(L"\\\\192.0.2.14\\share"); });
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
     add(L"a shortcut to a folder that is gone says so here (no Windows dialog)",
         [=, this] {
@@ -3339,6 +3483,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             listDrop_->DragLeave();
         },
         [=, this] { return selfTest_->note == L"refused"; });
+    // A drag that can only make shortcuts moves and copies nothing: a shortcut may go anywhere, also into the folder its
+    // file is in (4.8). No drop: Windows would make the shortcut.
+    add(L"a drag that can only make shortcuts is let through, also over the folder its file is in (4.8)",
+        [=, this] {
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            if (!data) return noData();
+            DWORD effect = DROPEFFECT_LINK;
+            listDrop_->DragEnter(data.get(), MK_LBUTTON, rowPoint(L"file1.txt"), &effect);
+            selfTest_->note = effect == DROPEFFECT_LINK ? L"taken" : L"refused";
+            listDrop_->DragLeave();
+        },
+        [=, this] { return selfTest_->note == L"taken"; });
     // While a drop would ask, the drag's tip says so, with no icon, not Windows' "Move to" with its arrow. With Ctrl
     // held it is the folder's own, which it writes again as the drag moves. No drop here: it would ask (5.8).
     auto tipsRight = std::make_shared<bool>(false);
@@ -3410,6 +3566,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return tabs_.size() == 2 && samePath(tabs_[size_t(active_) + 1].path, path(L"sub")) && at(dir); });
     add(L"(close that tab)", [=, this] { closeTab(active_ + 1); }, [=, this] { return idle() && tabs_.size() == 1; });
+    // So do Open in new window and Open on a folder's menu: here, not in Explorer (4.4). Picked as the menu would pick
+    // them (the self-test opens no menu).
+    add(L"Open in new window on a folder's menu opens it in a background tab, and Open opens it here (4.4)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            list_.select({L"sub"}, L"sub");
+            size_t before = tabs_.size();
+            bool opened = itemVerb(L"opennewwindow", menuItems()) && tabs_.size() == before + 1 &&
+                          samePath(tabs_.back().path, path(L"sub"));
+            selfTest_->note = opened ? L"" : L"no background tab";
+            itemVerb(L"open", menuItems());
+        },
+        [=, this] { return selfTest_->note.empty() && at(path(L"sub")); });
+    add(L"(back, and close that tab)",
+        [=, this] {
+            open(dir, Nav::New);
+            if (tabs_.size() > 1) closeTab(int(tabs_.size()) - 1);
+        },
+        [=, this] { return at(dir) && tabs_.size() == 1; });
     add(L"middle-click in the tree opens a new background tab",
         [=, this] {
             RECT r{};
@@ -3832,6 +4007,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return shown == 10000 && longestWait < 500;   // they go in a part at a time (4.7)
         },
         10000);
+    // A tree folder is read on a worker (4.1): one on a server that stopped answering takes Windows' timeout. Played by
+    // the test: a read of Bookmarks that takes a second and a half, then fails (the tree keeps what it shows), while the
+    // window keeps answering. Not while a read of Bookmarks is out, which this one would take the place of.
+    add(L"(no read of Bookmarks out)", nullptr, [=, this] { return !tree_.readingBookmarks(); });
+    add(L"a tree folder's read that waits on its server never holds the window (4.1)",
+        [=, this] {
+            lastTick = nowMs();
+            longestWait = 0;
+            tree_.startWorker(TreeView_GetRoot(tree_.hwnd()), [](TreeBatch& batch) {
+                Sleep(1500);
+                batch.failed = true;
+            });
+        },
+        [=, this] {
+            longestWait = std::max(longestWait, nowMs() - lastTick);
+            lastTick = nowMs();
+            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
+            return GetTickCount64() - selfTest_->startTick >= 1500 && !tree_.readingBookmarks() && longestWait < 500;
+        });
     backHome(L"(back to the test folder)");
 
     // A DLL Windows loads by name, for Qoqdir or a shell extension in it, comes from System32 only: one planted beside
@@ -4060,6 +4254,41 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             return *stays && keyMs < 4000 && message() == L"Can't reach \\\\192.0.2.10\\share\\Tabs, so the tabs are not saved";
+        });
+    // A save still writing (Ctrl+S's, or another window's, held up by a server that stopped meanwhile) is waited for
+    // 3 s at most, then the window stays (4.1). Played by a thread of the test's own that holds the Tabs folder's lock:
+    // the close's save runs on the window thread, which can take a lock it holds itself again.
+    struct HeldLock {
+        HANDLE held = CreateEventW(nullptr, TRUE, FALSE, nullptr), done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        ~HeldLock() {
+            CloseHandle(held);
+            CloseHandle(done);
+        }
+    };
+    auto tabsHeld = std::make_shared<HeldLock>();
+    add(L"Yes at a close waits 3 s at most for a save of the tabs still writing, then keeps the window (4.1, 5.7)",
+        [=, this] {
+            inBackground([tabsHeld, name = tabSaveLock(path(L"Bookmarks\\Tabs"))] {
+                HANDLE lock = CreateMutexW(nullptr, FALSE, name.c_str());
+                if (lock) WaitForSingleObject(lock, 0);
+                SetEvent(tabsHeld->held);
+                WaitForSingleObject(tabsHeld->done, 15000);
+                if (lock) {
+                    ReleaseMutex(lock);
+                    CloseHandle(lock);
+                }
+            });
+            WaitForSingleObject(tabsHeld->held, 2000);
+            setMessage(L"");
+            t0 = nowMs();
+            *stays = !closeWith(IDYES);
+            keyMs = nowMs() - t0;
+            SetEvent(tabsHeld->done);
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] {
+            return *stays && keyMs >= 2500 && keyMs < 4500 && message() == L"Can't save every tab in Bookmarks\\Tabs" &&
+                   !exists(path(L"Bookmarks\\Tabs"));
         });
     // Two saves at once, as Ctrl+S on a worker and then closing with "Save these tabs?" answered Yes: the later one
     // waits for the first and then replaces what it wrote, so none of the first's shortcuts are left over (5.7).

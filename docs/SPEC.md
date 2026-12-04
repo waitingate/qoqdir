@@ -1226,7 +1226,7 @@ and exits with code 0 only if every step passed. It must:
 - use the documentation address `192.0.2.1` for an unreachable network (nothing
   ever answers there), and start the steps that cancel such a load while it is
   still running. A step that must wait on such a server uses one no step before
-  it has asked (`192.0.2.2` to `192.0.2.11`): for half a minute or so after
+  it has asked (`192.0.2.2` to `192.0.2.14`): for half a minute or so after
   Windows gives up on a server, it answers for that one at once;
 - give each step a timeout and carry on after a failed step, but stop before a
   step while the list shows the folder the test folder is in: after a failed
@@ -1265,11 +1265,13 @@ result:
 6. Backspace goes up and selects `sub`. Alt+Left goes back, Alt+Right forward.
 7. Ctrl+Shift+N creates "New folder" in rename mode. Typing a name and Enter
    renames it, and the new name is selected. With a "New folder" there
-   already, it makes "New folder (2)".
+   already, it makes "New folder (2)". Its reply that comes in a later visit
+   to the folder (the list went on and came back meanwhile) opens no name box.
 8. F2 on `name.txt` selects only `name`, and typing a new name keeps `.txt`.
    Rename on the item menu (picked as the menu would pick it), with the focus
    moved off the selected file as Ctrl+Down moves it, renames the selected file,
-   and so does F2.
+   and so does F2. Its own name, or none, typed in the box goes nowhere: no
+   rename is handed to Windows.
 9. Delete sends the file to the Recycle Bin (it holds one item more) and it
    leaves the list. A Delete
    that is done after the tab went on to `sub` leaves `sub` as it is: nothing
@@ -1278,13 +1280,19 @@ result:
    selects what followed the deleted items. Delete on a tree node's menu returns
    at once, and the folder goes to the Recycle Bin on a worker.
 10. Another program creates a file in the shown folder: it shows up by itself.
+    Twenty notices of a change from the folder's watch in one second read it
+    again a few times, not once each (played by the test: Windows sends one
+    notice for many changes made at once).
 11. Another program deletes the shown folder: the tab stays on it with an empty
     list and the "not available … (F5 tries again)" message. The folder comes
-    back, and F5 shows it again without the message.
+    back, and F5 shows it again without the message. So it is when another
+    program renames the folder.
 12. Ctrl+T opens a second tab; Ctrl+W goes back to one tab on the same folder.
-13. Typing a missing path and Enter gives an error in the status bar, and the tab
-    stays where it was. Enter on only blanks and quotes goes nowhere: the path
-    is back in the address bar and the list has the focus.
+13. Typing a missing path and Enter gives an error in the status bar, with one
+    beep, and the tab stays where it was; F5's "Refreshed" comes with none (the
+    beeps are counted: a self-test makes no sound). Enter on only blanks and
+    quotes goes nowhere: the path is back in the address bar and the list has
+    the focus.
 14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
     front, which the address bar then shows the plain way. A folder named
     `data.` opens typed with `\\?\` in front (not `data`). Beside a `data`,
@@ -1310,10 +1318,11 @@ result:
     dragging a file over the tab together return within 100 ms. With the list
     showing a network folder that stopped answering after it was read (set
     directly too), Ctrl+Shift+N keeps the window answering: for a second the
-    timer's ticks never wait half a second. There Ctrl+V, Ctrl+C on a file and
-    the menu of the list's empty space each ask the server first and give up
-    within 1.5 s, naming it, and a file dragged over the list is refused within
-    100 ms. Once Windows gives up on the share,
+    timer's ticks never wait half a second. There Ctrl+V, Ctrl+C on a file,
+    the menu of the list's empty space, Alt+Enter on a file, a drag of a file
+    out of the list and the end of a rename each ask the server first and give
+    up within 1.5 s, naming it, and a file dragged over the list is refused
+    within 100 ms. Once Windows gives up on the share,
     the reply says why in the status bar, before any later step. A tab whose
     folder was shown, on a share whose server stopped answering since, refuses
     a file dragged over it within 100 ms while a worker asks that server; it
@@ -1366,7 +1375,8 @@ result:
     A file dropped on the folder `sub` in the list goes into it, and the row
     lights up while the file is over it. A drag that carries `sub`, made as any
     program's would be, takes the row of another folder, but not `sub`'s own,
-    nor a file's row or the tab of the test folder.
+    nor a file's row or the tab of the test folder. A drag that can only make
+    shortcuts is let through, also over the folder its file is in.
     While a drop on `sub` would ask, the drag's tip says "Copy or move to sub"
     with no icon; with Ctrl held it is Windows' own "Copy to sub", and once the
     drag has left there is none. Over the column header the drag goes to the
@@ -1480,7 +1490,9 @@ result:
     address, with `http://` in front; without the `www.` it is no program. A
     name with a blank after its period is no document's name.
 55. Expanding a tree folder with 10,000 subfolders: all are shown, and the window
-    never waits half a second.
+    never waits half a second. A tree folder's read that takes a second and a
+    half, as one on a server slow to answer does (played by the test), never
+    holds the window either.
 56. The colours for a high-contrast theme (applied directly: the test never
     switches the user's theme) replace the soft gray in the window, list and tree,
     and the gray comes back after.
@@ -1542,7 +1554,9 @@ result:
     bar's drop target, one of them picked already, make two picked, counted at
     its right end as "2 items picked"; the drop is answered as a link, the
     files stay where they are, and while picked items are dragged out a drop
-    there is refused. Copy picked items here copies both, from two folders,
+    there is refused. A Move or Copy of them that Windows' copy engine gave up
+    (its worker's reply, the test's: the engine's box would wait) leaves them
+    picked. Copy picked items here copies both, from two folders,
     into the folder shown, on a worker, and then none are picked and the right
     end is gone; chosen for a folder no longer shown, it copies nothing there.
     Move picked items here moves them. What their drag carries, dropped on the
