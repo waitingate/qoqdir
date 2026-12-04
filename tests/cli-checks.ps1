@@ -95,10 +95,12 @@ public class QoqdirHelp {
     }, IntPtr.Zero);
     return found;
   }
-  // How long Windows takes to give up on a path's server, up to capMs: it may go on, on a thread nothing waits for.
-  public static long GiveUpMs(string path, int capMs) {
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern uint SearchPath(string dir, string file, string ext, uint n, StringBuilder found, IntPtr part);
+  // How long a program's lookup in a folder takes, as Qoqdir looks one up on the PATH, up to capMs: in a folder on a
+  // server that never answers, as long as Windows takes to give up on it. It may go on, on a thread nothing waits for.
+  public static long LookupMs(string dir, int capMs) {
     var clock = System.Diagnostics.Stopwatch.StartNew();
-    var t = new System.Threading.Thread(() => { try { System.IO.Directory.Exists(path); } catch { } });
+    var t = new System.Threading.Thread(() => { SearchPath(dir, "qoqdir-no-such-program", ".exe", 260, new StringBuilder(260), IntPtr.Zero); });
     t.IsBackground = true; t.Start();
     return t.Join(capMs) ? clock.ElapsedMilliseconds : capMs;
   }
@@ -396,7 +398,7 @@ Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$'
 # minute after Windows gives up on one, it answers for that one at once, and a run of these checks just before would
 # have it so.
 $servers = @(Get-Random -InputObject (100..254) -Count 9 | ForEach-Object { "\\192.0.2.$_\share" })
-$gaveUpMs = [QoqdirHelp]::GiveUpMs("$($servers[0])\x", 3000)
+$gaveUpMs = [QoqdirHelp]::LookupMs($servers[0], 3000)
 $asked = [Math]::Min(8, [int][Math]::Ceiling(3000.0 / [Math]::Max($gaveUpMs, 1)))
 $savedPath = $env:PATH
 $env:PATH = ($servers[1..$asked] -join ';') + ';' + $env:PATH
@@ -409,12 +411,14 @@ if (-not $p.HasExited) {
   [void]$p.CloseMainWindow()
 }
 $gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($window) } 3000
-Start-Sleep -Milliseconds 1000   # a process that doesn't wait for its worker has ended by now
-$p.Refresh(); $stayed = -not $p.HasExited
+$afterWindow = [Diagnostics.Stopwatch]::StartNew()
+# A process that doesn't wait for its worker ends within that second.
+$stayed = -not (WaitFor { $p.Refresh(); $p.HasExited } 1000)
 $ended = $p.WaitForExit(120000)
+$lived = $afterWindow.ElapsedMilliseconds   # how long the process lived after its window
 if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
 Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
-  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a server took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }) to give up, $asked on the PATH)"
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); a lookup there took $(if ($gaveUpMs -ge 3000) { 'over 3 s' } else { "$gaveUpMs ms" }), $asked on the PATH, the process went $lived ms after its window)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
