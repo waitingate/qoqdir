@@ -9,6 +9,30 @@
 namespace {
 const wchar_t* const kColumns[] = {L"Name", L"Date modified", L"Type", L"Size"};
 constexpr int kColumnCount = 4;
+
+// The strip in front of the rows, an icon wide, is empty space, as is the space below the last row: pressed there,
+// the mouse draws Windows' box that picks the files it touches, and over it, it lights no row (5.4). It is a frame
+// the list gets left of its rows and its column header, so "Name" stays over the icons; the mouse there is the
+// list's, left of all its rows.
+LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    LRESULT r = DefSubclassProc(h, msg, wp, lp);
+    int strip = GetSystemMetrics(SM_CXSMICON);
+    if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first
+    if (msg == WM_NCHITTEST && r == HTNOWHERE) r = HTCLIENT;
+    if (msg == WM_NCPAINT) {   // the list's colour, and the header's beside the header
+        RECT all{}, header{};
+        GetWindowRect(h, &all);
+        GetWindowRect(ListView_GetHeader(h), &header);
+        RECT part{0, 0, strip, all.bottom - all.top};
+        HDC dc = GetWindowDC(h);
+        SetDCBrushColor(dc, ListView_GetBkColor(h));
+        FillRect(dc, &part, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        part.bottom = header.bottom - all.top;
+        FillRect(dc, &part, GetSysColorBrush(COLOR_BTNFACE));
+        ReleaseDC(h, dc);
+    }
+    return r;
+}
 }  // namespace
 
 // ---------------------------------------------------------------- contents
@@ -24,6 +48,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetExtendedListViewStyle(lv_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
+    SetWindowSubclass(lv_, stripProc, 1, 0);
     // The column header in Windows' plain flat look: a light gray that goes with the list's (the themed one is white).
     HWND header = ListView_GetHeader(lv_);
     setTheme(header, L"", L"");

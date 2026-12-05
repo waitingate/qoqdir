@@ -3790,6 +3790,63 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return tabs_.size() == 2 && samePath(tabs_[size_t(active_) + 1].path, path(L"sub")) && at(dir); });
     add(L"(close that tab)", [=, this] { closeTab(active_ + 1); }, [=, this] { return idle() && tabs_.size() == 1; });
+    // The strip in front of the rows is the list's, left of all its rows (5.4): asked what is there, the list says it
+    // is its own, and a click there picks nothing, as one below the last row does, where one on a file's icon picks
+    // that file. The button's release waits in the queue as it goes down, so the list takes it for a click. The box a
+    // drag from the strip draws follows the real mouse: checked by hand (7.6).
+    add(L"the strip in front of the rows is the list's: a click there picks nothing, one on an icon picks its "
+        L"file (5.4)",
+        [=, this] {
+            HWND lv = list_.hwnd();
+            RECT all{}, icon{};
+            POINT origin{};
+            GetWindowRect(lv, &all);
+            ClientToScreen(lv, &origin);
+            ListView_GetItemRect(lv, 1, &icon, LVIR_ICON);
+            int middle = (all.left - origin.x) / 2, y = (icon.top + icon.bottom) / 2;   // the strip's middle, at row 1
+            auto click = [lv, y](int x) {
+                PostMessageW(lv, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
+                SendMessageW(lv, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(x, y));
+                std::wstring picked;
+                for (int i = -1; (i = ListView_GetNextItem(lv, i, LVNI_SELECTED)) >= 0;) picked += L" " + std::to_wstring(i);
+                return picked.empty() ? std::wstring(L" none") : picked;
+            };
+            ListView_SetItemState(lv, 0, LVIS_SELECTED, LVIS_SELECTED);
+            bool own = SendMessageW(lv, WM_NCHITTEST, 0, MAKELPARAM(origin.x + middle, origin.y + y)) == HTCLIENT;
+            selfTest_->note = std::wstring(own ? L"the list's" : L"not the list's") + L", strip" + click(middle);
+            selfTest_->note += L", icon" + click(icon.left + 4);
+        },
+        [=, this] { return list_.count() > 1 && selfTest_->note == L"the list's, strip none, icon 1"; });
+    // Drawn into a bitmap, the column header's "Name" starts a few pixels right of where the icons do, and "Type" as
+    // far right of where its column does (5.4): the first dark pixel is where a header's text starts.
+    add(L"the column header's \"Name\" starts over the icons, and \"Type\" over its column (5.4)", nullptr,
+        [=, this] {
+            HWND lv = list_.hwnd(), header = ListView_GetHeader(lv);
+            RECT rc{}, icon{}, type{};
+            GetClientRect(header, &rc);
+            ListView_GetItemRect(lv, 0, &icon, LVIR_ICON);
+            Header_GetItemRect(header, 2, &type);
+            HDC screen = GetDC(header);
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            SendMessageW(header, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+            auto textAt = [&](int from) {
+                for (int x = from; x < rc.right; ++x)
+                    for (int y = 0; y < rc.bottom; ++y)
+                        if (COLORREF c = GetPixel(dc, x, y); GetRValue(c) + GetGValue(c) + GetBValue(c) < 300) return x;
+                return -1;
+            };
+            int name = textAt(0) - icon.left, typeText = textAt(type.left) - type.left;
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(header, screen);
+            selfTest_->note = L"Name " + std::to_wstring(name) + L" px right of the icons, Type " +
+                              std::to_wstring(typeText) + L" px right of its column";
+            int most = scale(8, dpi_);
+            return list_.count() > 0 && name >= 0 && name <= most && typeText >= 0 && typeText <= most;
+        });
     // So do Open in new window and Open on a folder's menu: here, not in Explorer (4.4). Picked as the menu would pick
     // them (the self-test opens no menu).
     add(L"Open in new window on a folder's menu opens it in a background tab, and Open opens it here (4.4)",

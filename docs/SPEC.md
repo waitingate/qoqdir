@@ -521,6 +521,14 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   - several folders open in new background tabs, one each;
   - Ctrl+Enter or Ctrl+double-click opens folders in new background tabs.
 - Middle-click on a folder opens it in a new background tab.
+- In front of the rows and the column header is a blank strip, an icon wide.
+  It is the list's empty space, as the space below the last row is: pressed
+  there and moved, the mouse draws Windows' box, which picks the files it
+  touches. A click there picks nothing, a double-click opens nothing, a
+  right-click gives the folder's menu, and the pointer over it lights no row.
+  Rows meet edge to edge, as in Windows' own list, so there is no space between
+  them. The header's "Name" stands over the icons, as each other header stands
+  over its column.
 - The status bar shows `N items` (`N items (of M)` when filtered) and, with a
   selection, `K selected  <total size of the selected files>`.
 - Ctrl+Shift+C copies the full paths of the selection as text, each in quotes,
@@ -1409,7 +1417,11 @@ result:
     test folder and no row lights up, and the row of a shortcut whose folder was
     deleted doesn't light up either.
 30. Middle-click on a folder in the list opens a new background tab with that
-    folder, and the current tab doesn't change.
+    folder, and the current tab doesn't change. The strip in front of the rows
+    is the list's: a click there picks nothing, as one on empty space does,
+    and one on a file's icon picks that file. Drawn into a bitmap, the
+    header's "Name" starts at most 8 pixels (at 100%) right of the icons, and
+    "Type" as near its column's left edge.
 31. Middle-click on a tree node opens a new background tab with that folder.
     On a bookmark of a program it starts nothing and opens no tab. Arrowing
     onto a bookmark that says folder but leads to a file starts nothing.
@@ -1981,6 +1993,12 @@ Note what goes wrong, with the step:
     still answers (4.1).
 13. A junction (`mklink /J link folder`) deleted in Qoqdir goes to the Recycle
     Bin alone: the folder it led to keeps all its files (4.8).
+14. The strip in front of the rows (5.4): pressed there and dragged down and
+    right, Windows' box picks the files it touches; Ctrl held adds them to
+    those picked. The pointer over the strip lights no row, a double-click
+    there opens nothing, and a right-click gives the folder's menu. The strip
+    is the list's colour, and the header's beside the header, also in a
+    high-contrast theme.
 
 ## 8. Build order
 

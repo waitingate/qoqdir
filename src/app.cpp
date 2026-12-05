@@ -465,6 +465,7 @@ void App::applyColors(bool highContrast) {
     COLORREF color = highContrast ? GetSysColor(COLOR_WINDOW) : kBackground;
     ListView_SetBkColor(list_.hwnd(), color);
     ListView_SetTextBkColor(list_.hwnd(), color);
+    RedrawWindow(list_.hwnd(), nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);   // the strip in front of its rows too
     list_.setLineColor(highContrast ? GetSysColor(COLOR_GRAYTEXT) : kLine);
     TreeView_SetBkColor(tree_.hwnd(), color);
     SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(color));
