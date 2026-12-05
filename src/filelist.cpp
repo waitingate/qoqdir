@@ -20,10 +20,9 @@ LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
     int strip = GetSystemMetrics(SM_CXSMICON);
     if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first
     if (msg == WM_NCHITTEST && r == HTNOWHERE) r = HTCLIENT;
-    if (msg == WM_NCPAINT || msg == WM_PAINT) {   // the list's colour, the header's beside the header, and the lines
-        RECT all{}, header{}, row{};
+    if (msg == WM_NCPAINT || msg == WM_PAINT) {   // the list's colour, beside its header too, and the lines
+        RECT all{}, row{};
         GetWindowRect(h, &all);
-        GetWindowRect(ListView_GetHeader(h), &header);
         HDC dc = GetWindowDC(h);
         auto fill = [&](LONG top, LONG bottom, COLORREF color) {
             RECT part{0, top, strip, bottom};
@@ -31,7 +30,6 @@ LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
             FillRect(dc, &part, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         };
         fill(0, all.bottom - all.top, ListView_GetBkColor(h));
-        fill(0, header.bottom - all.top, GetSysColor(COLOR_BTNFACE));
         COLORREF color = *reinterpret_cast<const COLORREF*>(line);
         LONG height = all.bottom - all.top;
         for (int i = ListView_GetTopIndex(h); color != CLR_NONE && ListView_GetItemRect(h, i, &row, LVIR_BOUNDS) &&
@@ -57,10 +55,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
     SetWindowSubclass(lv_, stripProc, 1, reinterpret_cast<DWORD_PTR>(&lineColor_));
-    // The column header in Windows' plain flat look: a light gray that goes with the list's (the themed one is white).
-    HWND header = ListView_GetHeader(lv_);
-    setTheme(header, L"", L"");
-    SetWindowLongPtrW(header, GWL_STYLE, GetWindowLongPtrW(header, GWL_STYLE) | HDS_FLAT);
+    // The column header keeps the list's look, Explorer's: white as the list, the sort arrow over the name (5.2).
     ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};

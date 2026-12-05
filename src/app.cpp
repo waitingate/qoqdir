@@ -36,11 +36,16 @@ constexpr size_t kMaxHistory = 100;
 std::atomic<UINT> g_newestLoad{0};
 std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it reads on all the same (App::kept_)
 
-constexpr COLORREF kBackground = RGB(235, 238, 242);   // soft cool gray: less glare than white
+// Explorer's colours (5.2): white where the files, folders and notes are, a light gray round them.
+constexpr COLORREF kWindow = RGB(243, 243, 243);       // the toolbar, the gaps between the panels, the current tab
+constexpr COLORREF kContent = RGB(255, 255, 255);      // the list, the tree and the notes
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
-constexpr COLORREF kLine = RGB(217, 223, 230);         // the line under each row of the list: there, but quiet (5.2)
+constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each row of the list: there, but quiet (5.2)
 constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
 constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
+constexpr COLORREF kTabBar = RGB(227, 227, 227);       // the tab bars, and the tabs on them that are not current (5.2)
+constexpr COLORREF kTabText = RGB(64, 64, 64);         // their names
+constexpr COLORREF kTabEdge = RGB(209, 209, 209);      // the current tab's outline
 
 bool highContrastOn() {
     HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
@@ -118,6 +123,74 @@ int tabAt(HWND bar, POINT screenPt) {   // the tab under a point on the screen, 
     hit.pt = screenPt;
     ScreenToClient(bar, &hit.pt);
     return TabCtrl_HitTest(bar, &hit);
+}
+
+// The tab bar's colour, for what lies beside it in its row ("+").
+HBRUSH tabRowBrush() {
+    static HBRUSH bar = nullptr;   // made once, as applyColors makes its gray
+    if (!bar) bar = CreateSolidBrush(kTabBar);
+    return highContrastOn() ? GetSysColorBrush(COLOR_BTNFACE) : bar;
+}
+
+// Both tab bars, for folders and for notes, are drawn here, as Explorer's tabs look, rather than in Windows' plain
+// look, where the current tab was hardly whiter than the others (5.2): the others on a darker bar, the current one
+// outlined and joined to what is under it, in its colour (`toContent`: the notes' white; else the toolbar's gray). A
+// high-contrast theme gives the colours.
+void paintTabs(HWND bar, HDC dc, bool toContent) {
+    UINT dpi = GetDpiForWindow(bar);
+    bool hc = highContrastOn();
+    RECT rc{};
+    GetClientRect(bar, &rc);
+    auto fill = [dc](RECT r, COLORREF color) {
+        SetDCBrushColor(dc, color);
+        FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    };
+    fill(rc, hc ? GetSysColor(COLOR_BTNFACE) : kTabBar);
+    HGDIOBJ old = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(bar, WM_GETFONT, 0, 0)));
+    SetBkMode(dc, TRANSPARENT);
+    for (int i = 0, n = TabCtrl_GetItemCount(bar); i < n; ++i) {
+        RECT r{};
+        TabCtrl_GetItemRect(bar, i, &r);
+        bool current = i == TabCtrl_GetCurSel(bar);
+        if (current) {
+            r.bottom = rc.bottom;
+            COLORREF edge = hc ? GetSysColor(COLOR_GRAYTEXT) : kTabEdge;
+            fill(r, edge);
+            COLORREF inside = hc ? GetSysColor(COLOR_WINDOW) : toContent ? kContent : kWindow;
+            fill({r.left + 1, r.top + 1, r.right - 1, r.bottom}, inside);
+        }
+        wchar_t text[MAX_PATH]{};
+        TCITEMW item{};
+        item.mask = TCIF_TEXT;
+        item.pszText = text;
+        item.cchTextMax = MAX_PATH;
+        TabCtrl_GetItem(bar, i, &item);
+        SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
+        RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
+        DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
+    }
+    SelectObject(dc, old);
+}
+
+// Draws a tab bar (paintTabs) into a bitmap first, then all at once, so it never shows half drawn.
+LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR toContent) {
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_PRINTCLIENT) paintTabs(h, reinterpret_cast<HDC>(wp), toContent);
+    if (msg != WM_PAINT) return msg == WM_PRINTCLIENT ? 0 : DefSubclassProc(h, msg, wp, lp);
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    RECT rc{};
+    GetClientRect(h, &rc);
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bitmap = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
+    HGDIOBJ old = SelectObject(mem, bitmap);
+    paintTabs(h, mem, toContent);
+    BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, old);
+    DeleteObject(bitmap);
+    DeleteDC(mem);
+    EndPaint(h, &ps);
+    return 0;
 }
 
 // The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
@@ -329,8 +402,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     home_ = make(L"BUTTON", L"\uE80F", BS_PUSHBUTTON, 0, ID_HOME);   // the house
     address_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_ADDRESS);
     filter_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_FILTER);
-    // Windows' plain tabs, as in its dialogs (the current one white and taller), all one width (showTabs).
-    tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER, 0, ID_TABS);
+    // Windows' tabs, drawn here (paintTabs), all one width (showTabs).
+    tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | WS_CLIPCHILDREN, 0, ID_TABS);
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
     // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
     for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) setTheme(b, nullptr, L"Toolbar");
@@ -353,7 +426,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         serveNotes(notes_);
         // Over them a strip of tabs, a number for each note and "+" for a new one. The note shown last is shown again
         // (5.11), or the last there is.
-        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | TCS_TOOLTIPS, 0, ID_NOTESBAR);
+        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | TCS_TOOLTIPS | WS_CLIPCHILDREN, 0, ID_NOTESBAR);
+        SetWindowSubclass(notesBar_, tabPaintProc, 2, 1);   // its current tab joined to the notes' white
         notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
         notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read
@@ -383,6 +457,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     }
 
     SetWindowSubclass(tabBar_, tabBarProc, 1, 0);
+    SetWindowSubclass(tabBar_, tabPaintProc, 2, 0);
     SetWindowSubclass(status_, statusProc, 1, 0);
     pickDrop_ = newPickDrop([this](IDataObject* data) { pick(data); }, [this] { return pickedOut_; });
     SetWindowSubclass(filter_, hintProc, 1, 0);
@@ -493,11 +568,12 @@ void App::applyFont() {
     if (notesBar_) showNotesBar();   // the notes' names cut anew, to this font's width
 }
 
-// The soft gray, or a high-contrast theme's own colours: the theme's text could be white, unreadable on the gray.
+// Explorer's white and light gray, or a high-contrast theme's own colours: the theme's text could be white,
+// unreadable on them.
 void App::applyColors(bool highContrast) {
     static HBRUSH gray = nullptr;   // lives as long as the process; made here, not in the initializer, which needs a
-    if (!gray) gray = CreateSolidBrush(kBackground);   // guard against two threads that links winpthreads in
-    COLORREF color = highContrast ? GetSysColor(COLOR_WINDOW) : kBackground;
+    if (!gray) gray = CreateSolidBrush(kWindow);   // guard against two threads that links winpthreads in
+    COLORREF color = highContrast ? GetSysColor(COLOR_WINDOW) : kContent;
     ListView_SetBkColor(list_.hwnd(), color);
     ListView_SetTextBkColor(list_.hwnd(), color);
     RedrawWindow(list_.hwnd(), nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);   // the strip in front of its rows too
@@ -523,11 +599,15 @@ void App::layout() {
 
     int pad = scale(4, dpi_), btn = std::max(rowHeight_, scale(30, dpi_)), gap = scale(2, dpi_);
     int filterW = std::min(scale(120, dpi_), w / 3);
-    int y = pad, x = pad;
+    int y = 0, x = pad;
     HDWP d = BeginDeferWindowPos(12);
     auto place = [&](HWND hwnd, int px, int py, int pw, int ph) {
         if (d) d = DeferWindowPos(d, hwnd, nullptr, px, py, std::max(pw, 0), std::max(ph, 0), SWP_NOZORDER | SWP_NOACTIVATE);
     };
+    // The tabs on top, as in Explorer, the current one joined to the toolbar under them (5.1).
+    place(tabBar_, 0, y, w - btn - pad, tabHeight_);
+    place(plus_, w - btn - pad, y + (tabHeight_ - rowHeight_) / 2, btn, rowHeight_);
+    y += tabHeight_ + pad;
     for (HWND b : {back_, forward_, up_, refresh_, home_}) {
         place(b, x, y, btn, rowHeight_);
         x += btn + gap;
@@ -536,9 +616,6 @@ void App::layout() {
     place(address_, x, y, w - x - pad - filterW - pad, rowHeight_);
     place(filter_, w - pad - filterW, y, filterW, rowHeight_);
     y += rowHeight_ + pad;
-    place(tabBar_, 0, y, w - btn - pad, tabHeight_);
-    place(plus_, w - btn - pad, y + (tabHeight_ - rowHeight_) / 2, btn, rowHeight_);
-    y += tabHeight_;
 
     int splitW = scale(kSplitterWidth, dpi_);
     int treeW = std::clamp(scale(treeWidth_, dpi_), scale(80, dpi_), std::max(scale(80, dpi_), w - scale(200, dpi_)));
@@ -644,7 +721,14 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_PAINT: {
         PAINTSTRUCT ps;
-        drawLines(BeginPaint(wnd_, &ps));
+        HDC dc = BeginPaint(wnd_, &ps);
+        drawLines(dc);
+        RECT row{}, rc{};   // the tab row goes on behind "+" in the bar's colour (5.2)
+        GetWindowRect(tabBar_, &row);
+        MapWindowPoints(nullptr, wnd_, reinterpret_cast<POINT*>(&row), 2);
+        GetClientRect(wnd_, &rc);
+        row = {row.right, row.top, rc.right, row.bottom};
+        FillRect(dc, &row, tabRowBrush());
         EndPaint(wnd_, &ps);
         return 0;
     }
@@ -701,7 +785,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         focusList();
         return 0;
     }
-    case WM_CTLCOLORBTN:   // what a button paints around its icon: the window's own background
+    case WM_CTLCOLORBTN:   // what a button paints around its icon: the window's own background, the tab row's for "+"
+        if (reinterpret_cast<HWND>(lp) == plus_) return LRESULT(tabRowBrush());
         return GetClassLongPtrW(wnd_, GCLP_HBRBACKGROUND);
     case WM_NOTIFY:
         return onNotify(reinterpret_cast<NMHDR*>(lp));

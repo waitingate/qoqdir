@@ -590,7 +590,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     // Drawn into a bitmap, a flat button's corner is the window's gray, where a framed one has its frame or face. The
     // mouse over one frames it, so that one is left out (5.1).
-    add(L"the toolbar buttons and the tab bar's \"+\" are flat: the window's gray around their icon (5.1)", nullptr, [this] {
+    add(L"the toolbar buttons and the tab bar's \"+\" are flat: the gray behind them round their icon (5.1)", nullptr, [this] {
         const std::pair<HWND, const wchar_t*> buttons[] = {
             {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {home_, L"Home"},
             {plus_, L"+"}};
@@ -611,7 +611,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             bool hot = SendMessageW(h, BM_GETSTATE, 0, 0) & BST_HOT;
             selfTest_->note = name + std::wstring(L" corner ") + std::to_wstring(GetRValue(corner)) + L"," +
                               std::to_wstring(GetGValue(corner)) + L"," + std::to_wstring(GetBValue(corner));
-            if (!hot && corner != ListView_GetBkColor(list_.hwnd())) return false;
+            COLORREF behind = h == plus_ ? RGB(227, 227, 227) : RGB(243, 243, 243);   // the tab bar's, the window's
+            if (!hot && corner != behind) return false;
         }
         return true;
     });
@@ -867,7 +868,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    notes.top == bar.bottom && bar.left == tree.left && notes.left == tree.left &&
                    bar.right == tree.right && notes.right == tree.right && windowText(notes_).empty();
         });
-    add(L"the notes are as gray as the tree, and a pale line runs between the two and between them and the list (5.2)",
+    add(L"the notes have the tree's colour, and a pale line runs between the two and between them and the list (5.2)",
         nullptr,
         [=, this] {
             COLORREF gray = TreeView_GetBkColor(tree_.hwnd()), line = list_.lineColor();
@@ -2089,6 +2090,31 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             switchTab(0);
         },
         [=, this] { return tabs_.size() == 3 && active_ == 0 && at(path(L"sub")); });
+    // Drawn into a bitmap, the current tab is the toolbar's gray in a gray outline, and the next one the bar's darker
+    // gray (5.2): read low in each tab, under its name, and at the current tab's top.
+    add(L"the current tab is drawn in the toolbar's gray in an outline, the others in the bar's darker gray (5.2)",
+        nullptr, [=, this] {
+            RECT bar{}, current = tabRect(0), other = tabRect(1);
+            GetClientRect(tabBar_, &bar);
+            HDC screen = GetDC(tabBar_);
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateCompatibleBitmap(screen, bar.right, bar.bottom);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            SendMessageW(tabBar_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+            auto rgb = [dc](LONG x, LONG y) {
+                COLORREF c = GetPixel(dc, x, y);
+                return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
+                       std::to_wstring(GetBValue(c));
+            };
+            LONG low = bar.bottom - 2, middle = (current.left + current.right) / 2;
+            selfTest_->note = L"current " + rgb(middle, low) + L", its top " + rgb(middle, current.top) +
+                              L", another " + rgb((other.left + other.right) / 2, low);
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(tabBar_, screen);
+            return selfTest_->note == L"current 243,243,243, its top 209,209,209, another 227,227,227";
+        });
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
         [=, this] {
             return tabs_.size() == 4 && samePath(tabs_[1].path, dir) && tabs_[2].path.empty() && active_ == 3 &&
@@ -2291,7 +2317,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return dpi_ == dpi0 && rowHeight_ == row0 && column >= -1 && column <= 1 && tabWidth() == scale(150, dpi0);
         });
     // The test must not switch the user's theme: it applies the colours for one directly.
-    add(L"in a high-contrast theme the window, list and tree take the theme's colours; the soft gray comes back after",
+    add(L"in a high-contrast theme the window, list and tree take the theme's colours; Explorer's white comes back after",
         [=, this] {
             applyColors(true);
             COLORREF window = GetSysColor(COLOR_WINDOW);
@@ -2302,9 +2328,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             applyColors(false);
         },
         [=, this] {
-            COLORREF gray = RGB(235, 238, 242);
-            return selfTest_->note == L"theme colours" && ListView_GetBkColor(list_.hwnd()) == gray &&
-                   TreeView_GetBkColor(tree_.hwnd()) == gray;
+            COLORREF white = RGB(255, 255, 255);
+            return selfTest_->note == L"theme colours" && ListView_GetBkColor(list_.hwnd()) == white &&
+                   TreeView_GetBkColor(tree_.hwnd()) == white;
         });
     add(L"switching tabs shows the new tab at once; nothing acts on the old one meanwhile",
         [=, this] {
