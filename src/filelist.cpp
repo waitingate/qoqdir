@@ -13,22 +13,30 @@ constexpr int kColumnCount = 4;
 // The strip in front of the rows, an icon wide, is empty space, as is the space below the last row: pressed there,
 // the mouse draws Windows' box that picks the files it touches, and over it, it lights no row (5.4). It is a frame
 // the list gets left of its rows and its column header, so "Name" stays over the icons; the mouse there is the
-// list's, left of all its rows.
-LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+// list's, left of all its rows. The rows' lines run through it (`line`, their colour), drawn again with the rows,
+// so they scroll with them.
+LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR line) {
     LRESULT r = DefSubclassProc(h, msg, wp, lp);
     int strip = GetSystemMetrics(SM_CXSMICON);
     if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first
     if (msg == WM_NCHITTEST && r == HTNOWHERE) r = HTCLIENT;
-    if (msg == WM_NCPAINT) {   // the list's colour, and the header's beside the header
-        RECT all{}, header{};
+    if (msg == WM_NCPAINT || msg == WM_PAINT) {   // the list's colour, the header's beside the header, and the lines
+        RECT all{}, header{}, row{};
         GetWindowRect(h, &all);
         GetWindowRect(ListView_GetHeader(h), &header);
-        RECT part{0, 0, strip, all.bottom - all.top};
         HDC dc = GetWindowDC(h);
-        SetDCBrushColor(dc, ListView_GetBkColor(h));
-        FillRect(dc, &part, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        part.bottom = header.bottom - all.top;
-        FillRect(dc, &part, GetSysColorBrush(COLOR_BTNFACE));
+        auto fill = [&](LONG top, LONG bottom, COLORREF color) {
+            RECT part{0, top, strip, bottom};
+            SetDCBrushColor(dc, color);
+            FillRect(dc, &part, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        };
+        fill(0, all.bottom - all.top, ListView_GetBkColor(h));
+        fill(0, header.bottom - all.top, GetSysColor(COLOR_BTNFACE));
+        COLORREF color = *reinterpret_cast<const COLORREF*>(line);
+        LONG height = all.bottom - all.top;
+        for (int i = ListView_GetTopIndex(h); color != CLR_NONE && ListView_GetItemRect(h, i, &row, LVIR_BOUNDS) &&
+                                              row.top < height; ++i)
+            fill(row.bottom - 1, row.bottom, color);
         ReleaseDC(h, dc);
     }
     return r;
@@ -48,7 +56,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetExtendedListViewStyle(lv_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
-    SetWindowSubclass(lv_, stripProc, 1, 0);
+    SetWindowSubclass(lv_, stripProc, 1, reinterpret_cast<DWORD_PTR>(&lineColor_));
     // The column header in Windows' plain flat look: a light gray that goes with the list's (the themed one is white).
     HWND header = ListView_GetHeader(lv_);
     setTheme(header, L"", L"");

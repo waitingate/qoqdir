@@ -529,9 +529,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   there and moved, the mouse draws Windows' box, which picks the files it
   touches. A click there picks nothing, a double-click opens nothing, a
   right-click gives the folder's menu, and the pointer over it lights no row.
-  Rows meet edge to edge, as in Windows' own list, so there is no space between
-  them. The header's "Name" stands over the icons, as each other header stands
-  over its column.
+  The rows' lines (5.2) run through it, so it reads as part of the rows: under
+  every row there, also a selected one. Rows meet edge to edge, as in Windows'
+  own list, so there is no space between them. The header's "Name" stands over
+  the icons, as each other header stands over its column.
 - The status bar shows `N items` (`N items (of M)` when filtered) and, with a
   selection, `K selected  <total size of the selected files>`.
 - Ctrl+Shift+C copies the full paths of the selection as text, each in quotes,
@@ -2004,7 +2005,8 @@ Note what goes wrong, with the step:
     those picked. The pointer over the strip lights no row, a double-click
     there opens nothing, and a right-click gives the folder's menu. The strip
     is the list's colour, and the header's beside the header, also in a
-    high-contrast theme.
+    high-contrast theme, and the rows' lines run through it, also while the
+    list scrolls.
 
 ## 8. Build order
 
