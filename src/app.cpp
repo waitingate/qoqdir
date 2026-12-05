@@ -36,9 +36,9 @@ constexpr size_t kMaxHistory = 100;
 std::atomic<UINT> g_newestLoad{0};
 std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it reads on all the same (App::kept_)
 
-constexpr COLORREF kBackground = RGB(235, 235, 235);   // soft gray: less glare than white
+constexpr COLORREF kBackground = RGB(235, 238, 242);   // soft cool gray: less glare than white
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
-constexpr COLORREF kLine = RGB(219, 219, 219);         // the line under each row of the list: there, but quiet (5.2)
+constexpr COLORREF kLine = RGB(217, 223, 230);         // the line under each row of the list: there, but quiet (5.2)
 
 bool highContrastOn() {
     HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
@@ -298,6 +298,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     // Windows' plain tabs, as in its dialogs (the current one white and taller), all one width (showTabs).
     tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER, 0, ID_TABS);
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
+    // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
+    for (HWND b : {back_, forward_, up_, refresh_, plus_}) setTheme(b, nullptr, L"Toolbar");
     // Bookmarks are shortcuts in a folder next to the exe (in a self-test: in the test folder).
     std::wstring bookmarks = joinPath(cmd.selfTest ? cmd.folders.at(0) : parentPath(exe), L"Bookmarks");
     CreateDirectoryW(bookmarks.c_str(), nullptr);   // fails harmlessly if it exists
@@ -662,6 +664,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         focusList();
         return 0;
     }
+    case WM_CTLCOLORBTN:   // what a button paints around its icon: the window's own background
+        return GetClassLongPtrW(wnd_, GCLP_HBRBACKGROUND);
     case WM_NOTIFY:
         return onNotify(reinterpret_cast<NMHDR*>(lp));
     case WM_CONTEXTMENU:

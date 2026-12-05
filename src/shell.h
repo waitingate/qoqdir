@@ -15,7 +15,7 @@ Pidl pidlFromPath(const std::wstring& path);
 // ---------------------------------------------------------------- icons and types
 
 HIMAGELIST systemImageList();                          // small icons, shared by the whole process
-void setTheme(HWND control, const wchar_t* name);     // "Explorer": Explorer's look for a list or tree; "": plain
+void setTheme(HWND control, const wchar_t* app, const wchar_t* classes);   // as SetWindowTheme; ("", ""): plain
 int typeIcon(const Item& it);                          // its type's icon; UI thread only, never touches the disk
 bool typeAsked(const Item& it);                        // the UI thread asked about its type itself (self-test)
 

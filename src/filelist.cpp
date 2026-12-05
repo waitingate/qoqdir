@@ -23,10 +23,10 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
                           0, 0, 0, 0, parent, reinterpret_cast<HMENU>(INT_PTR(id)), GetModuleHandleW(nullptr), nullptr);
     ListView_SetExtendedListViewStyle(lv_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
-    setTheme(lv_, L"Explorer");
+    setTheme(lv_, L"Explorer", nullptr);
     // The column header in Windows' plain flat look: a light gray that goes with the list's (the themed one is white).
     HWND header = ListView_GetHeader(lv_);
-    setTheme(header, L"");
+    setTheme(header, L"", L"");
     SetWindowLongPtrW(header, GWL_STYLE, GetWindowLongPtrW(header, GWL_STYLE) | HDS_FLAT);
     ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);
     for (int i = 0; i < kColumnCount; ++i) {

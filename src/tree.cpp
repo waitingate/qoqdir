@@ -73,7 +73,7 @@ void FolderTree::create(HWND parent, int id, UINT batchMsg, UINT iconMsg, UINT_P
                           0, 0, 0, 0, parent, reinterpret_cast<HMENU>(INT_PTR(id)), GetModuleHandleW(nullptr), nullptr);
     TreeView_SetExtendedStyle(tv_, TVS_EX_DOUBLEBUFFER | TVS_EX_FADEINOUTEXPANDOS,
                               TVS_EX_DOUBLEBUFFER | TVS_EX_FADEINOUTEXPANDOS);
-    setTheme(tv_, L"Explorer");
+    setTheme(tv_, L"Explorer", nullptr);
     TreeView_SetImageList(tv_, systemImageList(), TVSIL_NORMAL);
 }
 

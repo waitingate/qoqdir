@@ -309,10 +309,12 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 1. Toolbar: Back, Forward, Up and Refresh buttons (Explorer's own icons, from
    Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (it stretches), and the filter box, 120 pixels wide at 100%
-   scaling. While empty, the filter box shows a small pale funnel from the same
-   icon font at its right end, quieter than a word; typing hides it.
-2. The tabs, with a "+" button at the right for a new tab (a double-click on the
-   empty part of the bar does the same).
+   scaling. The buttons are flat, as in Windows' toolbars: the icon alone on the
+   window's gray, framed in light blue under the mouse. While empty, the filter
+   box shows a small pale funnel from the same icon font at its right end,
+   quieter than a word; typing hides it.
+2. The tabs, with a "+" button at the right for a new tab, flat as the toolbar's
+   (a double-click on the empty part of the bar does the same).
 3. The folder tree on the left with the notes under it (5.12), a splitter, the
    file list on the right. Ctrl+B hides the tree, the notes and the splitter
    (5.5).
@@ -325,10 +327,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same as its name.
 
 ### 5.2 Look
-- Window, list, tree and notes have a soft gray background, RGB(235, 235, 235)
-  (`#EBEBEB`), easier on the eyes than white. No dark mode. A high-contrast theme's
-  own colours replace the gray, also when the theme is turned on while Qoqdir runs.
-- A pale line runs under each row of the file list, RGB(219, 219, 219), so the
+- Window, list, tree and notes have a soft cool gray background, RGB(235, 238,
+  242) (`#EBEEF2`), easier on the eyes than white. No dark mode. A high-contrast
+  theme's own colours replace the gray, also when the theme is turned on while
+  Qoqdir runs.
+- A pale line runs under each row of the file list, RGB(217, 223, 230), so the
   eye can follow a row across the columns: horizontal only, and none below the
   last row. A selected or hovered row has none, as its own frame marks it, nor
   has the focused row while Windows shows its dotted focus frame (it hides it
@@ -1618,11 +1621,12 @@ result:
     and says so. A drag held over This PC in the tree is refused, and
     the status bar says only a folder on this PC takes a drop.
 65. The four toolbar buttons and the filter box carry the tooltips and
-    accessible names of 5.1. Drawn into a bitmap, the empty filter box shows its
-    funnel at its right end and no word; with text in it, no funnel. The list,
-    drawn the same way, has a line under each row but the selected one, and none
-    below the last row (5.2); with focus frames hidden, the focused row keeps
-    its line.
+    accessible names of 5.1. Drawn into a bitmap, the four buttons and the tab
+    bar's "+" are flat: the window's gray at a corner (one under the mouse is
+    left out). The empty filter box shows its funnel at its right end and no
+    word; with text in it, no funnel. The list, drawn the same way, has a line
+    under each row but the selected one, and none below the last row (5.2);
+    with focus frames hidden, the focused row keeps its line.
 66. Shown by a tab switch, This PC gets its own change watch and the folder shown
     before loses its, with a refresh only its changes asked for: This PC loads
     once, and a file made in that folder reloads nothing. A drive that comes
@@ -1942,7 +1946,8 @@ Note what goes wrong, with the step:
    (Alt+Left)"), and in the list the focused item's name is read.
 3. High contrast (Left Alt+Left Shift+Print Screen), turned on while Qoqdir
    runs: the theme's colours replace the gray at once, and the selected row, the
-   focus, and the lines between the panels and under the rows all show.
+   focus, the toolbar's icons, and the lines between the panels and under the
+   rows all show.
 4. 200% scaling (Settings, System, Display), set while Qoqdir runs, then 100%
    again: fonts, icons, row heights and column widths follow, with nothing cut
    off or blurred.

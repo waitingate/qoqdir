@@ -588,6 +588,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             }
             return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 5;
         });
+    // Drawn into a bitmap, a flat button's corner is the window's gray, where a framed one has its frame or face. The
+    // mouse over one frames it, so that one is left out (5.1).
+    add(L"the toolbar buttons and the tab bar's \"+\" are flat: the window's gray around their icon (5.1)", nullptr, [this] {
+        const std::pair<HWND, const wchar_t*> buttons[] = {
+            {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {plus_, L"+"}};
+        for (auto [h, name] : buttons) {
+            RECT rc;
+            GetClientRect(h, &rc);
+            HDC screen = GetDC(h);
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            SendMessageW(h, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+            COLORREF corner = GetPixel(dc, 2, 2);
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(h, screen);
+            bool hot = SendMessageW(h, BM_GETSTATE, 0, 0) & BST_HOT;
+            selfTest_->note = name + std::wstring(L" corner ") + std::to_wstring(GetRValue(corner)) + L"," +
+                              std::to_wstring(GetGValue(corner)) + L"," + std::to_wstring(GetBValue(corner));
+            if (!hot && corner != ListView_GetBkColor(list_.hwnd())) return false;
+        }
+        return true;
+    });
     // The empty filter box draws a pale funnel at its right end instead of a word, and text in it hides the funnel
     // (5.1). Drawn into a bitmap here, so a window over this one on screen makes no difference.
     auto funnelShown = [this] {
@@ -2206,7 +2232,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             applyColors(false);
         },
         [=, this] {
-            COLORREF gray = RGB(235, 235, 235);
+            COLORREF gray = RGB(235, 238, 242);
             return selfTest_->note == L"theme colours" && ListView_GetBkColor(list_.hwnd()) == gray &&
                    TreeView_GetBkColor(tree_.hwnd()) == gray;
         });
