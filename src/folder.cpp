@@ -871,6 +871,15 @@ std::map<std::wstring, std::wstring> parseIniSection(std::wstring_view text) {
     return values;
 }
 
+std::wstring iniText(std::string_view bytes) {
+    UINT page = bytes.starts_with("\xEF\xBB\xBF") ? CP_UTF8 : CP_ACP;
+    if (page == CP_UTF8) bytes.remove_prefix(3);
+    int count = MultiByteToWideChar(page, 0, bytes.data(), int(bytes.size()), nullptr, 0);
+    std::wstring text(size_t(std::max(count, 0)), L'\0');
+    MultiByteToWideChar(page, 0, bytes.data(), int(bytes.size()), text.data(), count);
+    return text;
+}
+
 // ---------------------------------------------------------------- drops
 
 DWORD dropKeys(DWORD keys, DWORD allowed) {

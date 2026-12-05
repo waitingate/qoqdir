@@ -424,6 +424,12 @@ int main(int argc, char** argv) {
         CHECK_EQ(v[L"tab"], L"7");
     }
 
+    // iniText: qoqdir.ini saved by hand as UTF-8 with its mark is read as UTF-8, the mark dropped, so the first
+    // section keeps its name when the file is turned into UTF-16 for Home (5.11); a plain ASCII one stays as it is.
+    CHECK_EQ(iniText("\xEF\xBB\xBF[Window]\r\nHome=C:\\caf\xC3\xA9\r\n"), L"[Window]\r\nHome=C:\\café\r\n");
+    CHECK_EQ(iniText("[Window]\r\nX=1\r\n"), L"[Window]\r\nX=1\r\n");
+    CHECK_EQ(iniText(""), L"");
+
     // sortItems orders names exactly as Windows' StrCmpLogicalW (Explorer) does, tricky names included
     {
         std::vector<std::wstring> want = {L"file10", L"file2", L"File1", L"file01", L"file 1", L"file_1", L"file-1",

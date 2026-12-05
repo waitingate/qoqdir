@@ -177,6 +177,10 @@ std::wstring errorText(DWORD error);
 // as the file's are matched, and of a key there twice the first. Blanks round both, and quotes round a value, go, as
 // GetPrivateProfileStringW drops them.
 std::map<std::wstring, std::wstring> parseIniSection(std::wstring_view text);
+// The text of an ini file read as bytes, not UTF-16: one saved as UTF-8 with its mark (Notepad's way) as UTF-8, the
+// mark dropped, else in the system's code page, as Windows reads it. Read in the code page, the mark would join the
+// first section's name, and that section would be lost.
+std::wstring iniText(std::string_view bytes);
 
 // ---------------------------------------------------------------- drops
 

@@ -317,10 +317,7 @@ bool unicodeIni(const std::wstring& ini) {
         if (!read) return false;
     }
     if (bytes.starts_with("\xFF\xFE")) return true;
-    std::wstring text(1, L'\xFEFF');   // the mark that says UTF-16
-    int count = MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), nullptr, 0);
-    text.resize(1 + size_t(count));
-    MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), text.data() + 1, count);
+    std::wstring text = std::wstring(1, L'\xFEFF') + iniText(bytes);   // the mark that says UTF-16
     std::wstring temp = ini + L".new";
     HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return false;

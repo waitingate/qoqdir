@@ -898,9 +898,9 @@ Saved when the window closes or Windows shuts down, and loaded at start:
 - show hidden files;
 - Home (`Home=`, 5.1), when one was chosen: written as it is chosen, not as the
   window closes. Before the first one is written, a file in the system's code
-  page is turned into UTF-16, all its keys kept, so that a folder name in any
-  script comes back whole; Windows then keeps the file so. By hand: a full
-  path, in quotes or not;
+  page, or one saved by hand as UTF-8 with its mark, is turned into UTF-16, all
+  its keys kept, so that a folder name in any script comes back whole; Windows
+  then keeps the file so. By hand: a full path, in quotes or not;
 - whether a line of the notes asks before it runs a command or opens a file
   (`AskNotes`, 5.12). This one is written when "Don't ask again" is chosen,
   and as a window closes only into a file that has none (as `AskNotes=1`):
