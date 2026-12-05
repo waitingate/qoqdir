@@ -310,7 +310,10 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
    Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (it stretches), and the filter box, 120 pixels wide at 100%
    scaling. The buttons are flat, as in Windows' toolbars: the icon alone on the
-   window's gray, framed in light blue under the mouse. While empty, the filter
+   window's gray. Under the mouse a button is a clear light blue in a deeper
+   blue frame, and pressed all the deeper blue: the blues Windows' toolbars show
+   pressed, as their own pale hover blue hardly shows on the gray (a
+   high-contrast theme keeps its own look). While empty, the filter
    box shows a small pale funnel from the same icon font at its right end,
    quieter than a word; typing hides it.
 2. The tabs, with a "+" button at the right for a new tab, flat as the toolbar's
@@ -1635,7 +1638,10 @@ result:
 65. The four toolbar buttons and the filter box carry the tooltips and
     accessible names of 5.1. Drawn into a bitmap, the four buttons and the tab
     bar's "+" are flat: the window's gray at a corner (one under the mouse is
-    left out). The empty filter box shows its funnel at its right end and no
+    left out). Told by a drawing notice that the mouse is over Back, the
+    window draws it into a bitmap light blue, 204, 232, 255, in a frame of
+    153, 209, 255, and pressed all 153, 209, 255; with neither, Back draws
+    itself. The empty filter box shows its funnel at its right end and no
     word; with text in it, no funnel. The list, drawn the same way, has a line
     under each row but the selected one, and none below the last row (5.2);
     with focus frames hidden, the focused row keeps its line.

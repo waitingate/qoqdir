@@ -614,6 +614,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         }
         return true;
     });
+    // Under the mouse, as Windows says when it has a button drawn, Back is drawn by the window into a bitmap: a clear
+    // blue framed in a deeper one, and pressed all the deeper blue; not under the mouse, the button draws itself (5.1).
+    add(L"a toolbar button under the mouse is a clear blue in a deeper blue frame, and pressed all the deeper blue (5.1)",
+        nullptr, [this] {
+            RECT rc;
+            GetClientRect(back_, &rc);
+            HDC screen = GetDC(back_);
+            HDC dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            auto draw = [&](UINT state) {   // what the window answers, and the colours at a corner and just inside
+                NMCUSTOMDRAW cd{{back_, UINT_PTR(GetDlgCtrlID(back_)), UINT(NM_CUSTOMDRAW)}, CDDS_PREPAINT, dc, rc, 0,
+                                state, 0};
+                LRESULT r = onNotify(&cd.hdr);
+                auto rgb = [](COLORREF c) {
+                    return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
+                           std::to_wstring(GetBValue(c));
+                };
+                return (r == CDRF_SKIPDEFAULT ? L"drawn " : L"left ") + rgb(GetPixel(dc, 0, 0)) + L" " +
+                       rgb(GetPixel(dc, 2, 2));
+            };
+            selfTest_->note = L"hot: " + draw(CDIS_HOT) + L"; pressed: " + draw(CDIS_HOT | CDIS_SELECTED) +
+                              L"; neither: " + draw(0).substr(0, 4);
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(back_, screen);
+            return selfTest_->note ==
+                   L"hot: drawn 153,209,255 204,232,255; pressed: drawn 153,209,255 153,209,255; neither: left";
+        });
     // The empty filter box draws a pale funnel at its right end instead of a word, and text in it hides the funnel
     // (5.1). Drawn into a bitmap here, so a window over this one on screen makes no difference.
     auto funnelShown = [this] {

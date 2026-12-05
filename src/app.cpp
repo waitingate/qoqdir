@@ -39,6 +39,8 @@ std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it r
 constexpr COLORREF kBackground = RGB(235, 238, 242);   // soft cool gray: less glare than white
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
 constexpr COLORREF kLine = RGB(217, 223, 230);         // the line under each row of the list: there, but quiet (5.2)
+constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
+constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
 
 bool highContrastOn() {
     HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
@@ -1058,6 +1060,24 @@ LRESULT App::onNotify(NMHDR* nm) {
         bool shortcut = false, keyed = false;
         if (tree_.onNotify(nm, &path, &shortcut, &keyed)) openNode(path, false, shortcut, keyed);
         return 0;
+    }
+    // Under the mouse a button is the blue Windows' toolbars show pressed, framed, and pressed a deeper one: the
+    // theme's own hover blue hardly shows on the gray (5.1). A high-contrast theme keeps its own look.
+    for (HWND b : {back_, forward_, up_, refresh_, plus_}) {
+        auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(nm);
+        if (nm->hwndFrom != b || nm->code != NM_CUSTOMDRAW || cd->dwDrawStage != CDDS_PREPAINT ||
+            !(cd->uItemState & CDIS_HOT) || highContrastOn())
+            continue;
+        SetDCBrushColor(cd->hdc, cd->uItemState & CDIS_SELECTED ? kButtonFrame : kButtonHot);
+        FillRect(cd->hdc, &cd->rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(cd->hdc, kButtonFrame);
+        FrameRect(cd->hdc, &cd->rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        std::wstring text = windowText(b);
+        SelectObject(cd->hdc, reinterpret_cast<HGDIOBJ>(SendMessageW(b, WM_GETFONT, 0, 0)));
+        SetBkMode(cd->hdc, TRANSPARENT);
+        SetTextColor(cd->hdc, GetSysColor(COLOR_BTNTEXT));
+        DrawTextW(cd->hdc, text.c_str(), -1, &cd->rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        return CDRF_SKIPDEFAULT;
     }
     if (nm->hwndFrom == tabBar_) {
         if (nm->code == TCN_SELCHANGE) switchTab(TabCtrl_GetCurSel(tabBar_));
