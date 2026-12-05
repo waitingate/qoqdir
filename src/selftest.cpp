@@ -5296,6 +5296,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    statusHas(L"missing one") && generation_ == *reads + 2;
         });
     firstTab();
+    // A chosen Home whose start read fails while a move is still out gives way to the move, not to the user folder,
+    // which would drop it (5.10).
+    add(L"a chosen Home that can't be read as the window starts leaves a move made meanwhile to go on (5.10)",
+        [=, this] {
+            chosenHome_ = path(L"sub");
+            homeStarting_ = true;
+            overtake(L"sub");
+            readBack(ERROR_BAD_NETPATH);
+            chosenHome_.clear();
+        },
+        [=, this] { return at(path(L"sub")) && active_ == 1 && !tab().unavailable; });
+    firstTab();
     add(L"a failed move while the switch's read is still out leaves the tab waiting for it, reading no more (4.2)",
         [=, this] {
             *reads = generation_;

@@ -1695,7 +1695,8 @@ result:
     program of the name), but not after Esc there, nor once the focus went on
     to the notes; Ctrl+` then opens the terminal in that folder; a read that
     comes back with an error
-    shows the tab not available at once, and a move that lands after the
+    shows the tab not available at once (a chosen Home's at the start too:
+    the move goes on, not the user folder), and a move that lands after the
     switch's read was shown goes on from that folder; a change that read saw is
     not read again in the move's folder, and a hint of the move still waits for
     it when that read fails first. A tab made on a file whose read a move
