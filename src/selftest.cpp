@@ -38,8 +38,8 @@ struct App::SelfTest {
     std::wstring dir, logPath, note;
     int failures = 0;
     std::set<std::wstring> subBefore;   // what `sub` held before the paste step, so anything else can be named
-    // When each step began, in the crash log's own form of the time: a hang line it logged then names its step.
-    std::vector<std::pair<std::string, std::wstring>> began;
+    // When each step began (local time, as the crash log has it, in 100 ns units): a hang line names its step.
+    std::vector<std::pair<ULONGLONG, std::wstring>> began;
 };
 
 namespace {
@@ -531,6 +531,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     };
     auto oneTabHome = [=, this] { return tabs_.size() == 1 && at(dir); };   // back to the test folder's own tab
     static double t0 = 0, keyMs = 0;   // keyMs: how long a key press kept the window busy
+    static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
+    // The window's longest wait since waitsFrom: the longest it went between two of the self-test's ticks, less the
+    // tick's own 50 ms (SPEC 4.1: well under 100 ms).
+    auto waitsFrom = [] {
+        lastTick = nowMs();
+        longestWait = 0;
+    };
+    auto waitedMs = [] {
+        longestWait = std::max(longestWait, nowMs() - lastTick);
+        lastTick = nowMs();
+        return int(longestWait) - 50;
+    };
     static int rows = 0;               // list rows before a refresh that must wait
     static DWORD dragEffect = 0;       // what a simulated drag was allowed to do
     static std::wstring next;          // the item after the one Delete removes
@@ -1721,28 +1733,46 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     removeListed(L"(remove the renamed file)", L"trimmed.txt");
     // What the Recycle Bin of the test folder's drive holds: one more after a Delete, which must not delete for good.
-    auto binItems = [dir] {
-        SHQUERYRBINFO bin{};
-        bin.cbSize = sizeof bin;
-        return SUCCEEDED(SHQueryRecycleBinW(dir.c_str(), &bin)) ? bin.i64NumItems : -1;
+    // Counted on a thread of the test's own: Windows reads every deleted item's record for it, which took 0.3 s with
+    // 900 in the bin, and once 5 s while a delete was writing there, on the window's thread, whose waits steps measure.
+    struct BinCount {
+        std::atomic<long long> items = -3;   // -3: not counted, -2: counting, -1: it failed
     };
-    auto binBefore = std::make_shared<long long>(-1);
+    auto countBin = [dir](const std::shared_ptr<BinCount>& c) {
+        c->items = -2;
+        std::thread([c, dir] {
+            CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+            SHQUERYRBINFO bin{};
+            bin.cbSize = sizeof bin;
+            c->items = SUCCEEDED(SHQueryRecycleBinW(dir.c_str(), &bin)) ? bin.i64NumItems : -1;
+            CoUninitialize();
+        }).detach();
+    };
+    auto binBefore = std::make_shared<BinCount>(), binAfter = std::make_shared<BinCount>();
+    add(L"(the Recycle Bin counted)", [=] { countBin(binBefore); }, [=] { return binBefore->items >= 0; }, 30000);
     add(L"Delete moves the file to the Recycle Bin and selects the item after it",
         [=, this] {
             SetWindowTextW(filter_, L"");   // unfiltered, so there is an item after it (4.6)
             SetFocus(list_.hwnd());
             int row = list_.select({L"file10.txt"}, L"file10.txt");
             next = row >= 0 && row + 1 < list_.count() ? list_.at(row + 1).name : L"";
-            *binBefore = binItems();
+            binAfter->items = -3;
+            waitsFrom();
             selfTestKey(VK_DELETE);
             // Listed until the reload lands, but it must not stay selected (a second Delete would fail).
             if (!list_.selection().empty()) selfTest_->note = L"the deleted file stayed selected until the reload";
         },
         [=, this] {
-            return idle() && !exists(path(L"file10.txt")) && list_.selectedNames() == std::vector<std::wstring>{next} &&
-                   selfTest_->note.empty() && *binBefore >= 0 && binItems() > *binBefore;
+            int stall = waitedMs();
+            if (stall >= 100) selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            if (!idle() || exists(path(L"file10.txt")) || list_.selectedNames() != std::vector<std::wstring>{next} ||
+                !selfTest_->note.empty())
+                return false;
+            long long after = binAfter->items;
+            if (after == -3 || (after != -2 && after <= binBefore->items)) countBin(binAfter);   // again: not in yet
+            return after > binBefore->items;
         },
-        10000);
+        30000);
     // A big delete takes minutes: what it selects afterwards is about its own folder, not one shown since.
     auto readsSince = std::make_shared<UINT>(0);
     auto keptName = std::make_shared<std::wstring>();
@@ -2995,7 +3025,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // A share that stopped answering after its folder was read: shown as read, without a read (it would wait on the
     // share). Another server than the typed path's above, which Windows has just given up on: for half a minute or
     // so it answers for that one at once.
-    static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
     auto foldersBefore = std::make_shared<int>(0);
     add(L"Ctrl+Shift+N in a network folder that stopped answering keeps the window responsive (4.1)",
         [=, this] {
@@ -6676,6 +6705,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    list_.selectedNames() == std::vector<std::wstring>{dayRenamed};
         });
     auto deletedSince = std::make_shared<FILETIME>();
+    // The bin's record, read on a thread of the test's own as the count above is: -3 not read, -2 reading, -1 none.
+    auto dayRecord = std::make_shared<std::atomic<long long>>(-3);
     add(L"Delete puts it in the Recycle Bin: gone from its folder, and Windows' record in the bin has its path, the "
         L"time just now and its size (4.8)",
         [=, this] {
@@ -6688,14 +6719,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             deletedSince->dwHighDateTime = now.HighPart;
             SetFocus(list_.hwnd());
             list_.select({dayRenamed}, dayRenamed);
+            *dayRecord = -3;
+            waitsFrom();
             selfTestKey(VK_DELETE);
         },
         [=, this] {
-            long long binned = binnedSize(joinPath(dayC, dayRenamed), *deletedSince);
-            selfTest_->note = L"the bin's record: " + (binned < 0 ? std::wstring(L"none") : std::to_wstring(binned) + L" bytes");
-            return idle() && !exists(joinPath(dayC, dayRenamed)) && binned == 70000;
+            int stall = waitedMs();
+            long long binned = *dayRecord;
+            selfTest_->note = L"the bin's record: " + (binned < 0 ? std::wstring(L"none") : std::to_wstring(binned) + L" bytes") +
+                              L", the window waited up to " + std::to_wstring(stall) + L" ms";
+            if (!idle() || exists(joinPath(dayC, dayRenamed))) return false;
+            if (binned == -3 || binned == -1) {   // again: Windows writes the record as it moves the file
+                *dayRecord = -2;
+                std::thread([dayRecord, gone = joinPath(dayC, dayRenamed), since = *deletedSince] {
+                    *dayRecord = binnedSize(gone, since);
+                }).detach();
+            }
+            return binned == 70000 && stall < 100;
         },
-        10000);
+        30000);
     add(L"(close those tabs, and remove that folder)",
         [=, this] {
             for (int k = int(tabs_.size()) - 1; k >= 1; --k) closeTab(k);
@@ -6738,17 +6780,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(dir) && !exists(substed); });
 
-    // Hostile cases: each ends as SPEC says, and the window waits no longer than SPEC 4.1's 100 ms meanwhile: the
-    // longest it went between two of the self-test's ticks, less the tick's own 50 ms.
-    auto waitsFrom = [] {
-        lastTick = nowMs();
-        longestWait = 0;
-    };
-    auto waitedMs = [] {
-        longestWait = std::max(longestWait, nowMs() - lastTick);
-        lastTick = nowMs();
-        return int(longestWait) - 50;
-    };
+    // Hostile cases: each ends as SPEC says, and the window waits no longer than SPEC 4.1's 100 ms meanwhile
+    // (waitsFrom, waitedMs).
     // Names that end in a blank, as WSL can make them: listed and opened as themselves, and Delete refused (5.4).
     add(L"(a folder whose name ends in a blank, with a file in it, and a file named so too)",
         [=, this] {
@@ -7192,11 +7225,10 @@ void App::selfTestTick() {
             t.started = true;
             t.note.clear();
             SYSTEMTIME now;
+            FILETIME when{};
             GetLocalTime(&now);
-            char stamp[24];
-            snprintf(stamp, sizeof stamp, "%04d-%02d-%02d %02d:%02d:%02d", now.wYear, now.wMonth, now.wDay, now.wHour,
-                     now.wMinute, now.wSecond);
-            t.began.emplace_back(stamp, s.name);
+            SystemTimeToFileTime(&now, &when);
+            t.began.emplace_back((ULONGLONG(when.dwHighDateTime) << 32) | when.dwLowDateTime, s.name);
             t.busy = true;
             if (s.act) s.act();
             t.busy = false;
@@ -7231,10 +7263,17 @@ void App::selfTestTick() {
         std::string line = logged.substr(from, end - from);
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
-        // The step it was in: the last one to begin by the time of the line (no step begins while the window waits).
+        // The step it was in: the last one to begin 5 s before the line or earlier. The line comes 5 s into the wait,
+        // and no step begins while the window waits; the time is in whole seconds.
+        SYSTEMTIME at{};
+        FILETIME lineTime{};
+        sscanf(line.c_str(), "%4hu-%2hu-%2hu %2hu:%2hu:%2hu", &at.wYear, &at.wMonth, &at.wDay, &at.wHour, &at.wMinute,
+               &at.wSecond);
+        SystemTimeToFileTime(&at, &lineTime);
+        ULONGLONG cutoff = ((ULONGLONG(lineTime.dwHighDateTime) << 32) | lineTime.dwLowDateTime) - 50000000;
         std::wstring during;
         for (const auto& [when, name] : t.began)
-            if (when <= line.substr(0, 19)) during = name;
+            if (when <= cutoff + 9999999) during = name;   // the line's second is cut down: a step in that second counts
         selfTestLog(L"logged: " + std::wstring(line.begin(), line.end()) + L"\n        (during: " + during + L")\n");
     }
     selfTestLog(t.failures ? std::to_wstring(t.failures) + L" step(s) FAILED\n" : L"all steps passed\n");
