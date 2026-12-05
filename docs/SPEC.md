@@ -160,9 +160,9 @@ These describe what the user sees. Each must hold in every situation.
   that comes back with an error shows the tab not available.
 - Refreshes never pile up: refreshing while the folder is still loading starts
   nothing new, so holding F5 on a slow network folder starts one load. Nor do
-  the moves of a held key: a repeat of Backspace, Alt+Left, Alt+Right or
-  Alt+Up while the folder it went to still loads does nothing, so a held key
-  goes a folder at a time, each once it is there.
+  the moves of a held key: a repeat of Backspace, Alt+Left, Alt+Right, Alt+Up
+  or Alt+Home while the folder it went to still loads does nothing, so a held
+  key goes a folder at a time, each once it is there.
 - An automatic refresh (the folder changed on disk) never cancels a navigation or
   interrupts a rename. It waits until they are done.
 - A rename box open when a move lands goes with the rows of the folder that
@@ -306,8 +306,8 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 ## 5. Features
 
 ### 5.1 Window layout, top to bottom
-1. Toolbar: Back, Forward, Up and Refresh buttons (Explorer's own icons, from
-   Windows' icon font, as tall as the text; Refresh does what F5 does), the
+1. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's own icons,
+   from Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (it stretches), and the filter box, 120 pixels wide at 100%
    scaling. The buttons are flat, as in Windows' toolbars: the icon alone on the
    window's gray. Under the mouse a button is a clear light blue in a deeper
@@ -316,6 +316,12 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
    high-contrast theme keeps its own look). While empty, the filter
    box shows a small pale funnel from the same icon font at its right end,
    quieter than a word; typing hides it.
+   Home (and Alt+Home) opens the Home folder in this tab: the user folder,
+   unless the Home button's right-click menu chose another. "Make this folder
+   Home" takes the folder shown (not This PC, nor a tab whose folder is not
+   available); "Reset Home to user folder" goes back (greyed while it is). The
+   status bar says what Home is now. The choice is saved in `qoqdir.ini` at once
+   (5.11); a window open at the time keeps its own Home until it starts again.
 2. The tabs, with a "+" button at the right for a new tab, flat as the toolbar's
    (a double-click on the empty part of the bar does the same).
 3. The folder tree on the left with the notes under it (5.12), a splitter, the
@@ -325,7 +331,7 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 
 The window title is the folder's name alone (`This PC` for This PC), as in
 Explorer; the window's icon says which program it is.
-Back, Forward and Up are disabled when they can't do anything. Each of the four
+Back, Forward and Up are disabled when they can't do anything. Each of the five
 buttons, and the filter box, has a tooltip that names it with its key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same as its name.
 
@@ -769,6 +775,7 @@ Anywhere in the window:
 | Ctrl+M | show or hide the notes (5.12) |
 | Ctrl+` | a terminal in the folder shown (5.3) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
+| Alt+Home | the Home folder (5.1) |
 | Mouse back and forward buttons | back / forward |
 | F1 | the keys help (5.10) |
 | Tab, Shift+Tab | move the focus: address, filter, tree, notes, list |
@@ -824,7 +831,10 @@ qoqdir [options] [folder ...]
 
 - Each folder opens once, in the given order (the same folder twice, in any
   letter case or with a trailing backslash, gives one tab). The first is shown.
-- With no folders, the home folder opens.
+- With no folders, Home opens (5.1): the user folder, unless another was
+  chosen. A chosen Home that can't be read as the window starts (a network
+  drive that is off, a folder since deleted) gives way to the user folder, and
+  the status bar says why; it stays Home.
 - A file opens its folder with the file selected, as `explorer /select,` does.
   That it is a file is found when its tab loads, so a path on a server that is
   off still never holds the start (4.1); a folder opened in that tab before
@@ -879,14 +889,20 @@ Saved when the window closes or Windows shuts down, and loaded at start:
 - column widths (stored independent of DPI);
 - sort column and direction;
 - show hidden files;
+- Home (`Home=`, 5.1), when one was chosen: written as it is chosen, not as the
+  window closes. Before the first one is written, a file in the system's code
+  page is turned into UTF-16, all its keys kept, so that a folder name in any
+  script comes back whole; Windows then keeps the file so. By hand: a full
+  path, in quotes or not;
 - whether a line of the notes asks before it runs a command or opens a file
   (`AskNotes`, 5.12). This one is written when "Don't ask again" is chosen,
   and as a window closes only into a file that has none (as `AskNotes=1`):
   else a window that still asks would undo another one's choice as it
   closes, and one that no longer asks an `AskNotes=1` the user wrote.
 
-Nothing else: no tabs and no paths. A saved network path could be unavailable at
-the next start, and a predictable start is better. Missing or broken values fall
+Nothing else: no tabs, and no path but Home. A saved network path could be
+unavailable at the next start, and a predictable start is better: one for Home
+gives way to the user folder (5.10). Missing or broken values fall
 back to the defaults, and a missing or read-only file is never an error. A
 saved place has to be on a monitor with its size cut to what a window can
 have: a width far over the screens' would reach one from anywhere. A
@@ -1293,6 +1309,13 @@ result:
    list by itself. Ctrl+Shift+C there copies the selected items' paths, quoted,
    one per line, and with nothing selected the folder's path.
 6. Backspace goes up and selects `sub`. Alt+Left goes back, Alt+Right forward.
+   Home is the user folder while no other is chosen. "Make this folder Home"
+   on `sub` makes it Home and says so; the Home button and Alt+Home then open
+   it from the test folder, and "Reset Home to user folder" makes the user
+   folder Home again. A chosen Home that can't be read as the window starts
+   (its first tab's switch, made by a new tab) gives way to the user folder,
+   and the status bar says why. The user's own folder is never listed: what it
+   holds is the user's, not the test's.
 7. Ctrl+Shift+N creates "New folder" in rename mode. Typing a name and Enter
    renames it, and the new name is selected. With a "New folder" there
    already, it makes "New folder (2)". Its reply that comes in a later visit
@@ -1636,8 +1659,8 @@ result:
     second `logs (2).lnk`); a bookmark that can't be written leaves no file
     and says so. A drag held over This PC in the tree is refused, and
     the status bar says only a folder on this PC takes a drop.
-65. The four toolbar buttons and the filter box carry the tooltips and
-    accessible names of 5.1. Drawn into a bitmap, the four buttons and the tab
+65. The five toolbar buttons and the filter box carry the tooltips and
+    accessible names of 5.1. Drawn into a bitmap, the five buttons and the tab
     bar's "+" are flat: the window's gray at a corner (one under the mouse is
     left out). Told by a drawing notice that the mouse is over Back, the
     window draws it into a bitmap light blue, 204, 232, 255, in a frame of
@@ -2007,6 +2030,11 @@ Note what goes wrong, with the step:
     is the list's colour, and the header's beside the header, also in a
     high-contrast theme, and the rows' lines run through it, also while the
     list scrolls.
+15. Home (5.1): its right-click menu has "Make this folder Home", greyed on
+    This PC, and "Reset Home to user folder", greyed until another is chosen.
+    A folder with a Chinese name made Home: Qoqdir closed and started again
+    opens it, and `qoqdir.ini`, now UTF-16, keeps its other values. With that
+    folder renamed, the next start opens the user folder and says why.
 
 ## 8. Build order
 

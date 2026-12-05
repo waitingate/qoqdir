@@ -158,6 +158,12 @@ private:
     void goBack();
     void goForward();
     bool goUp();   // false: at This PC, nowhere to go
+    // The Home folder (5.1): the one chosen with the Home button's menu, else the user folder. goHome opens it here;
+    // setHome chooses one ("" for the user folder again) and saves it in qoqdir.ini.
+    std::wstring home() const;
+    void goHome();
+    void setHome(const std::wstring& path);
+    void onHomeMenu(POINT screenPt);
     bool refresh(ViewState view = {});   // false: a load was in progress, so none was started
     // F5 and the Refresh button: the list (unless it is loading already) and the tree (5.5); the status bar says so.
     void refreshAll() { bool list = refresh(); tree_.refresh(); if (list) setMessage(L"Refreshed"); }
@@ -252,8 +258,9 @@ private:
                               kSelfTestTimer = 50;
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
 
-    HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, address_ = nullptr,
-         filter_ = nullptr, tabBar_ = nullptr, plus_ = nullptr, status_ = nullptr, tips_ = nullptr, lastFocus_ = nullptr;
+    HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, home_ = nullptr,
+         address_ = nullptr, filter_ = nullptr, tabBar_ = nullptr, plus_ = nullptr, status_ = nullptr, tips_ = nullptr,
+         lastFocus_ = nullptr;
     FileList list_;
     FolderTree tree_;
     Com<IDropTarget> listDrop_;     // files dropped on the list go to a folder row, or the folder shown
@@ -387,4 +394,6 @@ private:
     FolderWatch bookmarksWatch_;   // the Bookmarks node follows its folder whatever the list shows (5.5)
     std::wstring ini_;
     std::map<std::wstring, std::wstring> iniValues_;   // its [Window] section, read once (create)
+    std::wstring chosenHome_;    // Home as chosen, "" for the user folder (home)
+    bool homeStarting_ = false;  // the first tab is a chosen Home, not yet read: if it can't be, the user folder
 };

@@ -152,7 +152,8 @@ qoqdir [options] [folder ...]
 ```
 
 - Each folder opens once, and the first one is shown. With no folders you get
-  your home folder.
+  your Home folder: your user folder, unless you chose another (right-click the
+  Home button).
 - `D:` means `D:\`.
 - A file opens its folder with the file selected, as `explorer /select,` does.
 - A folder that can't be opened yet, like a network drive that isn't connected,
@@ -332,6 +333,7 @@ says:
 | Ctrl+PgUp / PgDn in the notes | the note before / after |
 | Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
+| Alt+Home | the Home folder (right-click the Home button to choose it) |
 | Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |
 | Enter / Ctrl+Enter | open / open in a background tab |
 | Backspace | up |
@@ -384,8 +386,8 @@ Next to `qoqdir.exe`:
 
 - `qoqdir.ini`: the window's place and size, the tree and column widths, the
   notes' height and the note shown, the sort order, whether the tree, the notes
-  and hidden files are shown, and whether a notes line asks before it runs.
-  Never tabs or paths.
+  and hidden files are shown, whether a notes line asks before it runs, and
+  the Home folder if you chose one. Never tabs or other paths.
 - `qoqdir-notes.txt`: the text of the notes.
 - the `Bookmarks` folder.
 

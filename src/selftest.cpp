@@ -574,7 +574,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         nullptr, [this] {
             const std::pair<HWND, const wchar_t*> named[] = {
                 {back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"}, {up_, L"Up (Backspace)"},
-                {refresh_, L"Refresh (F5)"}, {filter_, L"Filter (Ctrl+F)"}};
+                {refresh_, L"Refresh (F5)"}, {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"}};
             for (auto [h, text] : named) {
                 Com<IAccessible> acc;
                 if (FAILED(AccessibleObjectFromWindow(h, OBJID_CLIENT, IID_PPV_ARGS(acc.put())))) return false;
@@ -586,13 +586,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 SysFreeString(name);
                 if (!ok) return false;
             }
-            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 5;
+            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 6;
         });
     // Drawn into a bitmap, a flat button's corner is the window's gray, where a framed one has its frame or face. The
     // mouse over one frames it, so that one is left out (5.1).
     add(L"the toolbar buttons and the tab bar's \"+\" are flat: the window's gray around their icon (5.1)", nullptr, [this] {
         const std::pair<HWND, const wchar_t*> buttons[] = {
-            {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {plus_, L"+"}};
+            {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {home_, L"Home"},
+            {plus_, L"+"}};
         for (auto [h, name] : buttons) {
             RECT rc;
             GetClientRect(h, &rc);
@@ -1568,6 +1569,45 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"Alt+Left goes back", [=, this] { selfTestKey(VK_LEFT, false, false, true); }, [=, this] { return at(path(L"sub")); });
     add(L"Alt+Right goes forward", [=, this] { selfTestKey(VK_RIGHT, false, false, true); }, [=, this] { return at(dir); });
+    // Home (5.1): the user folder while no other is chosen. The Home button's menu (picked as it would pick, the
+    // self-test opens no menu) makes this tab's folder Home, which the button and Alt+Home then open, and the user
+    // folder again. A chosen Home that can't be read as the window starts gives way to the user folder, and the status
+    // bar says why (5.10): the start's read is its first tab's switch, made here by a new tab. The user folder itself
+    // is never listed here: what it holds, and the shell's add-ons for it, are the user's, not the test's.
+    std::wstring user = knownFolder(FOLDERID_Profile);
+    add(L"Home is the user folder while no other is chosen", nullptr, [=, this] { return samePath(home(), user); });
+    add(L"(sub)", [=, this] { open(path(L"sub"), Nav::New); }, [=, this] { return at(path(L"sub")); });
+    add(L"\"Make this folder Home\" makes the folder shown Home, and says so", [=, this] { setHome(tab().path); },
+        [=, this] {
+            return samePath(home(), path(L"sub")) &&
+                   statusMessage() == L"Home is now \"" + locationText(path(L"sub")) + L"\"";
+        });
+    add(L"(the test folder)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
+    add(L"the Home button opens Home",
+        [=, this] { SendMessageW(wnd_, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(home_), BN_CLICKED), LPARAM(home_)); },
+        [=, this] { return at(path(L"sub")); });
+    add(L"(the test folder again)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
+    add(L"Alt+Home opens Home", [=, this] { selfTestKey(VK_HOME, false, false, true); },
+        [=, this] { return at(path(L"sub")); });
+    add(L"\"Reset Home to user folder\" makes the user folder Home again, and says so", [=, this] { setHome(L""); },
+        [=, this] { return samePath(home(), user) && statusMessage() == L"Home is your user folder again"; });
+    add(L"a chosen Home that can't be read as the window starts gives way to the user folder, which says why",
+        [=, this] {
+            chosenHome_ = path(L"no such home");
+            homeStarting_ = true;
+            newTab(path(L"no such home"), true);
+        },
+        [=, this] {   // the user folder taken in its place, not yet listed (the next step closes its tab first)
+            std::wstring why = L"Home \"" + locationText(path(L"no such home")) + L"\" is not available";
+            return samePath(tab().path, user) && statusMessage().starts_with(why);
+        });
+    add(L"(close that tab, no Home chosen, back to the test folder)",
+        [=, this] {
+            chosenHome_.clear();
+            closeTab(active_);
+            open(dir, Nav::New);
+        },
+        oneTabHome);
     add(L"Ctrl+Shift+N creates a folder and starts renaming it", [=, this] { selfTestKey('N', true, true); },
         [=, this] { return idle() && list_.renaming() && isDirectory(path(L"New folder")); });
     add(L"Enter in the rename box renames the new folder",

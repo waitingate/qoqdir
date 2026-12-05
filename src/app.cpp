@@ -17,7 +17,7 @@
 
 namespace {
 
-enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR };
+enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR, ID_HOME };
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
 constexpr UINT kWatchMessages = 16;
@@ -229,6 +229,37 @@ std::map<std::wstring, std::wstring> readIniSection(const std::wstring& ini) {
     }
 }
 
+// qoqdir.ini as UTF-16, which Windows then keeps: written into a file in the system's code page, a folder name with
+// letters outside that page would come back as question marks (Home, 5.11). A file in the code page is turned, all its
+// keys kept, by way of a new file beside it that then takes its place; none yet starts as an empty UTF-16 one.
+bool unicodeIni(const std::wstring& ini) {
+    std::string bytes;
+    if (HANDLE f = CreateFileW(ini.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               0, nullptr);
+        f != INVALID_HANDLE_VALUE) {
+        DWORD size = GetFileSize(f, nullptr), n = 0;
+        if (size != INVALID_FILE_SIZE) bytes.resize(size);
+        bool read = size != INVALID_FILE_SIZE && ReadFile(f, bytes.data(), size, &n, nullptr) && n == size;
+        CloseHandle(f);
+        if (!read) return false;
+    }
+    if (bytes.starts_with("\xFF\xFE")) return true;
+    std::wstring text(1, L'\xFEFF');   // the mark that says UTF-16
+    int count = MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), nullptr, 0);
+    text.resize(1 + size_t(count));
+    MultiByteToWideChar(CP_ACP, 0, bytes.data(), int(bytes.size()), text.data() + 1, count);
+    std::wstring temp = ini + L".new";
+    HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0, size = DWORD(text.size() * sizeof(wchar_t));
+    bool written = WriteFile(f, text.data(), size, &n, nullptr) && n == size;
+    CloseHandle(f);
+    if (written && MoveFileExW(temp.c_str(), ini.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+    DeleteFileW(temp.c_str());
+    return false;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- setup
@@ -295,13 +326,14 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     forward_ = make(L"BUTTON", L"\uE72A", BS_PUSHBUTTON, 0, ID_FORWARD);
     up_ = make(L"BUTTON", L"\uE74A", BS_PUSHBUTTON, 0, ID_UP);
     refresh_ = make(L"BUTTON", L"\uE72C", BS_PUSHBUTTON, 0, ID_REFRESH);
+    home_ = make(L"BUTTON", L"\uE80F", BS_PUSHBUTTON, 0, ID_HOME);   // the house
     address_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_ADDRESS);
     filter_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_FILTER);
     // Windows' plain tabs, as in its dialogs (the current one white and taller), all one width (showTabs).
     tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER, 0, ID_TABS);
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
     // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
-    for (HWND b : {back_, forward_, up_, refresh_, plus_}) setTheme(b, nullptr, L"Toolbar");
+    for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) setTheme(b, nullptr, L"Toolbar");
     // Bookmarks are shortcuts in a folder next to the exe (in a self-test: in the test folder).
     std::wstring bookmarks = joinPath(cmd.selfTest ? cmd.folders.at(0) : parentPath(exe), L"Bookmarks");
     CreateDirectoryW(bookmarks.c_str(), nullptr);   // fails harmlessly if it exists
@@ -338,7 +370,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
                      reinterpret_cast<void**>(names.put()));
     const std::pair<HWND, const wchar_t*> named[] = {{back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"},
                                                       {up_, L"Up (Backspace)"}, {refresh_, L"Refresh (F5)"},
-                                                      {filter_, L"Filter (Ctrl+F)"}};
+                                                      {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"}};
     for (auto [h, text] : named) {
         TTTOOLINFOW ti{};
         ti.cbSize = sizeof ti;
@@ -443,7 +475,8 @@ void App::applyFont() {
     Font arrows(CreateFontIndirectW(&icons));
     for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notesBar_, notes_, status_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
-    for (HWND h : {back_, forward_, up_, refresh_}) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
+    for (HWND h : {back_, forward_, up_, refresh_, home_})
+        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
     // A little air beside the notes' text, set after the font: a new font puts an edit box's margins back.
     SendMessageW(notes_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(scale(6, dpi_), scale(6, dpi_)));
     font_ = std::move(font);   // the old fonts are deleted only after no control uses them
@@ -495,7 +528,7 @@ void App::layout() {
     auto place = [&](HWND hwnd, int px, int py, int pw, int ph) {
         if (d) d = DeferWindowPos(d, hwnd, nullptr, px, py, std::max(pw, 0), std::max(ph, 0), SWP_NOZORDER | SWP_NOACTIVATE);
     };
-    for (HWND b : {back_, forward_, up_, refresh_}) {
+    for (HWND b : {back_, forward_, up_, refresh_, home_}) {
         place(b, x, y, btn, rowHeight_);
         x += btn + gap;
     }
@@ -616,7 +649,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SYSCOLORCHANGE:   // e.g. a high-contrast theme came or went: the controls hear of it only from here
-        for (HWND h : {back_, forward_, up_, refresh_, address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_,
+        for (HWND h : {back_, forward_, up_, refresh_, home_, address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_,
                        status_})
             SendMessageW(h, WM_SYSCOLORCHANGE, wp, lp);
         applyColors(highContrastOn());
@@ -663,6 +696,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_FORWARD) goForward();
         if (id == ID_UP) goUp();
         if (id == ID_REFRESH) refreshAll();
+        if (id == ID_HOME) goHome();
         if (id == ID_PLUS) newTab(tab().path, true);
         focusList();
         return 0;
@@ -1063,7 +1097,7 @@ LRESULT App::onNotify(NMHDR* nm) {
     }
     // Under the mouse a button is the blue Windows' toolbars show pressed, framed, and pressed a deeper one: the
     // theme's own hover blue hardly shows on the gray (5.1). A high-contrast theme keeps its own look.
-    for (HWND b : {back_, forward_, up_, refresh_, plus_}) {
+    for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) {
         auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(nm);
         if (nm->hwndFrom != b || nm->code != NM_CUSTOMDRAW || cd->dwDrawStage != CDDS_PREPAINT ||
             !(cd->uItemState & CDIS_HOT) || highContrastOn())
@@ -1101,6 +1135,12 @@ LRESULT App::onNotify(NMHDR* nm) {
 
 void App::onContextMenu(HWND from, POINT pt) {
     bool keyboard = pt.x == -1 && pt.y == -1;
+    if (from == home_) {
+        RECT r{};
+        GetWindowRect(home_, &r);
+        onHomeMenu(keyboard ? POINT{r.left, r.bottom} : pt);
+        return;
+    }
     if (from == list_.hwnd()) {
         if (list_.renaming()) return;
         if (keyboard) {
@@ -1250,7 +1290,7 @@ bool App::onKey(const Key& key) {
     // A held Backspace, Alt+Left, Alt+Right or Alt+Up moves on once the folder it went to is there: a repeat while that
     // is still read would read the same folder again, a slow one at every repeat, so that it lands nowhere (4.2).
     bool move = (k == VK_BACK && (focus == list || focus == tree_.hwnd())) ||
-                (alt && (k == VK_LEFT || k == VK_RIGHT || k == VK_UP));
+                (alt && (k == VK_LEFT || k == VK_RIGHT || k == VK_UP || k == VK_HOME));
     if (key.repeat && move && loading()) return true;
 
     // Anywhere in the window.
@@ -1303,6 +1343,7 @@ bool App::onKey(const Key& key) {
     if (alt && k == VK_LEFT) { goBack(); return true; }
     if (alt && k == VK_RIGHT) { goForward(); return true; }
     if (alt && k == VK_UP) { goUp(); return true; }
+    if (alt && k == VK_HOME) { goHome(); return true; }
     if (alt && k == VK_RETURN && focus == list) {   // the selection's properties, or with nothing selected the folder's own
         // A tab not available (4.3) or still switching shows a cleared list, which shows no folder, not This PC.
         if (!list_.shows(tab().path)) return true;
@@ -1477,6 +1518,15 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     const wchar_t* hint = moving ? nullptr : std::exchange(lateHint_, nullptr);
     Tab& t = tab();
 
+    // A chosen Home that can't be read as the window starts (a network drive off, the folder gone): the user folder in
+    // its place, and why (5.10). Asked only of the start's own read.
+    bool homeStarting = std::exchange(homeStarting_, false) && p.nav == Nav::Switch && samePath(listing.path, home());
+    if (listing.error && homeStarting) {
+        t.path = knownFolder(FOLDERID_Profile);
+        showTab();
+        setMessage(L"Home \"" + locationText(listing.path) + L"\" is not available: " + errorText(listing.error));
+        return;
+    }
     if (listing.error) {
         heldTyped_.reset();   // typed for a folder that can't be shown
         return onLoadFailed(listing, p);
@@ -1679,6 +1729,35 @@ bool App::goUp() {
     if (tab().path.empty()) return false;
     open(parentPath(tab().path), Nav::New);
     return true;
+}
+
+std::wstring App::home() const { return chosenHome_.empty() ? knownFolder(FOLDERID_Profile) : chosenHome_; }
+
+void App::goHome() { open(home(), Nav::New); }
+
+// Saved at once, not as the window closes: the next start opens it (5.10); another window open now keeps the Home it
+// has. A file that can't be written leaves it this window's only, and says so.
+void App::setHome(const std::wstring& path) {
+    chosenHome_ = path;
+    setMessage(path.empty() ? std::wstring(L"Home is your user folder again")
+                            : L"Home is now \"" + locationText(path) + L"\"");
+    if (selfTest_) return;   // a self-test has no settings file
+    if (!unicodeIni(ini_) ||
+        !WritePrivateProfileStringW(L"Window", L"Home", path.empty() ? nullptr : path.c_str(), ini_.c_str()))
+        warn(L"Can't save Home in " + displayName(ini_) + L": " + errorText(GetLastError()) +
+             L"   (this window keeps it)");
+}
+
+// Right-click on Home: this tab's folder as Home, or the user folder again (5.1). This PC, or a tab whose folder is
+// not available, can't be Home.
+void App::onHomeMenu(POINT screenPt) {
+    Menu menu(CreatePopupMenu());
+    bool folder = !tab().path.empty() && !tab().unavailable;
+    AppendMenuW(menu.get(), MF_STRING | (folder ? 0 : MF_GRAYED), 1, L"Make this folder Home");
+    AppendMenuW(menu.get(), MF_STRING | (chosenHome_.empty() ? MF_GRAYED : 0), 2, L"Reset Home to user folder");
+    int cmd = TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr);
+    if (cmd == 1) setHome(tab().path);
+    if (cmd == 2) setHome(L"");
 }
 
 bool App::refresh(ViewState view) {
@@ -2420,9 +2499,13 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     }
     list_.setColumnWidths(widths);
 
-    // Tabs are not remembered: the command line's folders, or the home folder.
+    // Tabs are not remembered: the command line's folders, or Home (5.10).
     for (const auto& folder : cmd.folders) tabs_.push_back(makeTab(folder));
-    if (tabs_.empty()) tabs_.push_back(makeTab(knownFolder(FOLDERID_Profile)));
+    if (auto found = iniValues_.find(L"home"); found != iniValues_.end()) chosenHome_ = normalizePath(found->second);
+    if (tabs_.empty()) {
+        homeStarting_ = !chosenHome_.empty();
+        tabs_.push_back(makeTab(home()));
+    }
     active_ = 0;
 
     // The window is already at its place and size (create). Only show it now, maximized if asked (Open in new
