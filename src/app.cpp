@@ -2258,15 +2258,9 @@ void App::showTabs() {
     for (size_t i = 0; i < tabs_.size(); ++i) {
         int room = width - scale(12, dpi_);
         std::wstring text = fitText(dc, (int(i) == active_ ? L"• " : L"") + displayName(tabs_[i].path), room);
-        // The tab control takes an & for the mark of a key and doesn't draw it: doubled, it shows as one. A caption
-        // with one it also centers, between its own 6 pixels at each end of the tab, where the others stand at the
-        // left: spaces up to that width put it there too. No further: one more would widen the tab.
-        if (text.find(L'&') != text.npos) {
-            SIZE size{};
-            while (GetTextExtentPoint32W(dc, (text + L' ').c_str(), int(text.size()) + 1, &size) && size.cx <= width - 12)
-                text += L' ';
-            for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
-        }
+        // An & is taken for the mark of a key and not drawn (paintTabs draws as the control did): doubled, it shows
+        // as one.
+        for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
         texts.push_back(std::move(text));
     }
     SelectObject(dc, old);
