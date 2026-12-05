@@ -4110,7 +4110,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             cancelRename();   // the box from the step before
             CreateDirectoryW(path(L"Bookmarks\\two").c_str(), nullptr);
         },
-        [=] { return bookmarkNodes() == L"one,two,sub"; });
+        [=, this] {   // what the tree shows, for a run where it doesn't come in time
+            selfTest_->note = bookmarkNodes();
+            return selfTest_->note == L"one,two,sub";
+        });
     add(L"collapsing a node while a child is being read drops the late result",
         [=, this] {
             CreateDirectoryW(path(L"Bookmarks\\one\\deep").c_str(), nullptr);
