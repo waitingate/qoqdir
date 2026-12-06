@@ -80,11 +80,6 @@ std::wstring withoutDots(const std::wstring& p) {
 
 const wchar_t kBlanks[] = L" \t\r";   // "\r": a line of the notes, as their box gives them, ends in one
 
-std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks = kBlanks) {
-    size_t from = s.find_first_not_of(blanks);
-    return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(blanks) - from + 1);
-}
-
 // Pointer to the extension inside name (".txt"), or to the terminating zero. As Windows finds one: none with a blank or
 // a backslash after its period ("Mr. Smith"), or a program's name typed so would pass for a document (5.3).
 const wchar_t* extPtr(const std::wstring& name) {
@@ -94,6 +89,11 @@ const wchar_t* extPtr(const std::wstring& name) {
 }
 
 }  // namespace
+
+std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks) {
+    size_t from = s.find_first_not_of(blanks);
+    return from == s.npos ? std::wstring_view() : s.substr(from, s.find_last_not_of(blanks) - from + 1);
+}
 
 // ---------------------------------------------------------------- paths
 
@@ -530,7 +530,7 @@ bool isValue(std::wstring_view kind, const std::wstring& value, UINT codePage) {
 // "path proj = D:\my work". One wrong line, and none is set: `error` says which, the first of them. A value never
 // comes from half a block. `asked`: the line asked about is one of the block's.
 struct Sets {
-    std::map<std::wstring, std::wstring, std::less<>> values;
+    std::map<std::wstring, std::wstring> values;   // the plain map, as parseIniSection's: one copy of its code
     std::wstring error;
     bool asked = false;
 };
@@ -618,7 +618,8 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
     if (!use || !f.error.empty()) {
         // Without "use" as typed too, unless it would go on with a variable not filled in: the word was forgotten.
         for (size_t at = 0; f.error.empty() && (at = nextMark(rest, at, name)) != rest.npos; ++at)
-            if (sets.values.contains(name)) f.error = L"Put \"use\" in front to fill in {" + std::wstring(name) + L"}";
+            if (sets.values.contains(std::wstring(name)))
+                f.error = L"Put \"use\" in front to fill in {" + std::wstring(name) + L"}";
         return f;
     }
     // `text` with each variable's value in its place, added to `to`. `starts`: where in `to` a value starts, or the two
@@ -627,7 +628,7 @@ Filled fillIn(const std::wstring& typed, std::wstring_view notes, const std::wst
     auto fill = [&](std::wstring_view text, std::wstring& to, std::vector<size_t>* starts) {
         size_t at = 0;
         for (size_t mark; f.error.empty() && (mark = nextMark(text, at, name)) != text.npos;) {
-            auto set = sets.values.find(name);
+            auto set = sets.values.find(std::wstring(name));
             if (set == sets.values.end()) {
                 f.error = L"{" + std::wstring(name) + L"} is not set";
                 break;

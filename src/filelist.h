@@ -38,8 +38,8 @@ public:
     int total() const { return total_; }   // the items a filter would narrow down (not the hidden ones)
     const Item& at(int row) const { return items_[view_[row]]; }
     std::wstring pathAt(int row) const { return joinPath(dir_, at(row).name); }
-    bool hasFolder(const std::wstring& name) const;   // a subfolder of that name, shown or filtered out
-    bool hasShortcut(const std::wstring& name) const;   // a shortcut (.lnk) of that name, the same way
+    // A subfolder or a shortcut (.lnk) of that name, shown or filtered out: a typed name that opens here.
+    bool opensHere(const std::wstring& name) const;
     std::vector<std::wstring> treeNames() const;   // subfolders and shortcuts (not hidden ones), sorted: what the tree may show
 
     std::vector<int> selection() const;

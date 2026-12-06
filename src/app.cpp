@@ -477,9 +477,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         SetWindowSubclass(notesBar_, tabPaintProc, 2, 1);   // its current tab joined to the notes' white
         notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
-        notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read
-        showNotesBar();
-        SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
+        notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read; the strip
+        SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);           // is named when the font is set (applyFont)   // from now on: a change is the user's, to be saved
     }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
     // Each button's tooltip, and the filter box's, says what it does and its key, and screen readers read the same as
@@ -1321,10 +1320,11 @@ LRESULT App::onNotify(NMHDR* nm) {
         SetDCBrushColor(cd->hdc, kButtonFrame);
         FrameRect(cd->hdc, &cd->rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         std::wstring text = windowText(b);
-        SelectObject(cd->hdc, reinterpret_cast<HGDIOBJ>(SendMessageW(b, WM_GETFONT, 0, 0)));
+        HGDIOBJ old = SelectObject(cd->hdc, reinterpret_cast<HGDIOBJ>(SendMessageW(b, WM_GETFONT, 0, 0)));
         SetBkMode(cd->hdc, TRANSPARENT);
         SetTextColor(cd->hdc, GetSysColor(COLOR_BTNTEXT));
         DrawTextW(cd->hdc, text.c_str(), -1, &cd->rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        SelectObject(cd->hdc, old);   // the button's DC can be kept: a font left in it could not be deleted
         return CDRF_SKIPDEFAULT;
     }
     if (nm->hwndFrom == tabBar_) {
@@ -1403,7 +1403,7 @@ void App::onContextMenu(HWND from, POINT pt) {
         }
         showMenu(wnd_, itemMenu(wnd_, path).get(), pt,
                  [&](const std::wstring& verb) { return nodeVerb(verb, path, shortcut); });
-        tree_.refreshFolder(parentPath(path));   // a folder deleted from its own menu leaves the tree
+        tree_.refreshFolder(parentPath(path));   // what a verb Windows ran in place changed there (Create shortcut)
     }
 }
 
@@ -1648,7 +1648,7 @@ bool App::onKey(const Key& key) {
 
 void App::focusList() {
     SetFocus(list_.hwnd());
-    if (list_.selection().empty() && list_.focused() >= 0)
+    if (ListView_GetSelectedCount(list_.hwnd()) == 0 && list_.focused() >= 0)
         ListView_SetItemState(list_.hwnd(), list_.focused(), LVIS_SELECTED, LVIS_SELECTED);
 }
 
@@ -2033,7 +2033,7 @@ void App::goToTyped(bool notes) {
     // GetFullPathName folds "." and ".." away, but it also drops the period or blank a name ends in ("data." would be
     // "data"): with such a name in it the path goes as named, as such a folder is read and its row opens (5.4).
     if (path == L"..") path = parentPath(tab().path);
-    else if (!tab().path.empty() && (list_.hasFolder(path) || list_.hasShortcut(path) || relative))
+    else if (!tab().path.empty() && (list_.opensHere(path) || relative))
         path = normalizePath(asNamed(joinPath(tab().path, path)));
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
@@ -2139,8 +2139,6 @@ void App::openShortcut(const std::wstring& path, bool inNewTab, bool keyed) {
     else open(target->path, Nav::New, {}, keyed ? Origin{} : Origin::fromShortcut(path));
 }
 
-// A shortcut's Open file location (the menu's opencontaining): the folder its target is in, shown here with the target
-// selected, where Windows would show it in Explorer (4.4).
 // ---------------------------------------------------------------- picked items (5.13)
 
 // What Pick gives, or a drop on the status bar: each item once, kept by its shell ID.
@@ -2216,6 +2214,8 @@ void App::pickedChoice(UINT id, const std::vector<std::wstring>& listed, const s
         open(parentPath(listed[id - 1]), Nav::New, ViewState::selecting(leafName(listed[id - 1])));
 }
 
+// A shortcut's Open file location (the menu's opencontaining): the folder its target is in, shown here with the target
+// selected, where Windows would show it in Explorer (4.4).
 void App::openTargetLocation(const std::wstring& lnk) {
     std::optional<ShortcutTarget> target = shortcutTarget(lnk);
     if (!opensInTab(target)) warn(L"Can't show where \"" + leafName(lnk) + L"\" points");   // a web link, a library...
@@ -2590,8 +2590,9 @@ void App::copyPaths() {
 // Ctrl+` (5.3): a terminal in the folder shown. Finding the program reads the PATH, so it is found and started on a
 // worker, as a typed command is (4.1).
 void App::openTerminal() {
-    if (refused(terminalFolder())) return;   // it would open in another folder (5.4)
-    inBackground([wnd = wnd_, dir = terminalFolder(), hold = holdProcess()] {   // a close doesn't stop it (4.9)
+    std::wstring dir = terminalFolder();
+    if (refused(dir)) return;   // it would open in another folder (5.4)
+    inBackground([wnd = wnd_, dir, hold = holdProcess()] {   // a close doesn't stop it (4.9)
         std::optional<Terminal> t = terminalProgram();
         PostMessageW(wnd, WM_APP_TERMINAL, t && startTerminal(wnd, *t, dir), kFromWorker);
     });
@@ -2657,9 +2658,7 @@ App::NewWindow App::newWindow(const std::wstring& dir) const {
     RECT from = p.normal;
     w.maximized = IsZoomed(wnd_) != 0;
     if (!w.maximized) GetWindowRect(wnd_, &from);
-    int titleBar = GetSystemMetricsForDpi(SM_CYCAPTION, dpi_) + GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi_) +
-                   GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi_);
-    w.place = cascade(from, p.monitor.rcWork, titleBar);
+    w.place = cascade(from, p.monitor.rcWork, GetSystemMetricsForDpi(SM_CYCAPTION, dpi_) + frameHeight());   // a title bar
     return w;
 }
 

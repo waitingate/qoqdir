@@ -82,7 +82,7 @@ private:
 // A bind context that hands the shell what 'known' holds. STGM_CREATE: take the find data as given.
 // (RegisterObjectParam never writes its non-const key.)
 Com<IBindCtx> findDataBind(Com<IFileSystemBindData>& known) {
-    *known.put() = new FindData;
+    known = Com<IFileSystemBindData>::adopt(new FindData);
     Com<IBindCtx> bind;
     BIND_OPTS opts{};
     opts.cbStruct = sizeof opts;
@@ -513,9 +513,7 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
     std::wstring listed = toLower(expandVars(L"%PATHEXT%")), exts = L";";
     for (size_t at = 0, end; at <= listed.size(); at = end + 1) {
         end = std::min(listed.find(L';', at), listed.size());
-        std::wstring_view e(listed.data() + at, end - at);
-        while (!e.empty() && (e.front() == L' ' || e.front() == L'\t')) e.remove_prefix(1);
-        while (!e.empty() && (e.back() == L' ' || e.back() == L'\t')) e.remove_suffix(1);
+        std::wstring_view e = trimmed(std::wstring_view(listed).substr(at, end - at), L" \t");
         if (e.size() > 1 && e.front() == L'.') (exts += e) += L';';
     }
     if (exts.size() == 1) exts = L";.com;.exe;.bat;.cmd;";
@@ -548,13 +546,9 @@ std::optional<std::wstring> commandProgram(const std::wstring& name) {
 bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workDir) {
     // Blanks around what was typed are no part of it, and nor is one pair of quotes around all of it, as around a
     // path. Quotes anywhere else stay: commandProgram finds such a name nowhere.
-    auto bare = [](std::wstring_view text) {
-        size_t from = text.find_first_not_of(L" \t"), to = text.find_last_not_of(L" \t");
-        return from == text.npos ? std::wstring_view{} : text.substr(from, to - from + 1);
-    };
-    std::wstring_view all = bare(typed);
+    std::wstring_view all = trimmed(typed, L" \t");
     bool quoted = all.size() > 1 && all.front() == L'"' && all.find(L'"', 1) == all.size() - 1;   // one name, then
-    if (quoted) all = bare(all.substr(1, all.size() - 2));
+    if (quoted) all = trimmed(all.substr(1, all.size() - 2), L" \t");
     std::wstring command(all);
     const wchar_t* dir = workDir.empty() ? nullptr : workDir.c_str();
     auto run = [&](std::optional<std::wstring> file, const wchar_t* args) {
@@ -1083,9 +1077,7 @@ private:
 }  // namespace
 
 Com<IDropTarget> newDropTarget(HWND owner, DropTargetFn target) {
-    Com<IDropTarget> t;
-    *t.put() = new DropTarget(owner, std::move(target));
-    return t;
+    return Com<IDropTarget>::adopt(new DropTarget(owner, std::move(target)));
 }
 
 namespace {
@@ -1124,9 +1116,7 @@ private:
 }  // namespace
 
 Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take) {
-    Com<IDropTarget> t;
-    *t.put() = new TextDrop(std::move(take));
-    return t;
+    return Com<IDropTarget>::adopt(new TextDrop(std::move(take)));
 }
 
 // ---------------------------------------------------------------- picked items (5.13)
@@ -1205,9 +1195,7 @@ DWORD performed(IDataObject* data) {
 }  // namespace
 
 Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse) {
-    Com<IDropTarget> t;
-    *t.put() = new PickDrop(std::move(take), std::move(refuse));
-    return t;
+    return Com<IDropTarget>::adopt(new PickDrop(std::move(take), std::move(refuse)));
 }
 
 Com<IDataObject> itemsObject(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
@@ -1315,8 +1303,7 @@ private:
 }  // namespace
 
 void serveNotes(HWND notes) {
-    Com<IRichEditOleCallback> asks;
-    *asks.put() = new NoteAsks(notes);
+    Com<IRichEditOleCallback> asks = Com<IRichEditOleCallback>::adopt(new NoteAsks(notes));
     SendMessageW(notes, EM_SETOLECALLBACK, 0, reinterpret_cast<LPARAM>(asks.get()));   // the box keeps it
 }
 

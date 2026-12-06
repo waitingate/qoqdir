@@ -3138,7 +3138,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 RemoveDirectoryW(path(name).c_str());
             refresh();
         },
-        [=, this] { return at(dir) && !list_.hasFolder(L"%TEMP%"); });
+        [=, this] { return at(dir) && !list_.opensHere(L"%TEMP%"); });
 
     // Hidden items, the filter during a load, a refresh queued before a failure.
     add(L"(add a hidden file and a hidden folder)",

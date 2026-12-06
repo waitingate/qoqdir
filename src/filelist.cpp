@@ -55,8 +55,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
     SetWindowSubclass(lv_, stripProc, 1, reinterpret_cast<DWORD_PTR>(&lineColor_));
-    // The column header keeps the list's look, Explorer's: white as the list, the sort arrow over the name (5.2).
-    ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);
+    ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, shared with the tree
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
@@ -175,13 +174,11 @@ void FileList::update(bool keepSelection, const std::function<void()>& change) {
 
 // ---------------------------------------------------------------- what is shown
 
-bool FileList::hasFolder(const std::wstring& name) const {
-    return std::any_of(items_.begin(), items_.end(), [&](const Item& it) { return it.isDir() && samePath(it.name, name); });
-}
-
-bool FileList::hasShortcut(const std::wstring& name) const {
-    auto file = [&](const Item& it) { return !it.isDir() && samePath(it.name, name); };
-    return extensionOf(name) == L".lnk" && std::any_of(items_.begin(), items_.end(), file);
+bool FileList::opensHere(const std::wstring& name) const {
+    bool link = extensionOf(name) == L".lnk";
+    return std::any_of(items_.begin(), items_.end(), [&](const Item& it) {
+        return (it.isDir() || link) && samePath(it.name, name);
+    });
 }
 
 std::vector<std::wstring> FileList::treeNames() const {
@@ -248,7 +245,9 @@ int FileList::select(const std::vector<std::wstring>& names, const std::wstring&
         // makes them) "readme" and "README" each take only their own, not both. A name no row matches exactly falls
         // back to case-insensitive, needed for the folder you came from when its letter case differs (go up). One pass
         // over the rows: with all of 10,000 selected (Ctrl+A, then a sort), a pass for each name is 10,000 of them.
-        std::unordered_set<std::wstring> wanted(names.begin(), names.end()), exact, loose;
+        // Views of the names and of the items' own, which outlive the call: no copy of each name.
+        std::unordered_set<std::wstring_view> wanted(names.begin(), names.end()), exact;
+        std::unordered_set<std::wstring> loose;
         for (int row = 0; row < count(); ++row)
             if (wanted.count(at(row).name)) exact.insert(at(row).name);
         for (const std::wstring& n : names)

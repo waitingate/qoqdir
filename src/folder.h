@@ -98,6 +98,8 @@ std::wstring inRows(std::wstring_view text, size_t width);
 std::vector<std::wstring> splitNotes(std::wstring_view text);
 std::wstring joinNotes(const std::vector<std::wstring>& notes);
 std::wstring noteName(std::wstring_view note);   // its first line with text, blanks round it dropped: "" for none
+// The text without the blanks round it (a CR too: a line of the notes, as their box gives them, ends in one).
+std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks = L" \t\r");
 // A note's lines sorted as Excel sorts a column (5.12): the lines [from, to) touches, or all when it is empty. `text`'s
 // lines end in CR, as the notes' box keeps them. Lines Excel takes for numbers (1,234, 50%, $5 too) come first, smallest
 // first, then text, upper and lower case alike, in the order of `language` (a locale name; "": Windows' own), and blank

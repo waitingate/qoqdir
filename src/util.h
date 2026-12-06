@@ -29,6 +29,7 @@ public:
     T* operator->() const { return p_; }
     explicit operator bool() const { return p_ != nullptr; }
     T** put() { reset(); return &p_; }
+    static Com adopt(T* p) { Com c; c.p_ = p; return c; }   // takes over the reference a new object starts with
 
     template <class U>
     Com<U> as() const {

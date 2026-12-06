@@ -29,7 +29,7 @@ struct Origin {
     bool asks = false;       // the user is asked before a file is opened: a line of the notes, or with their values in
     bool notes = false;      // a line of the notes, not typed by hand: it is not left in the address bar
 
-    static Origin addressBar(bool asks = false, bool notes = false) { return {true, {}, asks, notes}; }
+    static Origin addressBar(bool asks, bool notes) { return {true, {}, asks, notes}; }
     static Origin fromShortcut(std::wstring lnk) { return {false, std::move(lnk)}; }
 };
 
