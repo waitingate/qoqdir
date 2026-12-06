@@ -167,7 +167,10 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `showNotesBar` names, each tab by its note's first line (`noteName` in
   `folder.cpp`), after each save too, and whose tooltips `onNotify` gives the
   longer name. A file of more than `kMaxNotes` is only read: a million tabs
-  took the strip 40 seconds to make.
+  took the strip 40 seconds to make. A strip of another length is built anew
+  with its drawing off (`WM_SETREDRAW`), as `showTabs` builds the tab bar:
+  with it on, the control lays itself out again at each tab put in, and 1000
+  notes took 8 seconds instead of 0.2.
 - Picked items (5.13) are kept as shell IDs in `picked_` (`itemIds` in
   `shell.cpp` reads them from a drop's data or the selection's), so listing
   and dragging them ask no disk or server. The status bar takes drops

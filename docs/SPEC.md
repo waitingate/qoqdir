@@ -1842,8 +1842,10 @@ result:
     CR alone and an LF alone are. A file of three notes shows three, and read
     again with two while the third is shown, it shows the second. Of 1000
     notes "+" makes no 1001st, and a file of 1001 is only read, its first 1000
-    shown. Locked by that handle, so that it opens but
-    can't be read, the file is not taken to write, and the status bar says
+    shown. Reading the 1000 and "+" hold the window well under 2 s (their strip
+    once laid itself out again at each tab put in: 8 s). Locked by that handle,
+    so that it opens but can't be read, the file is not taken to write, and the
+    status bar says
     why. With their file swapped for one that can't be
     written, a save opens it afresh and writes it; held elsewhere as well, so
     that it can't be opened, a close leaves the window standing and says that

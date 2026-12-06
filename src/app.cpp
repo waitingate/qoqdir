@@ -2899,13 +2899,14 @@ void App::showNote(int note) {
 }
 
 // Each note's tab is named by its first line, cut to 100 pixels, or numbered while it has none; "+" is last. Only a
-// name that changed is set, so the tabs stand still (5.12).
+// name that changed is set, so the tabs stand still (5.12). A strip of another length is built anew, and not drawn
+// meanwhile: it laid itself out again at each tab put in, and a file of 1000 notes held the window for 8 seconds.
 void App::showNotesBar() {
     int count = int(notePages_.size());
-    if (TabCtrl_GetItemCount(notesBar_) != count + 1) {
+    bool anew = TabCtrl_GetItemCount(notesBar_) != count + 1;
+    if (anew) {
+        SendMessageW(notesBar_, WM_SETREDRAW, FALSE, 0);
         TabCtrl_DeleteAllItems(notesBar_);
-        TCITEMW blank{};
-        for (int i = 0; i <= count; ++i) TabCtrl_InsertItem(notesBar_, i, &blank);
     }
     std::wstring shown = windowText(notes_);
     HDC dc = GetDC(notesBar_);
@@ -2920,13 +2921,17 @@ void App::showNotesBar() {
         item.mask = TCIF_TEXT;
         item.pszText = was;
         item.cchTextMax = 64;
-        TabCtrl_GetItem(notesBar_, i, &item);
-        if (name == was) continue;
+        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was) continue;
         item.pszText = name.data();
-        TabCtrl_SetItem(notesBar_, i, &item);
+        if (anew) TabCtrl_InsertItem(notesBar_, i, &item);
+        else TabCtrl_SetItem(notesBar_, i, &item);
     }
     SelectObject(dc, old);
     ReleaseDC(notesBar_, dc);
+    if (anew) {
+        SendMessageW(notesBar_, WM_SETREDRAW, TRUE, 0);
+        RedrawWindow(notesBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);   // its arrows too
+    }
     TabCtrl_SetCurSel(notesBar_, notePage_);
 }
 

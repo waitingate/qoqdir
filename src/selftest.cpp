@@ -6815,18 +6815,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return *noteSeen == L"te\r\na" && windowText(notes_) == L"tea" && strip(2, 1) && notesFile() == "milk\ftea";
         });
+    // Their strip once laid itself out again at each tab put in: reading 1000 notes held the window for 8 s (4.1).
     auto full = std::make_shared<bool>(false);   // 1000 notes took no new one
-    add(L"of 1000 notes \"+\" makes no 1001st, and a file of more is only read, its first 1000 shown (5.12)",
+    auto held = std::make_shared<ULONGLONG>(0);   // how long reading them and "+" held the window
+    add(L"of 1000 notes \"+\" makes no 1001st, and a file of more is only read, its first 1000 shown; reading 1000 "
+        L"holds the window well under 2 s (4.1, 5.12)",
         [=, this] {
             std::string many;
             for (int i = 1; i < 1000; ++i) many += "x\f";
+            ULONGLONG start = GetTickCount64();
             readAgain(many + "x");
             chooseNote(1000);
+            *held = GetTickCount64() - start;
             *full = notesFile_ != INVALID_HANDLE_VALUE && strip(1000, 1);
+            selfTest_->note = L"read and \"+\" " + std::to_wstring(*held) + L" ms";
             readAgain(many + "x\fx");
         },
         [=, this] {
-            return *full && notesFile_ == INVALID_HANDLE_VALUE && readOnly() && strip(1000, 1) &&
+            return *full && *held < 2000 && notesFile_ == INVALID_HANDLE_VALUE && readOnly() && strip(1000, 1) &&
                    message() == L"The notes' file has characters the notes can't keep: here it can only be read";
         });
     add(L"(one note again)", [=] { readAgain("milk"); },
@@ -7566,7 +7572,7 @@ void App::selfTestTick() {
 
     KillTimer(wnd_, kSelfTestTimer);
     // What the run's crash log holds goes into its log before the folder goes: a hang of 5 s names where the window's
-    // thread was (4.10). The steps that make 10,000 files or folders, or show 1000 notes, can make one on a busy PC,
+    // thread was (4.10). The steps that make 10,000 files or folders can make one on a busy PC,
     // and the 7 s hang step makes one.
     std::string logged = fileText(joinPath(t.dir, L"qoqdir-crash.log"));   // a time, the version and DLL names: ASCII
     for (size_t from = 0, end; from < logged.size(); from = end + 1) {
