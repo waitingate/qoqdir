@@ -2129,6 +2129,9 @@ void App::activate(bool inNewTab) {
 // Whether the target really is a folder, the loader finds out on its thread (it may be on a network).
 void App::openShortcut(const std::wstring& path, bool inNewTab, bool keyed) {
     std::optional<ShortcutTarget> target = shortcutTarget(path);
+    // Moving onto it with the keyboard opens a folder shortcut, but not a program or a web link: those need Enter, a
+    // click or the menu, so arrowing through Bookmarks starts nothing (4.4, 5.6).
+    if (keyed && !(target && target->folder)) return;
     if (!opensInTab(target)) {
         if (!refused(path)) openFile(wnd_, path);   // a web link, a program, a library...
         return;

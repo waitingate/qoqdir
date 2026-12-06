@@ -5770,6 +5770,50 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // A program's bookmark: arrowing onto it in the tree starts nothing, so Enter has to (5.5).
     add(L"(a bookmark of that program)", [=, this] { makeShortcut(path(L"Bookmarks\\probe.lnk"), path(kProbe)); },
         [=] { return bookmarkNodes() == L"one,two,probe,sub"; });
+    auto probeNode = [=, this] {
+        HWND tv = tree_.hwnd();
+        return TreeView_GetNextSibling(tv, TreeView_GetNextSibling(tv, one()));
+    };
+    // Arrowing onto it starts nothing and opens nothing: a program's bookmark needs Enter, a click or the menu. Shown
+    // from `sub`, as the program's own folder is the test folder.
+    add(L"(sub)", [=, this] { open(path(L"sub"), Nav::New); }, [=, this] { return at(path(L"sub")); });
+    add(L"arrowing onto a program's bookmark in the tree starts nothing and leaves the folder shown (5.6)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            HWND tv = tree_.hwnd();
+            TreeView_SelectItem(tv, TreeView_GetNextSibling(tv, probeNode()));   // the one after it, chosen in code
+            SendMessageW(tv, WM_KEYDOWN, VK_UP, 0);   // onto it, as the user would
+        },
+        [=, this] {
+            return GetTickCount64() - selfTest_->startTick >= 3000 && fileText(said).empty() && at(path(L"sub")) &&
+                   TreeView_GetSelection(tree_.hwnd()) == probeNode();
+        }, 10000);
+    backHome(L"(back to the test folder)");
+    // A drag held over a closed folder in the tree opens it after 0.7 s. A bookmark shortcut has no subfolders: its
+    // .lnk is not read as a folder (5.5). Asked again and again, as Windows asks during a drag; held a second there.
+    auto litAt = std::make_shared<ULONGLONG>(0);
+    auto sawRead = std::make_shared<bool>(false);
+    add(L"a drag held over a program's bookmark in the tree reads nothing there (5.5)",
+        [=] {
+            *litAt = 0;
+            *sawRead = false;
+        },
+        [=, this] {
+            HWND tv = tree_.hwnd();
+            RECT r{};
+            TreeView_EnsureVisible(tv, probeNode());
+            TreeView_GetItemRect(tv, probeNode(), &r, TRUE);
+            POINT pt{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            ClientToScreen(tv, &pt);
+            tree_.dropTarget(&pt);
+            if (TreeView_GetDropHilight(tv) != probeNode()) return false;   // not over it yet: Bookmarks were refreshed
+            if (!*litAt) *litAt = GetTickCount64();
+            *sawRead = *sawRead || tree_.nodes_.at(probeNode()).read != 0;
+            if (GetTickCount64() - *litAt < 1000) return false;
+            tree_.dropTarget(nullptr);
+            selfTest_->note = *sawRead ? L"read" : L"no read";
+            return !*sawRead;
+        });
     // A middle-click opens a folder in a new tab, as in the list; it is no way to start a program (5.5).
     auto tabsThen = std::make_shared<size_t>(0);
     add(L"a middle-click on a program's bookmark in the tree starts nothing and opens no tab (5.6)",

@@ -119,7 +119,9 @@ inline const std::wstring kNoTypeName;   // Item::typeText's ""; a local static 
 
 struct Item {
     std::wstring name;    // file name, or "C:\" for a drive
-    std::wstring label;   // text to show instead of name (drives only)
+    // Text to show instead of name: a drive's, as Windows names it. A pointer, as type is: an empty string in every
+    // item of a folder of 100,000 files cost 1.6 MB more.
+    std::shared_ptr<const std::wstring> label;
     // The type name shown, from the shell: the loader fills it (fillTypes), the list what is left. Shared by the items
     // of one type: a copy in each cost 140 bytes an item, 1.4 MB for 10,000. Null while unknown; the shell can name
     // a type "", and that is known.
@@ -130,7 +132,7 @@ struct Item {
     int icon = -1;        // its type's system image list index (a drive's own), from the loader; -1 while unknown
 
     bool isDir() const { return (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0; }
-    const std::wstring& shown() const { return label.empty() ? name : label; }
+    const std::wstring& shown() const { return label ? *label : name; }
     const std::wstring& typeText() const { return type ? *type : kNoTypeName; }   // "" while unknown too
 };
 

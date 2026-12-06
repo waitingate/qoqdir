@@ -162,7 +162,8 @@ const std::wstring& FolderTree::pathOf(HTREEITEM node) const {
 bool FolderTree::shortcutNode(HTREEITEM node) const { return nodes_.at(node).shortcut; }
 
 void FolderTree::startReading(HTREEITEM node) {
-    if (nodes_.at(node).read) return;   // being read
+    // Being read; or a bookmark shortcut, which has no subfolders (a drag held over one would read the .lnk as a folder).
+    if (nodes_.at(node).read || nodes_.at(node).shortcut) return;
     std::wstring dir = pathOf(node);
     HTREEITEM top = node;   // shortcuts show under Bookmarks, the first root, at any depth (5.6)
     while (HTREEITEM up = TreeView_GetParent(tv_, top)) top = up;
@@ -376,15 +377,9 @@ bool FolderTree::onNotify(NMHDR* nm, std::wstring* open, bool* shortcut, bool* k
     case TVN_SELCHANGEDW: {
         auto* tv = reinterpret_cast<NMTREEVIEWW*>(nm);
         if (tv->action != TVC_BYMOUSE && tv->action != TVC_BYKEYBOARD) return false;
-        HTREEITEM node = tv->itemNew.hItem;
-        if (tv->action == TVC_BYKEYBOARD && shortcutNode(node)) {
-            // Moving the selection with the keyboard opens a folder shortcut, but not a program or a web link: those
-            // need Enter, a click or the menu, so arrowing through Bookmarks starts nothing (4.4, 5.6).
-            std::optional<ShortcutTarget> target = shortcutTarget(pathOf(node));
-            if (!target || !target->folder) return false;
-        }
-        *keyed = tv->action == TVC_BYKEYBOARD;   // a "folder" that is a file then opens nothing (App::openShortcut)
-        return chose(node);
+        // Moved onto with the keyboard, a shortcut opens only as a folder (App::openShortcut, which reads it).
+        *keyed = tv->action == TVC_BYKEYBOARD;
+        return chose(tv->itemNew.hItem);
     }
     case NM_CLICK: {
         // Clicking the node that is already selected sends no change, so open it here.

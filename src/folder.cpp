@@ -710,7 +710,7 @@ void listDrives(Listing& r) {
         it.attrs = FILE_ATTRIBUTE_DIRECTORY;
         std::wstring type;
         if (auto sfi = fileInfo(it.name, 0, SHGFI_DISPLAYNAME | SHGFI_TYPENAME | SHGFI_SYSICONINDEX | SHGFI_SMALLICON)) {
-            it.label = sfi->szDisplayName;
+            if (sfi->szDisplayName[0]) it.label = std::make_shared<const std::wstring>(sfi->szDisplayName);
             type = sfi->szTypeName;
             it.icon = sfi->iIcon;
         }

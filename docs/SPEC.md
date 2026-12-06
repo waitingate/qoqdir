@@ -1500,7 +1500,9 @@ result:
     "Type" as near its column's left edge.
 31. Middle-click on a tree node opens a new background tab with that folder.
     On a bookmark of a program it starts nothing and opens no tab. Arrowing
-    onto a bookmark that says folder but leads to a file starts nothing.
+    onto a bookmark that says folder but leads to a file starts nothing, nor
+    does arrowing onto the program's bookmark, and a drag held over that
+    bookmark reads nothing there (it has no subfolders).
 32. The tree lists the drives under This PC. A drive coming or going (Windows'
     notice, sent by the test) reads This PC again and leaves the rest of the
     tree as it was.
