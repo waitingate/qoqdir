@@ -108,6 +108,9 @@ private:
     static LRESULT CALLBACK wndProc(HWND, UINT, WPARAM, LPARAM);
     void applyFont();
     void applyColors(bool highContrast);
+    void applyFrame();   // the tabs in the title bar where Windows allows it (5.1)
+    int frameHeight() const;   // the frame's thickness at the window's top: a maximized window reaches that far past it
+    RECT captionButtons() const;   // Windows' caption buttons in the client area's coordinates; empty if not known
     void layout();
     void drawLines(HDC dc);   // a pale line in each gap between the tree, the notes and the list (5.2)
     void showTree(bool show);
@@ -297,6 +300,10 @@ private:
     Font font_, arrowFont_;
     UINT dpi_ = 96;
     int rowHeight_ = 0, tabHeight_ = 0;
+    // The tabs in the title bar (applyFrame): the frame over their row, which is captionHeight_ high (layout).
+    bool captionTabs_ = false;
+    int captionHeight_ = 0;
+    BOOL(WINAPI* dwmDefWindowProc_)(HWND, UINT, WPARAM, LPARAM, LRESULT*) = nullptr;   // Windows' caption buttons
     int treeWidth_ = 220;           // in 96-DPI units
     RECT lines_[2] = {};            // where drawLines draws (layout)
     static constexpr int kSplitterWidth = 5;   // in 96-DPI units

@@ -182,6 +182,21 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   Cancel in Windows' menu is a drop that does nothing (`dropTaken`). The
   self-test drops what the drag carries (`itemsObject`) on the list's drop
   target, as Windows ends a drag.
+- The tabs in the title bar (5.1): `applyFrame` asks Windows for a caption in
+  the tab bar's gray (`DWMWA_CAPTION_COLOR`, which only Windows 11 takes) and,
+  where it takes it and no high-contrast theme is on, `WM_NCCALCSIZE` gives the
+  window no caption: the client area starts at the window's top. `layout`
+  sizes the tab row to Windows' caption buttons (`captionButtons`) and lays the
+  frame under it (`DwmExtendFrameIntoClientArea`). Windows draws the caption
+  buttons there and answers for them through `DwmDefWindowProc`, which is asked
+  about the mouse's non-client messages only: asked about every message, it
+  took the window's own notices too, and a rename in the list never ended.
+  `WM_NCHITTEST` makes the rest of the row the title bar, and the tab bar
+  answers "not mine" off its tabs. Over its frame Windows shows a pixel by its
+  alpha, which GDI leaves at 0: everything drawn in the row goes through
+  `paintOpaque` (the tab bar's own drawing, and `opaqueProc` for "+" and the
+  tabs' scroll arrows), and the window paints the rest of the row black, which
+  lets the frame's gray show. dwmapi.dll is loaded at run time (`dwm`).
 - `ShellProcessRef` keeps the process alive after the window closes until
   background copies and Properties windows are done. `OleFlushClipboard` keeps
   copied files pasteable after Qoqdir exits.

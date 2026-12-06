@@ -43,8 +43,10 @@ position.
 
 ![The mouse wheel turned over the tab bar: each step shows the next tab and its folder, then back again](docs/wheel-tabs.gif)
 
-Middle-click a folder to open it in a background tab. Double-click the empty
-part of the tab bar for a new tab. Drag a tab to move it.
+Middle-click a folder to open it in a background tab. "+" opens a new tab. Drag
+a tab to move it. On Windows 11 the tabs sit in the title bar, as in Explorer:
+drag the empty part of their row to move the window, or double-click it to
+maximize.
 
 ### Typing filters the list
 
@@ -355,8 +357,9 @@ says:
 With the mouse:
 
 - The mouse's back and forward buttons go back and forward.
-- Middle-click a folder to open it in a background tab. Double-click the empty
-  part of the tab bar for a new tab. New tabs always go at the end.
+- Middle-click a folder to open it in a background tab. "+" opens a new tab (on
+  Windows 10, so does a double-click on the empty part of the tab bar). New
+  tabs always go at the end.
 - Drag a tab along the bar to move it. Turn the mouse wheel over the tabs to
   switch between them.
 - A tab's right-click menu also has Duplicate tab and Close other tabs.

@@ -5,6 +5,7 @@
 #include "shell.h"
 
 #include <dbt.h>
+#include <dwmapi.h>
 #include <initguid.h>
 #include <oleacc.h>
 #include <richedit.h>
@@ -50,6 +51,44 @@ constexpr COLORREF kTabEdge = RGB(209, 209, 209);      // the current tab's outl
 bool highContrastOn() {
     HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
     return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
+}
+
+// dwmapi.dll is loaded, not imported, as uxtheme.dll is (setTheme): Windows looks for an imported DLL next to the exe
+// first. Null where the function is missing.
+template <typename F> F dwm(const char* name) {
+    static HMODULE dll = nullptr;   // loaded once, here: an initializer that calls would need a guard
+    if (!dll) dll = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    return reinterpret_cast<F>(reinterpret_cast<void (*)()>(dll ? GetProcAddress(dll, name) : nullptr));
+}
+constexpr DWORD kCaptionColor = 35;               // DWMWA_CAPTION_COLOR, Windows 11's, not in MinGW's header
+constexpr COLORREF kDefaultCaption = 0xFFFFFFFF;  // DWMWA_COLOR_DEFAULT: the caption Windows gives
+
+// Draws with `paint` into a bitmap first, then all at once, so it never shows half drawn; every pixel opaque. In the
+// title bar (5.1) Windows lays the window over its frame by each pixel's alpha, which GDI leaves at 0: what GDI drew
+// there would not show.
+template <typename Paint> void paintOpaque(HDC dc, int w, int h, Paint paint) {
+    if (w <= 0 || h <= 0) return;
+    BITMAPINFO bi{};
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;   // top down
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    void* bits = nullptr;
+    HDC mem = CreateCompatibleDC(dc);
+    HBITMAP bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (mem && bitmap) {
+        HGDIOBJ old = SelectObject(mem, bitmap);
+        paint(mem);
+        GdiFlush();
+        for (size_t i = 3, n = size_t(w) * size_t(h) * 4; i < n; i += 4) static_cast<BYTE*>(bits)[i] = 255;
+        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
+        SelectObject(mem, old);
+    } else {
+        paint(dc);   // no memory for the bitmap: drawn straight, which shows outside the title bar
+    }
+    if (bitmap) DeleteObject(bitmap);
+    if (mem) DeleteDC(mem);
 }
 
 bool is(const std::wstring& verb, const wchar_t* name) { return _wcsicmp(verb.c_str(), name) == 0; }
@@ -172,8 +211,8 @@ void paintTabs(HWND bar, HDC dc, bool toContent) {
     SelectObject(dc, old);
 }
 
-// Draws a tab bar (paintTabs) into a bitmap first, then all at once, so it never shows half drawn. All of it: as
-// another tab becomes current the control asks only for the tabs again, while the current one reaches the bar's foot.
+// Draws a tab bar (paintTabs) opaque (paintOpaque). All of it: as another tab becomes current the control asks only
+// for the tabs again, while the current one reaches the bar's foot.
 LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR toContent) {
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_PRINTCLIENT) paintTabs(h, reinterpret_cast<HDC>(wp), toContent);
@@ -183,26 +222,34 @@ LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, 
     HDC dc = BeginPaint(h, &ps);
     RECT rc{};
     GetClientRect(h, &rc);
-    HDC mem = CreateCompatibleDC(dc);
-    HBITMAP bitmap = CreateCompatibleBitmap(dc, rc.right, rc.bottom);
-    HGDIOBJ old = SelectObject(mem, bitmap);
-    paintTabs(h, mem, toContent);
-    BitBlt(dc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
-    SelectObject(mem, old);
-    DeleteObject(bitmap);
-    DeleteDC(mem);
+    paintOpaque(dc, rc.right, rc.bottom, [&](HDC mem) { paintTabs(h, mem, toContent); });
+    EndPaint(h, &ps);
+    return 0;
+}
+
+// A control that Windows draws, in the title bar: "+" and the tabs' scroll arrows, drawn opaque (paintOpaque).
+LRESULT CALLBACK opaqueProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg != WM_PAINT) return DefSubclassProc(h, msg, wp, lp);
+    PAINTSTRUCT ps;
+    HDC dc = BeginPaint(h, &ps);
+    RECT rc{};
+    GetClientRect(h, &rc);
+    paintOpaque(dc, rc.right, rc.bottom, [&](HDC mem) {
+        DefSubclassProc(h, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(mem), PRF_CLIENT | PRF_ERASEBKGND);
+    });
     EndPaint(h, &ps);
     return 0;
 }
 
 // The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
-// the bar that moves it. A middle-click closes a tab; a double-click on the empty part of the bar is the "+" button.
-LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+// the bar that moves it. A middle-click closes a tab; under the window's own title bar a double-click on the empty
+// part of the bar is the "+" button (in the title bar that part is the title bar's).
+LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR inTitleBar) {
     TCHITTESTINFO hit{};
     hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
     switch (msg) {
-    case WM_NCHITTEST:   // the control answers "not mine" off the tabs, and a click there would go to the window behind
-        return HTCLIENT;
+    case WM_NCHITTEST:   // off the tabs the control answers "not mine": there the title bar is (5.1), or else the bar
+        return *reinterpret_cast<const bool*>(inTitleBar) ? DefSubclassProc(h, msg, wp, lp) : HTCLIENT;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
         if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
@@ -406,6 +453,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
     // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
     for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) setTheme(b, nullptr, L"Toolbar");
+    SetWindowSubclass(plus_, opaqueProc, 1, 0);   // it can be in the title bar
     // Bookmarks are shortcuts in a folder next to the exe (in a self-test: in the test folder).
     std::wstring bookmarks = joinPath(cmd.selfTest ? cmd.folders.at(0) : parentPath(exe), L"Bookmarks");
     CreateDirectoryW(bookmarks.c_str(), nullptr);   // fails harmlessly if it exists
@@ -455,7 +503,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         if (names) names->SetHwndPropStr(h, OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_NAME, text);
     }
 
-    SetWindowSubclass(tabBar_, tabBarProc, 1, 0);
+    SetWindowSubclass(tabBar_, tabBarProc, 1, reinterpret_cast<DWORD_PTR>(&captionTabs_));
     SetWindowSubclass(tabBar_, tabPaintProc, 2, 0);
     SetWindowSubclass(status_, statusProc, 1, 0);
     pickDrop_ = newPickDrop([this](IDataObject* data) { pick(data); }, [this] { return pickedOut_; });
@@ -509,6 +557,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
 
     applyColors(highContrastOn());
     applyFont();
+    applyFrame();
     tree_.fill();
 
     bool quiet = cmd.selfTest || ask.quiet;   // a self-test never steals the focus, however it was started (7.2)
@@ -583,6 +632,39 @@ void App::applyColors(bool highContrast) {
     InvalidateRect(wnd_, nullptr, TRUE);
 }
 
+// Where Windows takes a caption colour (Windows 11), the tabs go in the title bar, as in Explorer: Windows' own caption
+// buttons at its right, on a frame in the tab bar's gray, and the window's title and icon only on the taskbar (5.1).
+// Windows 10 and a high-contrast theme keep the title bar as it was, the tabs under it.
+void App::applyFrame() {
+    auto setAttribute = dwm<decltype(&DwmSetWindowAttribute)>("DwmSetWindowAttribute");
+    bool hc = highContrastOn();
+    COLORREF color = hc ? kDefaultCaption : kTabBar;
+    bool tabs = setAttribute && SUCCEEDED(setAttribute(wnd_, kCaptionColor, &color, sizeof color)) && !hc;
+    dwmDefWindowProc_ = tabs ? dwm<decltype(&DwmDefWindowProc)>("DwmDefWindowProc") : nullptr;
+    if (tabs == captionTabs_) return;
+    captionTabs_ = tabs;
+    captionHeight_ = 0;   // layout lays the frame over the row as it sizes it
+    MARGINS none{};
+    if (auto extend = dwm<decltype(&DwmExtendFrameIntoClientArea)>("DwmExtendFrameIntoClientArea"); extend && !tabs)
+        extend(wnd_, &none);
+    SetWindowPos(wnd_, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+int App::frameHeight() const {
+    return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi_) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi_);
+}
+
+RECT App::captionButtons() const {
+    RECT buttons{}, window{};   // in the window's coordinates, then in its client area's
+    POINT origin{0, 0};
+    auto attribute = dwm<decltype(&DwmGetWindowAttribute)>("DwmGetWindowAttribute");
+    if (!attribute || FAILED(attribute(wnd_, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof buttons))) return {};
+    ClientToScreen(wnd_, &origin);
+    GetWindowRect(wnd_, &window);
+    OffsetRect(&buttons, window.left - origin.x, window.top - origin.y);
+    return buttons;
+}
+
 void App::layout() {
     if (!status_) return;   // still creating the child windows
     RECT rc;
@@ -603,10 +685,23 @@ void App::layout() {
     auto place = [&](HWND hwnd, int px, int py, int pw, int ph) {
         if (d) d = DeferWindowPos(d, hwnd, nullptr, px, py, std::max(pw, 0), std::max(ph, 0), SWP_NOZORDER | SWP_NOACTIVATE);
     };
-    // The tabs on top, as in Explorer, the current one joined to the toolbar under them (5.1).
-    place(tabBar_, 0, y, w - btn - pad, tabHeight_);
-    place(plus_, w - btn - pad, y + (tabHeight_ - rowHeight_) / 2, btn, rowHeight_);
-    y += tabHeight_ + pad;
+    // The tabs on top, as in Explorer, the current one joined to the toolbar under them (5.1). In the title bar their
+    // row is at least as tall as Windows' caption buttons, and ends where they start; the frame lies under all of it.
+    int row = tabHeight_, right = w;
+    if (captionTabs_) {
+        RECT buttons = captionButtons();
+        right = IsRectEmpty(&buttons) ? w : std::clamp(int(buttons.left), 0, w);
+        row = std::max(pad + tabHeight_, int(buttons.bottom));
+        if (row != captionHeight_) {
+            captionHeight_ = row;
+            MARGINS frame{0, 0, row, 0};
+            if (auto extend = dwm<decltype(&DwmExtendFrameIntoClientArea)>("DwmExtendFrameIntoClientArea"))
+                extend(wnd_, &frame);
+        }
+    }
+    place(tabBar_, 0, row - tabHeight_, right - btn - pad, tabHeight_);
+    place(plus_, right - btn - pad, row - tabHeight_ + (tabHeight_ - rowHeight_) / 2, btn, rowHeight_);
+    y += row + pad;
     for (HWND b : {back_, forward_, up_, refresh_, home_}) {
         place(b, x, y, btn, rowHeight_);
         x += btn + gap;
@@ -649,7 +744,7 @@ void App::layout() {
     RECT bar{};
     GetClientRect(tabBar_, &bar);
     if (d) EndDeferWindowPos(d);
-    if (bar.right != std::max(w - btn - pad, 0)) showTabs();   // the tabs share a bar of a new width
+    if (bar.right != std::max(right - btn - pad, 0)) showTabs();   // the tabs share a bar of a new width
 }
 
 // The splitter at a point of the window, if any: each is the gap that its line runs through the middle of (layout).
@@ -682,6 +777,11 @@ void App::showTree(bool show) {
 // ---------------------------------------------------------------- messages
 
 LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
+    // Windows' caption buttons beside the tabs in the title bar (5.1): their look under the mouse, and their presses.
+    // Only the mouse's messages there are theirs: asked about others, Windows answered for the window's own notices.
+    bool mouseOnFrame = msg == WM_NCHITTEST || (msg >= WM_NCMOUSEMOVE && msg <= WM_NCXBUTTONDBLCLK) ||
+                        msg == WM_NCMOUSEHOVER || msg == WM_NCMOUSELEAVE;
+    if (LRESULT r = 0; mouseOnFrame && dwmDefWindowProc_ && dwmDefWindowProc_(wnd_, msg, wp, lp, &r)) return r;
     // These carry a heap object made on a worker in lParam. Another program broadcasting one of their numbers (apps
     // do broadcast in the WM_APP range) would hand a null or stray pointer: only what post() handed over is taken
     // (4.10).
@@ -705,6 +805,30 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         mmi->ptMinTrackSize = {scale(520, dpi_), scale(320, dpi_)};
         return 0;
     }
+    case WM_ERASEBKGND:   // the window's gray, but not over the tab row in the title bar: there it would flash white
+        if (captionTabs_) ExcludeClipRect(reinterpret_cast<HDC>(wp), 0, 0, SHRT_MAX, captionHeight_);
+        break;
+    case WM_NCCALCSIZE:   // with the tabs in the title bar the client area starts at the window's top (5.1)
+        if (wp && captionTabs_) {
+            auto* sizes = reinterpret_cast<NCCALCSIZE_PARAMS*>(lp);
+            LONG top = sizes->rgrc[0].top;
+            DefWindowProcW(wnd_, msg, wp, lp);   // the sides and the foot as Windows has them
+            // Maximized, the window reaches past the screen's edge by its frame, which stays out of sight.
+            sizes->rgrc[0].top = top + (IsZoomed(wnd_) ? frameHeight() : 0);
+            return 0;
+        }
+        break;
+    case WM_NCHITTEST: {
+        LRESULT hit = DefWindowProcW(wnd_, msg, wp, lp);
+        POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        ScreenToClient(wnd_, &pt);
+        if (!captionTabs_ || pt.y >= captionHeight_) return hit;
+        // The tab row is the title bar where there is no tab and no button (they answer for themselves): a drag
+        // moves the window, a double-click maximizes it, its top edge and corners size it.
+        bool edge = pt.y < frameHeight() && !IsZoomed(wnd_);
+        if (hit == HTLEFT || hit == HTRIGHT) return edge ? (hit == HTLEFT ? HTTOPLEFT : HTTOPRIGHT) : hit;
+        return hit != HTCLIENT ? hit : edge ? HTTOP : HTCAPTION;
+    }
     case WM_DPICHANGED: {
         UINT newDpi = HIWORD(wp);
         std::vector<int> widths = list_.columnWidths();
@@ -727,7 +851,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         MapWindowPoints(nullptr, wnd_, reinterpret_cast<POINT*>(&row), 2);
         GetClientRect(wnd_, &rc);
         row = {row.right, row.top, rc.right, row.bottom};
-        FillRect(dc, &row, tabRowBrush());
+        if (captionTabs_) row = {0, 0, rc.right, captionHeight_};   // the title bar: black lets the frame's gray show
+        FillRect(dc, &row, captionTabs_ ? static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)) : tabRowBrush());
         EndPaint(wnd_, &ps);
         return 0;
     }
@@ -736,6 +861,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
                        status_})
             SendMessageW(h, WM_SYSCOLORCHANGE, wp, lp);
         applyColors(highContrastOn());
+        applyFrame();   // a high-contrast theme takes the tabs out of the title bar, and gives them back
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(wp) == WA_INACTIVE) {
@@ -2296,6 +2422,8 @@ void App::showTabs() {
     }
     tabTexts_ = std::move(texts);
     tabWidth_ = width;
+    // The arrows the bar shows when the tabs don't fit are its own control, which Windows draws: opaque, as "+".
+    if (HWND arrows = FindWindowExW(tabBar_, nullptr, UPDOWN_CLASSW, nullptr)) SetWindowSubclass(arrows, opaqueProc, 1, 0);
     // Chosen with the bar drawn: it then scrolls no further than the current tab needs to show whole.
     if (TabCtrl_GetCurSel(tabBar_) != active_) TabCtrl_SetCurSel(tabBar_, active_);
 }

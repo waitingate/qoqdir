@@ -2273,23 +2273,87 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {   // after the posted "+" a wrong double-click would bring, not before it
             return GetTickCount64() - selfTest_->startTick >= 200 && tabs_.size() == 1 && active_ == 0 && at(dir);
         });
-    add(L"a double-click on the empty bar right of the tabs opens one, as \"+\" does",
-        [=, this] {
-            if (tabs_.size() != 1) selfTest_->note = std::to_wstring(tabs_.size()) + L" tabs before it";
-            RECT r = tabRect(TabCtrl_GetItemCount(tabBar_) - 1);
-            int x = r.right + scale(20, dpi_), y = (r.top + r.bottom) / 2;   // right of the last tab
-            SendMessageW(tabBar_, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(x, y));
-            SendMessageW(tabBar_, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
-        },
-        [=, this] {
-            // A real click lands only where the bar says it is its own: right of the last tab.
-            RECT r = tabRect(TabCtrl_GetItemCount(tabBar_) - 1);
-            POINT pt{r.right + scale(20, dpi_), (r.top + r.bottom) / 2};
-            ClientToScreen(tabBar_, &pt);
-            bool takesClick = SendMessageW(tabBar_, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y)) == HTCLIENT;
-            return takesClick && tabs_.size() == 2 && active_ == 1 && at(dir);
-        });
-    add(L"(close it)", [=, this] { closeTab(1); }, oneTabHome);
+    auto rightOfTabs = [=, this] {   // a point of the bar right of the last tab, in screen coordinates
+        RECT r = tabRect(TabCtrl_GetItemCount(tabBar_) - 1);
+        POINT pt{r.right + scale(20, dpi_), (r.top + r.bottom) / 2};
+        ClientToScreen(tabBar_, &pt);
+        return pt;
+    };
+    auto hitAt = [](HWND h, POINT pt) { return SendMessageW(h, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y)); };
+    if (!captionTabs_) {   // the tabs under a title bar of the window's own: Windows 10, or a high-contrast theme
+        add(L"a double-click on the empty bar right of the tabs opens one, as \"+\" does",
+            [=, this] {
+                if (tabs_.size() != 1) selfTest_->note = std::to_wstring(tabs_.size()) + L" tabs before it";
+                POINT pt = rightOfTabs();
+                ScreenToClient(tabBar_, &pt);
+                SendMessageW(tabBar_, WM_LBUTTONDBLCLK, MK_LBUTTON, MAKELPARAM(pt.x, pt.y));
+                SendMessageW(tabBar_, WM_LBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+            },
+            [=, this] {   // a real click lands only where the bar says it is its own: right of the last tab
+                return hitAt(tabBar_, rightOfTabs()) == HTCLIENT && tabs_.size() == 2 && active_ == 1 && at(dir);
+            });
+        add(L"(close it)", [=, this] { closeTab(1); }, oneTabHome);
+    } else {
+        // The tabs in the title bar (5.1): the window has no caption of its own, and the tab row is as tall as Windows'
+        // caption buttons and ends where they start. Where there is no tab, the row is the title bar.
+        add(L"with the tabs in the title bar the window's client area starts at its top, and the tab row, as tall as "
+            L"Windows' caption buttons, ends where they start (5.1)",
+            nullptr, [=, this] {
+                RECT window{}, buttons = captionButtons(), bar = rectOf(tabBar_), plus = rectOf(plus_);
+                MapWindowPoints(nullptr, wnd_, reinterpret_cast<POINT*>(&bar), 2);
+                MapWindowPoints(nullptr, wnd_, reinterpret_cast<POINT*>(&plus), 2);
+                POINT origin{0, 0};
+                ClientToScreen(wnd_, &origin);
+                GetWindowRect(wnd_, &window);
+                selfTest_->note = L"row " + std::to_wstring(captionHeight_) + L", buttons from x " +
+                                  std::to_wstring(buttons.left) + L" to y " + std::to_wstring(buttons.bottom);
+                return origin.y == window.top && !IsRectEmpty(&buttons) && captionHeight_ >= buttons.bottom &&
+                       bar.bottom == captionHeight_ && bar.right <= plus.left && plus.right <= buttons.left;
+            });
+        add(L"right of the tabs the row is the title bar, which a drag moves and a double-click maximizes, its top "
+            L"edge sizes the window, and a tab is the bar's own (5.1)",
+            nullptr, [=, this] {
+                RECT r = tabRect(0);
+                POINT tab{(r.left + r.right) / 2, (r.top + r.bottom) / 2}, edge{scale(200, dpi_), 1};
+                ClientToScreen(tabBar_, &tab);
+                ClientToScreen(wnd_, &edge);
+                POINT empty = rightOfTabs();
+                return hitAt(tabBar_, empty) == HTTRANSPARENT && hitAt(wnd_, empty) == HTCAPTION &&
+                       hitAt(tabBar_, tab) == HTCLIENT && hitAt(wnd_, edge) == HTTOP;
+            });
+        // Windows lays the window over its frame there by each pixel's alpha, which GDI leaves at 0: what is drawn there
+        // shows only made opaque. Windows' own picture of the window tells.
+        add(L"the tab row shows over the frame: in Windows' picture of the window the current tab has the toolbar's "
+            L"gray, and the bar and \"+\" the bar's, not the frame's (5.1)",
+            nullptr, [=, this] {
+                RECT window{}, bar = rectOf(tabBar_), plus = rectOf(plus_), tab = tabRect(active_);
+                GetWindowRect(wnd_, &window);
+                int w = window.right - window.left, h = window.bottom - window.top;
+                BITMAPINFO bi{};
+                bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+                bi.bmiHeader.biWidth = w;
+                bi.bmiHeader.biHeight = -h;
+                bi.bmiHeader.biPlanes = 1;
+                bi.bmiHeader.biBitCount = 32;
+                void* bits = nullptr;
+                HDC screen = GetDC(wnd_), dc = CreateCompatibleDC(screen);
+                HBITMAP bitmap = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+                HGDIOBJ old = SelectObject(dc, bitmap);
+                PrintWindow(wnd_, dc, 2);   // PW_RENDERFULLCONTENT: as Windows shows it
+                auto rgb = [&](LONG x, LONG y) {   // screen coordinates
+                    COLORREF c = GetPixel(dc, x - window.left, y - window.top);
+                    return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
+                           std::to_wstring(GetBValue(c));
+                };
+                selfTest_->note = L"current " + rgb(bar.left + (tab.left + tab.right) / 2, bar.bottom - 3) + L", bar " +
+                                  rgb(rightOfTabs().x, bar.bottom - 3) + L", \"+\" " + rgb(plus.left + 2, plus.top + 2);
+                SelectObject(dc, old);
+                DeleteObject(bitmap);
+                DeleteDC(dc);
+                ReleaseDC(wnd_, screen);
+                return selfTest_->note == L"current 243,243,243, bar 227,227,227, \"+\" 227,227,227";
+            });
+    }
     add(L"a lone tab is 150 wide at 100% scaling", nullptr, [=, this] { return tabWidth() == scale(150, dpi_); });
     std::wstring longName = path(L"a folder with a name too long for its tab");   // never opened: only its caption
     auto openTabsPast = [=, this](int width) {   // background tabs until more are open than fit at that width

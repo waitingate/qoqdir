@@ -307,8 +307,16 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 
 ### 5.1 Window layout, top to bottom
 As in Windows' File Explorer, the tabs come first, over the toolbar.
-1. The tabs, with a "+" button at the right for a new tab, flat as the toolbar's
-   (a double-click on the empty part of the bar does the same).
+1. The tabs, with a "+" button at the right for a new tab (5.7), flat as the
+   toolbar's. On Windows 11 they are the title bar, as in Explorer: Windows'
+   own minimize, maximize and close buttons follow "+" at the row's right end,
+   on a frame in the tab bar's gray, and the row is as tall as they are. Where
+   there is no tab and no button the row is the title bar: a drag there moves
+   the window, a double-click maximizes it, a right-click gives the window's
+   menu, and its top edge sizes the window. Windows 10, which can't colour a
+   caption, and a high-contrast theme keep the window's own title bar over the
+   tabs; there a double-click on the empty part of the tab bar opens a new tab,
+   as "+" does.
 2. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's own icons,
    from Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (it stretches), and the filter box, 120 pixels wide at 100%
@@ -331,7 +339,8 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
 4. Status bar: item counts and selection size on the left, messages on the right.
 
 The window title is the folder's name alone (`This PC` for This PC), as in
-Explorer; the window's icon says which program it is.
+Explorer; the window's icon says which program it is. Both show on the taskbar
+and in Alt+Tab, and with the tabs in the title bar there only.
 Back, Forward and Up are disabled when they can't do anything. Each of the five
 buttons, and the filter box, has a tooltip that names it with its key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same as its name.
@@ -646,9 +655,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   remembered view (selection, focus, scroll). A tab shows its folder's name,
   cut with "…" where the tab is too narrow, at the left of the tab; an `&` in
   the name shows as any other character.
-- New tab (Ctrl+T, "+", or a double-click on the empty part of the tab bar)
-  opens the current folder and switches to it. A double-click on a tab only
-  presses it.
+- New tab (Ctrl+T, "+", or under the window's own title bar a double-click on
+  the empty part of the tab bar, 5.1) opens the current folder and switches to
+  it. A double-click on a tab only presses it.
 - Every new tab (Ctrl+T, "+", a middle-click, Ctrl+Enter, "Duplicate tab") goes
   at the end of the tab bar, so the newest is always the last one.
 - Close a tab with Ctrl+W, a middle-click on it, or its context menu. The last
@@ -1556,9 +1565,17 @@ result:
     picked items', 5.13, at the screen's corner), and the replies that
     carry no object (Ctrl+S's, a bookmark's, a terminal's, a new window's)
     say nothing in the status bar. With one tab left, a
-    double-click on it opens no tab; a double-click on the empty bar right of
-    it opens one, as "+" does (the bar must claim that spot as its own in the
-    hit test, or Windows hands the click to the window behind).
+    double-click on it opens no tab. Under the window's own title bar, a
+    double-click on the empty bar right of it opens one, as "+" does
+    (the bar must claim that spot as its own in the hit test, or Windows hands
+    the click to the window behind). With the tabs in the title bar (Windows 11,
+    5.1), the window's client area starts at its top; the tab row is as tall
+    as Windows' caption buttons and ends, "+" and all, where they start; right
+    of the tabs the bar answers "not mine" and the window "title bar", a tab is
+    the bar's own, and the row's top edge sizes the window. In Windows' own
+    picture of the window (as the screen shows it) the current tab has the
+    toolbar's gray and the bar and "+" the bar's: drawn there as GDI draws,
+    with no alpha, they would not show.
 47. In the tree (a drag simulated inside the process): This PC refuses a file,
     and the status bar's why stays after the drag leaves there, goes when the
     drag moves on to a folder that takes it, and goes when it moves on from the
@@ -2033,7 +2050,9 @@ Note what goes wrong, with the step:
 3. High contrast (Left Alt+Left Shift+Print Screen), turned on while Qoqdir
    runs: the theme's colours replace the gray at once, and the selected row, the
    focus, the toolbar's icons, the tab bars with their current tabs, and the
-   lines between the panels and under the rows all show.
+   lines between the panels and under the rows all show. On Windows 11 the
+   tabs leave the title bar for a title bar of the window's own, and come back
+   when the theme goes.
 4. 200% scaling (Settings, System, Display), set while Qoqdir runs, then 100%
    again: fonts, icons, row heights and column widths follow, with nothing cut
    off or blurred.
@@ -2084,6 +2103,14 @@ Note what goes wrong, with the step:
     read. On a few lines picked with the mouse, each sorts them and Ctrl+Z
     takes it back. With Office's editing language Chinese (Taiwan), Chinese
     lines sort by strokes, as in Excel.
+17. The tabs in the title bar (Windows 11, 5.1): a drag on the empty part of
+    the tab row moves the window, a double-click there maximizes it and
+    another restores it, a right-click gives the window's menu, and the top
+    edge and its corners size the window. Windows' caption buttons light up
+    under the mouse, the maximize button shows the snap layouts, and each
+    does its work. Maximized, the tabs are whole at the screen's top, and with
+    the taskbar set to hide it still comes up. On a second monitor of other
+    scaling the row is as tall as the caption buttons there.
 
 ## 8. Build order
 
