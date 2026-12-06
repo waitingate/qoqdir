@@ -1301,6 +1301,10 @@ public:
         AppendMenuW(*menu, gone, WM_CLEAR, L"Delete");
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(*menu, MF_STRING, EM_SETSEL, L"Select All");
+        AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
+        UINT sort = readOnly() || !GetWindowTextLengthW(notes_) ? MF_GRAYED : MF_STRING;
+        AppendMenuW(*menu, sort, kSortNotes, L"Sort A to Z");
+        AppendMenuW(*menu, sort, kSortNotesDown, L"Sort Z to A");
         return S_OK;
     }
 

@@ -1159,6 +1159,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *savedAtOnce = notesFile() == "shut down";   // no timer of theirs can have saved them yet
         },
         [=] { return *savedAtOnce; });
+    // Sort A to Z and Z to A on the notes' menu (5.12), sent as the menu sends them: the test opens no menus.
+    auto sortNotesBy = [this](WORD item) { SendMessageW(wnd_, WM_COMMAND, item, 0); };
+    auto selection = [this] {
+        DWORD from = 0, to = 0;
+        SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
+        return std::to_wstring(from) + L"-" + std::to_wstring(to);
+    };
+    auto sortSeen = std::make_shared<std::wstring>();
+    add(L"Sort A to Z on the notes' menu, nothing selected, sorts all their lines as Excel does, numbers first and blank "
+        L"lines last, selects them, and one Undo takes it back (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"pear\r\n10\r\n\r\nApple\r\n9");
+            SendMessageW(notes_, EM_SETSEL, 3, 3);
+            sortNotesBy(kSortNotes);
+            *sortSeen = windowText(notes_) + L" " + selection();
+            SendMessageW(notes_, EM_UNDO, 0, 0);
+        },
+        [=, this] {
+            return *sortSeen == L"9\r\n10\r\nApple\r\npear\r\n 0-16" && windowText(notes_) == L"pear\r\n10\r\n\r\nApple\r\n9";
+        });
+    add(L"Sort Z to A with lines selected sorts the lines the selection touches, whole, and only them (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"a\r\nb\r\nc\r\nz");
+            SendMessageW(notes_, EM_SETSEL, 3, 5);   // from the end of b's line into c's
+            sortNotesBy(kSortNotesDown);
+        },
+        [=, this] { return windowText(notes_) == L"a\r\nc\r\nb\r\nz" && selection() == L"2-5"; });
     add(L"(empty the notes again)",
         [=, this] {
             SetWindowTextW(notes_, L"");

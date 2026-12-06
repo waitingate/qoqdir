@@ -774,6 +774,10 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             SendMessageW(notes_, UINT(id), 0, id == EM_SETSEL ? -1 : 0);
             return 0;
         }
+        if (!lp && (id == kSortNotes || id == kSortNotesDown)) {
+            sortNotes(id == kSortNotesDown);
+            return 0;
+        }
         if (code != BN_CLICKED) return 0;
         if (id == ID_BACK) goBack();
         if (id == ID_FORWARD) goForward();
@@ -2815,6 +2819,19 @@ void App::openNoteLine() {
         return wrong ? warn(*stands) : setMessage(*stands);
     SetWindowTextW(address_, line.c_str());
     goToTyped(true);
+}
+
+// Sort A to Z or Z to A on the notes' menu (5.12): the lines the selection touches, or all, as Excel sorts a column. One
+// step that Ctrl+Z takes back, and the lines are left selected.
+void App::sortNotes(bool descending) {
+    std::wstring text = windowText(notes_);
+    std::erase(text, L'\n');   // a line then ends in one character, as the box itself counts them
+    DWORD from = 0, to = 0;
+    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
+    SortedLines s = sortLines(text, from, to, descending, excelLanguage());
+    SendMessageW(notes_, EM_SETSEL, s.from, s.to);
+    if (text.compare(s.from, s.to - s.from, s.text)) SendMessageW(notes_, EM_REPLACESEL, TRUE, LPARAM(s.text.c_str()));
+    SendMessageW(notes_, EM_SETSEL, s.from, s.from + s.text.size());
 }
 
 // A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can

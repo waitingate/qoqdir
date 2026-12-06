@@ -240,6 +240,7 @@ private:
     bool readNotes();   // from their file: whether it could be read
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
+    void sortNotes(bool descending);   // the menu's Sort A to Z or Z to A: the selected lines, or all
     std::wstring notesText() const;   // every note, the one shown as the box has it now, as the file keeps them
     void showNote(int note);          // another note in the box (5.12): past the last, a new one
     void showNotesBar();              // the strip over them: a number for each, "+" last, the one shown chosen
