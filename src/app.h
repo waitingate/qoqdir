@@ -167,6 +167,7 @@ private:
     void goHome();
     void setHome(const std::wstring& path);
     void onHomeMenu(POINT screenPt);
+    void homeChoice(int cmd, const std::wstring& here);   // what Home's menu chose, for the folder shown as it opened
     bool refresh(ViewState view = {});   // false: a load was in progress, so none was started
     // F5 and the Refresh button: the list (unless it is loading already) and the tree (5.5); the status bar says so.
     void refreshAll() { bool list = refresh(); tree_.refresh(); if (list) setMessage(L"Refreshed"); }
@@ -287,6 +288,8 @@ private:
     void clearPicked();
     void showPicked();              // "3 items picked" at the status bar's right end, or no such part
     void pickedMenu(POINT screenPt);   // a click on that: what is picked, and what can be done with it
+    // What that menu chose, done with what it listed and the folder shown as it opened.
+    void pickedChoice(UINT id, const std::vector<std::wstring>& listed, const std::wstring& dir);
     int dropTab_ = -1;              // tab highlighted during a drag
     std::vector<std::wstring> tabTexts_;   // the names the tab bar shows (showTabs), and at what width
     int tabWidth_ = 0;

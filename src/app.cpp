@@ -1967,12 +1967,16 @@ void App::setHome(const std::wstring& path) {
 // Right-click on Home: this tab's folder as Home, or the user folder again (5.1). This PC, or a tab whose folder is
 // not available, can't be Home.
 void App::onHomeMenu(POINT screenPt) {
+    const std::wstring here = tab().path;   // the folder shown as the menu opens: a load can land while it is up
     Menu menu(CreatePopupMenu());
-    bool folder = !tab().path.empty() && !tab().unavailable;
+    bool folder = !here.empty() && !tab().unavailable;
     AppendMenuW(menu.get(), MF_STRING | (folder ? 0 : MF_GRAYED), 1, L"Make this folder Home");
     AppendMenuW(menu.get(), MF_STRING | (chosenHome_.empty() ? MF_GRAYED : 0), 2, L"Reset Home to user folder");
-    int cmd = TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr);
-    if (cmd == 1) setHome(tab().path);
+    homeChoice(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr), here);
+}
+
+void App::homeChoice(int cmd, const std::wstring& here) {
+    if (cmd == 1) setHome(here);
     if (cmd == 2) setHome(L"");
 }
 
@@ -2185,29 +2189,31 @@ void App::showPicked() {
 // A click on "3 items picked": the items, each shown where it is when chosen (20 at most), and what can be done.
 void App::pickedMenu(POINT screenPt) {
     const std::wstring dir = list_.dir();   // "here", as the menu opens
+    // The items listed, kept by name: a Move or Copy that ends while the menu is up takes some from picked_.
+    std::vector<std::wstring> listed;
     Menu menu(CreatePopupMenu());
-    size_t listed = std::min<size_t>(picked_.size(), 20);
-    for (size_t i = 0; i < listed; ++i) {
-        std::wstring label = leafName(picked_[i].name) + L"\t" + parentPath(picked_[i].name);   // its folder at the right
+    for (size_t i = 0; i < picked_.size() && i < 20; ++i) {
+        listed.push_back(picked_[i].name);
+        std::wstring label = leafName(listed[i]) + L"\t" + parentPath(listed[i]);   // its folder at the right
         for (size_t at = 0; (at = label.find(L'&', at)) != label.npos; at += 2) label.insert(at, 1, L'&');   // one shows
         AppendMenuW(menu.get(), MF_STRING, i + 1, label.c_str());
     }
-    if (picked_.size() > listed)
-        AppendMenuW(menu.get(), MF_GRAYED, 0, (L"and " + std::to_wstring(picked_.size() - listed) + L" more").c_str());
+    if (size_t more = picked_.size() - listed.size())
+        AppendMenuW(menu.get(), MF_GRAYED, 0, (L"and " + std::to_wstring(more) + L" more").c_str());
     AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
     UINT put = putting_ ? MF_GRAYED : MF_STRING;   // one Move or Copy at a time
     AppendMenuW(menu.get(), put, 1001, L"Move here");
     AppendMenuW(menu.get(), put, 1002, L"Copy here");
     AppendMenuW(menu.get(), MF_STRING, 1003, L"Clear picked items");
-    UINT id = UINT(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr));
-    if (id == 1001 || id == 1002) {
-        putPicked(id == 1001, dir);
-    } else if (id == 1003) {
-        clearPicked();
-    } else if (id >= 1 && id <= listed) {
-        const std::wstring& name = picked_[id - 1].name;
-        open(parentPath(name), Nav::New, ViewState::selecting(leafName(name)));
-    }
+    pickedChoice(UINT(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr)),
+                 listed, dir);
+}
+
+void App::pickedChoice(UINT id, const std::vector<std::wstring>& listed, const std::wstring& dir) {
+    if (id == 1001 || id == 1002) putPicked(id == 1001, dir);
+    else if (id == 1003) clearPicked();
+    else if (id >= 1 && id <= listed.size())
+        open(parentPath(listed[id - 1]), Nav::New, ViewState::selecting(leafName(listed[id - 1])));
 }
 
 void App::openTargetLocation(const std::wstring& lnk) {

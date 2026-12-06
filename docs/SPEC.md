@@ -1355,8 +1355,10 @@ result:
    one per line, and with nothing selected the folder's path.
 6. Backspace goes up and selects `sub`. Alt+Left goes back, Alt+Right forward.
    Home is the user folder while no other is chosen. "Make this folder Home"
-   on `sub` makes it Home and says so; the Home button and Alt+Home then open
-   it from the test folder, and "Reset Home to user folder" makes the user
+   on `sub` makes it Home and says so, and chosen in the test folder from the
+   menu opened on `sub`, Home stays `sub`, the folder the menu was for; the
+   Home button and Alt+Home then open it from the test folder, and "Reset
+   Home to user folder" makes the user
    folder Home again. A chosen Home that can't be read as the window starts
    (its first tab's switch, made by a new tab) gives way to the user folder,
    and the status bar says why. The user's own folder is never listed: what it
@@ -1692,8 +1694,12 @@ result:
     files stay where they are, and while picked items are dragged out a drop
     there is refused. A Move or Copy of them that Windows' copy engine gave up
     (its worker's reply, the test's: the engine's box would wait) leaves them
-    picked. Copy picked items here copies both, from two folders,
-    into the folder shown, on a worker, and then none are picked and the right
+    picked. With their menu open, as it listed them, a Move of the first that
+    ends takes it away: the second item the menu listed, chosen then, is shown
+    in its folder (read by its place in the list as it is now, it was the
+    wrong one, or one past the end). Copy picked items here copies both, from
+    two folders, into the folder shown, on a worker, and then none are picked
+    and the right
     end is gone; chosen for a folder no longer shown, it copies nothing there.
     Move picked items here moves them. What their drag carries, dropped on the
     list's drop target with Ctrl held, as Windows ends a drag there, puts

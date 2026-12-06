@@ -1438,6 +1438,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             post(wnd_, WM_APP_PUT, 0, std::make_unique<PutDone>(PutDone{names}));
         },
         [=, this] { return !putting_ && picked_.size() == 2 && pickedSays() == L"2 items picked"; });
+    // Their menu lists them as it opens; a Move or Copy that ends while it is up (its reply, played) takes some away.
+    // An item chosen then is the one the menu listed, not the one now in its place (5.13).
+    auto listedPicks = std::make_shared<std::vector<std::wstring>>();
+    add(L"(their menu open, as it listed them, when a Move of the first ends)",
+        [=, this] {
+            listedPicks->clear();
+            for (const PickedItem& item : picked_) listedPicks->push_back(item.name);
+            putting_ = true;
+            post(wnd_, WM_APP_PUT, 1, std::make_unique<PutDone>(PutDone{{listedPicks->front()}}));
+        },
+        [=, this] { return !putting_ && picked_.size() == 1 && listedPicks->size() == 2; });
+    add(L"the second item their menu listed, chosen once a Move took the first, is shown in its folder (5.13)",
+        [=, this] { pickedChoice(2, *listedPicks, list_.dir()); },
+        [=, this] {
+            const std::wstring& second = listedPicks->at(1);
+            return at(parentPath(second)) && list_.selectedNames() == std::vector<std::wstring>{leafName(second)};
+        });
+    add(L"(the first picked again)", [=, this] { dropToPick(listedPicks->front()); },
+        [=, this] { return picked_.size() == 2; });
     add(L"(the folder picked shown)", [=, this] { open(path(L"picked"), Nav::New); },
         [=, this] { return at(path(L"picked")); });
     add(L"Copy picked items here copies them into the folder shown, with Windows' copy engine on a worker; then none "
@@ -1633,6 +1652,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    statusMessage() == L"Home is now \"" + locationText(path(L"sub")) + L"\"";
         });
     add(L"(the test folder)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
+    // Its menu acts on the folder shown as it opened (here `sub`): a load can land while it is up.
+    add(L"\"Make this folder Home\" makes the folder Home's menu opened on Home, not one shown since (5.1)",
+        [=, this] { homeChoice(1, path(L"sub")); }, [=, this] { return samePath(home(), path(L"sub")) && at(dir); });
     add(L"the Home button opens Home",
         [=, this] { SendMessageW(wnd_, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(home_), BN_CLICKED), LPARAM(home_)); },
         [=, this] { return at(path(L"sub")); });
