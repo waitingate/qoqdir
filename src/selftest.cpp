@@ -243,7 +243,7 @@ std::wstring App::prepareSelfTest() {
     }
     deleteTree(root);
     // What a run that stopped left beside it.
-    for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone"})
+    for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone", L"-late"})
         deleteTree(root + beside);
     // And a drive letter it made for a folder of the test, as subst does: Windows keeps it until the user signs out.
     for (wchar_t d = L'A'; d <= L'Z'; ++d) {
@@ -323,6 +323,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         for (int i = 0; i < list_.count(); ++i)
             if (list_.at(i).name == name) return true;
         return false;
+    };
+    // A name typed in the rename box, and Enter there, only while it is open: with none, Enter would open the file
+    // selected, in a window of its own on the desktop.
+    auto renameTo = [this](const std::wstring& typed) {
+        if (HWND box = ListView_GetEditControl(list_.hwnd())) {
+            SetWindowTextW(box, typed.c_str());
+            selfTestKey(VK_RETURN);
+        }
     };
     auto editText = [this] {
         HWND edit = ListView_GetEditControl(list_.hwnd());
@@ -1497,6 +1505,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             std::vector<PCIDLIST_ABSOLUTE> ids;
             for (const PickedItem& item : picked_) ids.push_back(item.id.get());
             Com<IDataObject> data = itemsObject(ids);
+            if (!data) return noData();
             // The copy done within Drop: on a thread of Windows' own, as a real drag has it, it could still be going
             // when the next step takes its folders away, and Windows would ask about them with a box of its own.
             Com<IDataObjectAsyncCapability> async;
@@ -1685,8 +1694,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return idle() && list_.renaming() && isDirectory(path(L"New folder")); });
     add(L"Enter in the rename box renames the new folder",
         [=, this] {
-            SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"made");
-            selfTestKey(VK_RETURN);
+            renameTo(L"made");
         },
         [=, this] { return idle() && isDirectory(path(L"made")) && !exists(path(L"New folder")) && list_.focusedName() == L"made"; });
     add(L"Ctrl+Shift+N while a refresh is pending still selects and renames the new folder afterwards",
@@ -1786,7 +1794,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"typing a new name keeps the extension",
         [=, this] {
             SendMessageW(ListView_GetEditControl(list_.hwnd()), EM_REPLACESEL, TRUE, LPARAM(L"renamed"));
-            selfTestKey(VK_RETURN);
+            if (list_.renaming()) selfTestKey(VK_RETURN);
         },
         [=, this] { return idle() && exists(path(L"renamed.txt")) && !exists(path(L"file2.txt")); });
     add(L"Rename on the item menu renames the selected item, not one the keyboard left the focus on",
@@ -1821,8 +1829,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 SetFocus(list_.hwnd());
                 list_.select({L"file1.txt"}, L"file1.txt");
                 selfTestKey(VK_F2);
-                SetWindowTextW(ListView_GetEditControl(list_.hwnd()), typed);
-                selfTestKey(VK_RETURN);
+                renameTo(typed);
                 if (!rename_.path.empty()) *handedOn += L"\"" + std::wstring(typed) + L"\" ";
                 rename_ = {};
             }
@@ -1878,7 +1885,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return idle() && list_.renaming() && editText() == L"renamed2.pdf" && list_.count() == rows; });
     add(L"Enter then renames the right file, and the refresh runs",
-        [=, this] { selfTestKey(VK_RETURN); },
+        [=, this] { if (list_.renaming()) selfTestKey(VK_RETURN); },
         [=, this] {
             return idle() && !list_.renaming() && exists(path(L"renamed2.pdf")) && !exists(path(L"\u5831\u544A.pdf")) &&
                    listed(L"added.txt");
@@ -1893,8 +1900,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
             list_.select({L"spaced.txt"}, L"spaced.txt");
             selfTestKey(VK_F2);
-            SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"trimmed.txt  ");
-            selfTestKey(VK_RETURN);
+            renameTo(L"trimmed.txt  ");
         },
         [=, this] {
             return idle() && exists(path(L"trimmed.txt")) &&
@@ -4501,12 +4507,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             Com<IDataObject> file = dataObject(wnd_, path(L"Bookmarks\\two\\file1.txt"));
             DWORD effect = DROPEFFECT_COPY;
+            if (!file) return noData();   // the drop before made it: it may have failed
             treeDrop_->DragEnter(file.get(), MK_LBUTTON, nodePoint(two()), &effect);
             std::wstring seen = (effect == DROPEFFECT_NONE ? L"two refused: " : L"two taken: ") + statusMessage();
             treeDrop_->DragLeave();
             Com<IDataObject> folder = dataObject(wnd_, path(L"sub"));
             POINTL shortcut = nodePoint(TreeView_GetNextSibling(tree_.hwnd(), two()));   // "sub", to the folder sub
             effect = DROPEFFECT_COPY;
+            if (!folder) return noData();
             treeDrop_->DragEnter(folder.get(), MK_LBUTTON, shortcut, &effect);
             seen += (effect == DROPEFFECT_NONE ? L" / sub refused: " : L" / sub taken: ") + statusMessage();
             treeDrop_->DragLeave();
@@ -4516,10 +4524,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return selfTest_->note ==
                    L"two refused: The files come from there / sub refused: A folder can't go into itself";
         });
+    // The 10,000 are made on a thread of the test's own: made on the window's, they held it for seconds, and a busy PC
+    // logged that as a hang (4.10). The step after times the window alone.
+    auto innerMade = std::make_shared<std::atomic<bool>>(false);
+    add(L"(10,000 subfolders made, off the window's thread)",
+        [=, this] {
+            std::thread([innerMade, inner = path(L"Bookmarks\\two\\inner\\")] {
+                for (int i = 0; i < 10000; ++i) CreateDirectoryW((inner + std::to_wstring(i)).c_str(), nullptr);
+                *innerMade = true;
+            }).detach();
+        },
+        [=] { return innerMade->load(); }, 60000);
     add(L"expanding a folder with 10,000 subfolders in the tree keeps the window responsive",   // WinSxS has 20,000
         [=, this] {
-            for (int i = 0; i < 10000; ++i)
-                CreateDirectoryW(path(L"Bookmarks\\two\\inner\\" + std::to_wstring(i)).c_str(), nullptr);
             TreeView_Expand(tree_.hwnd(), TreeView_GetChild(tree_.hwnd(), two()), TVE_EXPAND);   // "inner"
             lastTick = nowMs();
             longestWait = 0;
@@ -5058,11 +5075,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         10000);
 
-    // Speed: a folder with 10,000 files.
-    add(L"loads a 10,000-file folder",
+    // Speed: a folder with 10,000 files, made off the window's thread as the subfolders above are.
+    auto bigMade = std::make_shared<std::atomic<bool>>(false);
+    add(L"(10,000 files made, off the window's thread)",
         [=, this] {
             CreateDirectoryW(path(L"big").c_str(), nullptr);
-            for (int i = 0; i < 10000; ++i) writeFile(path(L"big\\item " +std::to_wstring(i) + L".dat"));
+            std::thread([bigMade, big = path(L"big\\item ")] {
+                for (int i = 0; i < 10000; ++i) writeFile(big + std::to_wstring(i) + L".dat");
+                *bigMade = true;
+            }).detach();
+        },
+        [=] { return bigMade->load(); }, 60000);
+    add(L"loads a 10,000-file folder",
+        [=, this] {
             t0 = nowMs();
             open(path(L"big"), Nav::New);
         },
@@ -6334,10 +6359,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
             list_.select({L"report."}, L"report.");
             selfTestKey(VK_F2);
-            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
-                SetWindowTextW(box, L"renamed");
-                selfTestKey(VK_RETURN);
-            }
+            renameTo(L"renamed");
         },
         [=, this] {
             bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
@@ -6398,10 +6420,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
             list_.select({L"CON"}, L"CON");
             selfTestKey(VK_F2);
-            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
-                SetWindowTextW(box, L"console");
-                selfTestKey(VK_RETURN);
-            }
+            renameTo(L"console");
         },
         [=, this] {
             selfTest_->note = message();
@@ -6976,7 +6995,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=] { return notesFile().empty(); });
     // 4.10: a window that answers nothing for 5 s gets a line in the crash log saying where its thread is. Last: a
     // hung window gets a ghost window from Windows meanwhile, which can take the focus from the steps after it.
-    // The test's own long steps (making and removing 10,000 files) leave such lines too: a new one must appear.
+    // The test's own long steps (removing 10,000 files) can leave such lines too: a new one must appear.
     static std::string crashLog;   // as it was before the stall
     auto readCrashLog = [=] { return fileText(joinPath(dir, L"qoqdir-crash.log")); };
     // The status bar holds a text of any length (a long typed line, a notes value): read back whole, not by a length
@@ -7077,10 +7096,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetFocus(list_.hwnd());
             list_.select({dayBig}, dayBig);
             selfTestKey(VK_F2);
-            if (HWND box = ListView_GetEditControl(list_.hwnd())) {
-                SetWindowTextW(box, dayRenamed.c_str());
-                selfTestKey(VK_RETURN);
-            }
+            renameTo(dayRenamed);
         },
         [=, this] {
             return idle() && !exists(joinPath(dayC, dayBig)) &&
@@ -7638,8 +7654,7 @@ void App::selfTestTick() {
 
     KillTimer(wnd_, kSelfTestTimer);
     // What the run's crash log holds goes into its log before the folder goes: a hang of 5 s names where the window's
-    // thread was (4.10). The steps that make 10,000 files or folders can make one on a busy PC,
-    // and the 7 s hang step makes one.
+    // thread was (4.10). The steps that remove 10,000 files can make one on a busy PC, and the 7 s hang step makes one.
     std::string logged = fileText(joinPath(t.dir, L"qoqdir-crash.log"));   // a time, the version and DLL names: ASCII
     for (size_t from = 0, end; from < logged.size(); from = end + 1) {
         end = std::min(logged.find('\n', from), logged.size());

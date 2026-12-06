@@ -60,7 +60,7 @@ static int runSelf(const wchar_t* arg, const std::wstring& temp) {
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) return -1;
-    WaitForSingleObject(pi.hProcess, 10000);
+    if (WaitForSingleObject(pi.hProcess, 10000) == WAIT_TIMEOUT) TerminateProcess(pi.hProcess, 1);   // hung: not left
     DWORD code = 0;
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hThread);
@@ -483,9 +483,13 @@ int main(int argc, char** argv) {
     }
     {
         // Windows' matcher took 8.8 s here, 4 to 9 times longer with each star; the filter runs it on every file.
-        ULONGLONG start = GetTickCount64();
-        CHECK(!matchesFilter(file(std::wstring(40, L'a').c_str()), L"*a*a*a*a*a*a*a*b"));
-        CHECK(GetTickCount64() - start < 100);
+        ULONGLONG best = ~0ULL;
+        for (int round = 0; round < 3; ++round) {   // the best of three: a busy PC can hold one of them up
+            ULONGLONG start = GetTickCount64();
+            CHECK(!matchesFilter(file(std::wstring(40, L'a').c_str()), L"*a*a*a*a*a*a*a*b"));
+            best = std::min(best, GetTickCount64() - start);
+        }
+        CHECK(best < 100);
     }
 
     // listFolder

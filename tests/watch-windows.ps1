@@ -45,6 +45,7 @@ if (Test-Path -LiteralPath $Log) { "FAIL  the last run's $Log can't be removed: 
 $before = [QoqdirWindows]::Visible()
 $p = Start-Process $Exe -ArgumentList '--selftest' -PassThru
 if (-not $p) { "could not start $Exe"; exit 1 }   # a bad path or a quarantined exe: fail, don't spin on a null
+[void]$p.Handle   # opened while it runs, so that its exit code can be read after it ends (else a failed run passes)
 $seen = [ordered]@{}
 $busy = 0
 # A step whose action waits on a box (a dialog of the test's own) never ends, nor does the run: such a box is named as
