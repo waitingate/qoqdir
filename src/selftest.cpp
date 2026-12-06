@@ -73,6 +73,38 @@ void writeFile(const std::wstring& p, const std::string& text = "x") {
     CloseHandle(f);
 }
 
+// A bitmap as big as a window's client area (rc), to draw the window into (print) and read it back (at): freed as it
+// goes, also on a step's early return.
+struct Canvas {
+    HWND of;
+    RECT rc{};
+    HDC screen = nullptr, dc = nullptr;
+    HBITMAP bitmap = nullptr;
+    HGDIOBJ old = nullptr;
+    explicit Canvas(HWND h) : of(h), screen(GetDC(h)), dc(CreateCompatibleDC(screen)) {
+        GetClientRect(h, &rc);
+        bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+        old = SelectObject(dc, bitmap);
+    }
+    ~Canvas() {
+        SelectObject(dc, old);
+        DeleteObject(bitmap);
+        DeleteDC(dc);
+        ReleaseDC(of, screen);
+    }
+    Canvas(const Canvas&) = delete;
+    Canvas& operator=(const Canvas&) = delete;
+    void print(UINT what = PRF_CLIENT | PRF_ERASEBKGND) const {
+        SendMessageW(of, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), what);
+    }
+    COLORREF at(int x, int y) const { return GetPixel(dc, x, y); }
+};
+
+// A colour as "r,g,b", as a step's note says it.
+std::wstring rgbText(COLORREF c) {
+    return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," + std::to_wstring(GetBValue(c));
+}
+
 std::string fileText(const std::wstring& p) {
     std::string text;
     if (FILE* f = _wfopen(p.c_str(), L"rb")) {
@@ -323,6 +355,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         for (int i = 0; i < list_.count(); ++i)
             if (list_.at(i).name == name) return true;
         return false;
+    };
+    auto focusRow = [this](const std::wstring& name) {   // the list given the focus, with that row selected
+        SetFocus(list_.hwnd());
+        return list_.select({name}, name);
     };
     // A name typed in the rename box, and Enter there, only while it is open: with none, Enter would open the file
     // selected, in a window of its own on the desktop.
@@ -603,22 +639,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {home_, L"Home"},
             {plus_, L"+"}};
         for (auto [h, name] : buttons) {
-            RECT rc;
-            GetClientRect(h, &rc);
-            HDC screen = GetDC(h);
-            HDC dc = CreateCompatibleDC(screen);
-            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-            HGDIOBJ old = SelectObject(dc, bitmap);
-            FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-            SendMessageW(h, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
-            COLORREF corner = GetPixel(dc, 2, 2);
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-            ReleaseDC(h, screen);
+            Canvas c(h);
+            FillRect(c.dc, &c.rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            c.print();
+            COLORREF corner = c.at(2, 2);
             bool hot = SendMessageW(h, BM_GETSTATE, 0, 0) & BST_HOT;
-            selfTest_->note = name + std::wstring(L" corner ") + std::to_wstring(GetRValue(corner)) + L"," +
-                              std::to_wstring(GetGValue(corner)) + L"," + std::to_wstring(GetBValue(corner));
+            selfTest_->note = name + std::wstring(L" corner ") + rgbText(corner);
             COLORREF behind = h == plus_ ? RGB(227, 227, 227) : RGB(243, 243, 243);   // the tab bar's, the window's
             if (!hot && corner != behind) return false;
         }
@@ -628,51 +654,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // blue framed in a deeper one, and pressed all the deeper blue; not under the mouse, the button draws itself (5.1).
     add(L"a toolbar button under the mouse is a clear blue in a deeper blue frame, and pressed all the deeper blue (5.1)",
         nullptr, [this] {
-            RECT rc;
-            GetClientRect(back_, &rc);
-            HDC screen = GetDC(back_);
-            HDC dc = CreateCompatibleDC(screen);
-            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-            HGDIOBJ old = SelectObject(dc, bitmap);
+            Canvas c(back_);
             auto draw = [&](UINT state) {   // what the window answers, and the colours at a corner and just inside
-                NMCUSTOMDRAW cd{{back_, UINT_PTR(GetDlgCtrlID(back_)), UINT(NM_CUSTOMDRAW)}, CDDS_PREPAINT, dc, rc, 0,
-                                state, 0};
+                NMCUSTOMDRAW cd{{back_, UINT_PTR(GetDlgCtrlID(back_)), UINT(NM_CUSTOMDRAW)}, CDDS_PREPAINT, c.dc, c.rc,
+                                0, state, 0};
                 LRESULT r = onNotify(&cd.hdr);
-                auto rgb = [](COLORREF c) {
-                    return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
-                           std::to_wstring(GetBValue(c));
-                };
-                return (r == CDRF_SKIPDEFAULT ? L"drawn " : L"left ") + rgb(GetPixel(dc, 0, 0)) + L" " +
-                       rgb(GetPixel(dc, 2, 2));
+                return (r == CDRF_SKIPDEFAULT ? L"drawn " : L"left ") + rgbText(c.at(0, 0)) + L" " +
+                       rgbText(c.at(2, 2));
             };
             selfTest_->note = L"hot: " + draw(CDIS_HOT) + L"; pressed: " + draw(CDIS_HOT | CDIS_SELECTED) +
                               L"; neither: " + draw(0).substr(0, 4);
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-            ReleaseDC(back_, screen);
             return selfTest_->note ==
                    L"hot: drawn 153,209,255 204,232,255; pressed: drawn 153,209,255 153,209,255; neither: left";
         });
     // The empty filter box draws a pale funnel at its right end instead of a word, and text in it hides the funnel
     // (5.1). Drawn into a bitmap here, so a window over this one on screen makes no difference.
     auto funnelShown = [this] {
-        RECT rc;
-        GetClientRect(filter_, &rc);
-        HDC screen = GetDC(filter_);
-        HDC dc = CreateCompatibleDC(screen);
-        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-        HGDIOBJ old = SelectObject(dc, bitmap);
-        FillRect(dc, &rc, GetSysColorBrush(COLOR_WINDOW));
-        SendMessageW(filter_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT);
+        Canvas c(filter_);
+        FillRect(c.dc, &c.rc, GetSysColorBrush(COLOR_WINDOW));
+        c.print(PRF_CLIENT);
         COLORREF paper = GetSysColor(COLOR_WINDOW);
         int marks = 0;   // pixels in the right third that are not the box's own paper
-        for (int x = rc.right * 2 / 3; x < rc.right; ++x)
-            for (int y = 0; y < rc.bottom; ++y) marks += GetPixel(dc, x, y) != paper;
-        SelectObject(dc, old);
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        ReleaseDC(filter_, screen);
+        for (int x = c.rc.right * 2 / 3; x < c.rc.right; ++x)
+            for (int y = 0; y < c.rc.bottom; ++y) marks += c.at(x, y) != paper;
         return marks > 0;
     };
     add(L"the empty filter box shows a small funnel at its right end, not a word (5.1)", nullptr, [=, this] {
@@ -694,16 +698,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto rowLines = [this](std::vector<bool>& lined, bool& below) {
         HWND lv = list_.hwnd();
         COLORREF line = list_.lineColor();
-        RECT rc;
-        GetClientRect(lv, &rc);
-        HDC screen = GetDC(lv);
-        HDC dc = CreateCompatibleDC(screen);
-        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-        HGDIOBJ old = SelectObject(dc, bitmap);
-        SendMessageW(lv, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+        Canvas c(lv);
+        const RECT& rc = c.rc;
+        c.print();
         auto share = [&](int y, int from, int to) {   // how much of a pixel row has the line's colour
             int n = 0;
-            for (int x = from; x < to; ++x) n += GetPixel(dc, x, y) == line;
+            for (int x = from; x < to; ++x) n += c.at(x, y) == line;
             return to > from ? double(n) / (to - from) : 0.0;
         };
         lined.clear();
@@ -716,10 +716,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         }
         int under = last.bottom + (last.bottom - last.top) - 1;   // where a line under one more row would be
         below = under < rc.bottom && share(under, 0, rc.right) > 0;
-        SelectObject(dc, old);
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        ReleaseDC(lv, screen);
     };
     auto subRow = std::make_shared<int>(-1);
     add(L"a pale line runs under each row of the list, not under a selected one, and none below the last row (5.2)",
@@ -888,22 +884,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 OffsetRect(&r, -origin.x, -origin.y);
                 return r;
             };
-            RECT tree = placeOf(tree_.hwnd()), notes = placeOf(notes_), list = placeOf(list_.hwnd()), rc{};
+            RECT tree = placeOf(tree_.hwnd()), notes = placeOf(notes_), list = placeOf(list_.hwnd());
             const RECT &down = lines_[0], &across = lines_[1];
-            GetClientRect(wnd_, &rc);
-            HDC screen = GetDC(wnd_);   // drawn into a bitmap, on black
-            HDC dc = CreateCompatibleDC(screen);
-            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-            HGDIOBJ old = SelectObject(dc, bitmap);
-            FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
-            drawLines(dc);
+            Canvas c(wnd_);   // drawn into a bitmap, on black
+            FillRect(c.dc, &c.rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            drawLines(c.dc);
             int midY = (down.top + down.bottom) / 2, midX = across.right / 2;
-            bool drawn = GetPixel(dc, down.left, midY) == line && GetPixel(dc, down.left + 1, midY) == 0 &&
-                         GetPixel(dc, midX, across.top) == line && GetPixel(dc, midX, across.top + 1) == 0;
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-            ReleaseDC(wnd_, screen);
+            bool drawn = c.at(down.left, midY) == line && c.at(down.left + 1, midY) == 0 &&
+                         c.at(midX, across.top) == line && c.at(midX, across.top + 1) == 0;
             return same && drawn && down.left >= tree.right && down.right <= list.left && across.top >= tree.bottom &&
                    across.bottom <= notes.top;
         });
@@ -1070,24 +1058,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     escBack();
     // The notes drawn into a bitmap: whether their first lines show anything but their own gray.
     auto notesInked = [this] {
-        RECT rc{};
-        GetClientRect(notes_, &rc);
-        rc.bottom = std::min(rc.bottom, LONG(scale(40, dpi_)));
-        HDC screen = GetDC(notes_);
-        HDC dc = CreateCompatibleDC(screen);
-        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-        HGDIOBJ old = SelectObject(dc, bitmap);
+        Canvas c(notes_);
         COLORREF gray = TreeView_GetBkColor(tree_.hwnd());
-        SetDCBrushColor(dc, gray);
-        FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        SendMessageW(notes_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT);
+        SetDCBrushColor(c.dc, gray);
+        FillRect(c.dc, &c.rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        c.print(PRF_CLIENT);
         bool inked = false;
-        for (int y = 0; y < rc.bottom && !inked; ++y)
-            for (int x = 0; x < rc.right && !inked; ++x) inked = GetPixel(dc, x, y) != gray;
-        SelectObject(dc, old);
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        ReleaseDC(notes_, screen);
+        int bottom = std::min(int(c.rc.bottom), scale(40, dpi_));   // their first lines
+        for (int y = 0; y < bottom && !inked; ++y)
+            for (int x = 0; x < c.rc.right && !inked; ++x) inked = c.at(x, y) != gray;
         return inked;
     };
     add(L"the empty notes say what they are, in pale letters, and no more once they hold text (5.12)", nullptr,
@@ -1139,8 +1118,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Ctrl+C puts the file on the clipboard",
         [=, this] {
             SetWindowTextW(filter_, L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey('C', true);
         },
         holdsTestFile).copies = true;
@@ -1249,11 +1227,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             TabCtrl_GetItemRect(notesBar_, 0, &first);
             TabCtrl_GetItemRect(notesBar_, 1, &second);
             HDC dc = GetDC(notesBar_);
-            auto rgb = [dc, foot = bar.bottom - 1](RECT tab) {
-                COLORREF c = GetPixel(dc, (tab.left + tab.right) / 2, foot);
-                return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
-                       std::to_wstring(GetBValue(c));
-            };
+            auto rgb = [dc, foot = bar.bottom - 1](RECT tab) { return rgbText(GetPixel(dc, (tab.left + tab.right) / 2, foot)); };
             selfTest_->note = L"current " + rgb(first) + L", before " + rgb(second);
             ReleaseDC(notesBar_, dc);
             TabCtrl_SetCurSel(notesBar_, 1);
@@ -1800,8 +1774,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Rename on the item menu renames the selected item, not one the keyboard left the focus on",
         [=, this] {
             SetWindowTextW(filter_, L"");   // the F2 step typed "file2" into it
-            SetFocus(list_.hwnd());
-            int row = list_.select({L"file1.txt"}, L"file1.txt");
+            int row = focusRow(L"file1.txt");
             list_.focusRow(row + 1);   // as Ctrl+Down leaves it: the focus moves, the selection stays
             itemVerb(L"rename", menuItems());
         },
@@ -1810,8 +1783,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return !list_.renaming(); });
     add(L"F2 renames the selected item too, not one the keyboard left the focus on",
         [=, this] {
-            SetFocus(list_.hwnd());
-            int row = list_.select({L"file1.txt"}, L"file1.txt");
+            int row = focusRow(L"file1.txt");
             list_.focusRow(row + 1);   // as Ctrl+Down leaves it: the focus moves, the selection stays
             selfTestKey(VK_F2);
         },
@@ -1826,8 +1798,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             handedOn->clear();
             for (const wchar_t* typed : {L"file1.txt", L""}) {
-                SetFocus(list_.hwnd());
-                list_.select({L"file1.txt"}, L"file1.txt");
+                focusRow(L"file1.txt");
                 selfTestKey(VK_F2);
                 renameTo(typed);
                 if (!rename_.path.empty()) *handedOn += L"\"" + std::wstring(typed) + L"\" ";
@@ -1863,8 +1834,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // is being renamed: it waits for the rename, as one the folder's watch asks for does (4.2).
     add(L"a refresh asked for while a rename is open, as a delete's reply does, waits for the rename (4.2)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey(VK_F2);
             SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"typed.txt");
             refresh(ViewState::selecting(L"file1.txt"));
@@ -1878,8 +1848,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             writeFile(path(L"added.txt"));   // sorts first, so every other file moves down one row
             rows = list_.count();
             refresh();                       // lands while the rename box below is open
-            SetFocus(list_.hwnd());
-            list_.select({L"\u5831\u544A.pdf"}, L"\u5831\u544A.pdf");   // untouched by the steps above
+            focusRow(L"\u5831\u544A.pdf");   // untouched by the steps above
             selfTestKey(VK_F2);
             SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"renamed2.pdf");
         },
@@ -1897,8 +1866,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"after a rename that Windows names otherwise than typed (it drops trailing spaces), the item it made is "
         L"selected (4.6)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"spaced.txt"}, L"spaced.txt");
+            focusRow(L"spaced.txt");
             selfTestKey(VK_F2);
             renameTo(L"trimmed.txt  ");
         },
@@ -1928,8 +1896,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Delete moves the file to the Recycle Bin and selects the item after it",
         [=, this] {
             SetWindowTextW(filter_, L"");   // unfiltered, so there is an item after it (4.6)
-            SetFocus(list_.hwnd());
-            int row = list_.select({L"file10.txt"}, L"file10.txt");
+            int row = focusRow(L"file10.txt");
             next = row >= 0 && row + 1 < list_.count() ? list_.at(row + 1).name : L"";
             binAfter->items = -3;
             waitsFrom();
@@ -1955,8 +1922,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return idle() && listed(L"doomed.txt"); });
     add(L"(Delete it, and open sub before the delete is done)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"doomed.txt"}, L"doomed.txt");
+            focusRow(L"doomed.txt");
             selfTestKey(VK_DELETE);
             open(path(L"sub"), Nav::New);
             *readsSince = generation_;
@@ -2175,25 +2141,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // gray (5.2): read low in each tab, under its name, and at the current tab's top.
     add(L"the current tab is drawn in the toolbar's gray in an outline, the others in the bar's darker gray (5.2)",
         nullptr, [=, this] {
-            RECT bar{}, current = tabRect(0), other = tabRect(1);
-            GetClientRect(tabBar_, &bar);
-            HDC screen = GetDC(tabBar_);
-            HDC dc = CreateCompatibleDC(screen);
-            HBITMAP bitmap = CreateCompatibleBitmap(screen, bar.right, bar.bottom);
-            HGDIOBJ old = SelectObject(dc, bitmap);
-            SendMessageW(tabBar_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
-            auto rgb = [dc](LONG x, LONG y) {
-                COLORREF c = GetPixel(dc, x, y);
-                return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
-                       std::to_wstring(GetBValue(c));
-            };
-            LONG low = bar.bottom - 2, middle = (current.left + current.right) / 2;
+            RECT current = tabRect(0), other = tabRect(1);
+            Canvas c(tabBar_);
+            c.print();
+            auto rgb = [&](LONG x, LONG y) { return rgbText(c.at(x, y)); };
+            LONG low = c.rc.bottom - 2, middle = (current.left + current.right) / 2;
             selfTest_->note = L"current " + rgb(middle, low) + L", its top " + rgb(middle, current.top) +
                               L", another " + rgb((other.left + other.right) / 2, low);
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-            ReleaseDC(tabBar_, screen);
             return selfTest_->note == L"current 243,243,243, its top 209,209,209, another 227,227,227";
         });
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
@@ -2372,11 +2326,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 HBITMAP bitmap = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
                 HGDIOBJ old = SelectObject(dc, bitmap);
                 PrintWindow(wnd_, dc, 2);   // PW_RENDERFULLCONTENT: as Windows shows it
-                auto rgb = [&](LONG x, LONG y) {   // screen coordinates
-                    COLORREF c = GetPixel(dc, x - window.left, y - window.top);
-                    return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
-                           std::to_wstring(GetBValue(c));
-                };
+                auto rgb = [&](LONG x, LONG y) { return rgbText(GetPixel(dc, x - window.left, y - window.top)); };
                 selfTest_->note = L"current " + rgb(bar.left + (tab.left + tab.right) / 2, bar.bottom - 3) + L", bar " +
                                   rgb(rightOfTabs().x, bar.bottom - 3) + L", \"+\" " + rgb(plus.left + 2, plus.top + 2);
                 SelectObject(dc, old);
@@ -2623,8 +2573,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"New folder's reply that clears the filter drops the name typed so far in a rename box opened meanwhile (4.2)",
         [=, this] {
             SetWindowTextW(filter_, L"rep");
-            SetFocus(list_.hwnd());
-            list_.select({L"report.txt"}, L"report.txt");
+            focusRow(L"report.txt");
             selfTestKey(VK_F2);
             *boxOpen = list_.renaming();
             if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"halfway.txt");
@@ -2650,8 +2599,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             ViewState node = ViewState::selecting(L"sub");
             node.rename = true;
             open(dir, Nav::New, node);   // as Rename on a tree node: it lands after the box below opened
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey(VK_F2);
             *boxOpen = list_.renaming();
         },
@@ -2684,8 +2632,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a refresh asked to select an item, landing during a rename, keeps that for later",
         [=, this] {
             cancelRename();   // the box from the step before
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             refresh(ViewState::selecting(L"added.txt"));   // as after a rename or a new folder; the load is in flight
             selfTestKey(VK_F2);                             // the box opens before it lands
         },
@@ -2749,8 +2696,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a rename box open when another folder lands goes with the old rows, and the name typed so far is dropped "
         L"(4.2)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             open(path(L"sub"), Nav::New);   // out: the list still shows the test folder
             selfTestKey(VK_F2);
             *boxOpen = list_.renaming();
@@ -2764,8 +2710,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // So does a reply that moves the list on later: the saved tabs Ctrl+O read (from Bookmarks on a slow stick).
     add(L"...and so does one open when the saved tabs come in after Ctrl+O (4.2)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey(VK_F2);
             *boxOpen = list_.renaming();
             if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"half.txt");
@@ -3012,8 +2957,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // Drives can't be renamed here (5.4): no box for F2, nor for the list's own edit, as Rename on a menu would ask.
     add(L"F2 on a drive opens no rename box, and neither does the list's own rename (5.4)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({list_.at(0).name}, list_.at(0).name);
+            focusRow(list_.at(0).name);
             selfTestKey(VK_F2);
             selfTest_->note = list_.renaming() ? L"F2 opened a box" : L"";
             ListView_EditLabel(list_.hwnd(), 0);
@@ -4063,26 +4007,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"the column header's \"Name\" starts over the icons, and \"Type\" over its column (5.4)", nullptr,
         [=, this] {
             HWND lv = list_.hwnd(), header = ListView_GetHeader(lv);
-            RECT rc{}, icon{}, type{};
-            GetClientRect(header, &rc);
+            RECT icon{}, type{};
             ListView_GetItemRect(lv, 0, &icon, LVIR_ICON);
             Header_GetItemRect(header, 2, &type);
-            HDC screen = GetDC(header);
-            HDC dc = CreateCompatibleDC(screen);
-            HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-            HGDIOBJ old = SelectObject(dc, bitmap);
-            SendMessageW(header, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+            Canvas c(header);
+            c.print();
             auto textAt = [&](int from) {
-                for (int x = from; x < rc.right; ++x)
-                    for (int y = 0; y < rc.bottom; ++y)
-                        if (COLORREF c = GetPixel(dc, x, y); GetRValue(c) + GetGValue(c) + GetBValue(c) < 300) return x;
+                for (int x = from; x < c.rc.right; ++x)
+                    for (int y = 0; y < c.rc.bottom; ++y)
+                        if (COLORREF p = c.at(x, y); GetRValue(p) + GetGValue(p) + GetBValue(p) < 300) return x;
                 return -1;
             };
             int name = textAt(0) - icon.left, typeText = textAt(type.left) - type.left;
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
-            ReleaseDC(header, screen);
             selfTest_->note = L"Name " + std::to_wstring(name) + L" px right of the icons, Type " +
                               std::to_wstring(typeText) + L" px right of its column";
             int most = scale(8, dpi_);
@@ -4092,8 +4028,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // them (the self-test opens no menu).
     add(L"Open in new window on a folder's menu opens it in a background tab, and Open opens it here (4.4)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"sub"}, L"sub");
+            focusRow(L"sub");
             size_t before = tabs_.size();
             bool opened = itemVerb(L"opennewwindow", menuItems()) && tabs_.size() == before + 1 &&
                           samePath(tabs_.back().path, path(L"sub"));
@@ -4690,23 +4625,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         oneTabHome);
     // Where a tab's caption starts, from the tab's left edge: the bar drawn into a bitmap, as the filter box is.
     auto captionStart = [this, tabRect](int index) {
-        RECT rc{}, tab = tabRect(index);
-        GetClientRect(tabBar_, &rc);
-        HDC screen = GetDC(tabBar_);
-        HDC dc = CreateCompatibleDC(screen);
-        HBITMAP bitmap = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
-        HGDIOBJ old = SelectObject(dc, bitmap);
-        SendMessageW(tabBar_, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(dc), PRF_CLIENT | PRF_ERASEBKGND);
+        RECT tab = tabRect(index);
+        Canvas c(tabBar_);
+        c.print();
         // Text is what differs much from the tab's own colour, taken near its right end, where no short name reaches.
-        COLORREF paper = GetPixel(dc, tab.right - 4, (tab.top + tab.bottom) / 2);
+        COLORREF paper = c.at(tab.right - 4, (tab.top + tab.bottom) / 2);
         int start = -1;
         for (int x = tab.left + 2; x < tab.right - 4 && start < 0; ++x)
             for (int y = tab.top + 2; y < tab.bottom - 2 && start < 0; ++y)
-                if (std::abs(GetGValue(GetPixel(dc, x, y)) - GetGValue(paper)) > 96) start = x - tab.left;
-        SelectObject(dc, old);
-        DeleteObject(bitmap);
-        DeleteDC(dc);
-        ReleaseDC(tabBar_, screen);
+                if (std::abs(GetGValue(c.at(x, y)) - GetGValue(paper)) > 96) start = x - tab.left;
         return start;
     };
     const std::vector<std::wstring> ampNames{L"sub\\R&D", L"sub\\A&B&C", L"sub\\Q&A notes"};
@@ -5165,8 +5092,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"Duplicate tab opens a second tab of the folder; the first keeps its selection and scroll position",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"item 5000.dat"}, L"item 5000.dat");
+            focusRow(L"item 5000.dat");
             list_.scrollToRow(100);   // then scrolled away from it, as with the mouse wheel
             top = list_.topRow();
             newTab(tab().path, true);   // as the tab menu's Duplicate tab does
@@ -5214,8 +5140,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         30000);
     add(L"(filter the first tab down to its selected file, then switch tabs)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"item 5000.dat"}, L"item 5000.dat");
+            focusRow(L"item 5000.dat");
             selfTestType(L"5000");
             switchTab(1);
         },
@@ -5230,8 +5155,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(close the other tab)", [=, this] { closeTab(1); }, [=, this] { return idle() && tabs_.size() == 1; });
     add(L"when another program removes the focused item, the focus moves to the item that took its place (4.5)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"item 5000.dat"}, L"item 5000.dat");
+            focusRow(L"item 5000.dat");
             list_.ensureVisible(list_.focused());
             top = list_.topRow();
             DeleteFileW(path(L"big\\item 5000.dat").c_str());
@@ -5372,8 +5296,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"big")) && tabs_.size() == 2 && active_ == 1; });
     add(L"(it focuses a file, is scrolled away from it, and is left for the first tab)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"item 5000.dat"}, L"item 5000.dat");
+            focusRow(L"item 5000.dat");
             list_.scrollToRow(100);   // as with the mouse wheel
             top = list_.topRow();
             switchTab(0);
@@ -5787,8 +5710,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return idle() && listed(kProbe); });
     add(L"Enter on a program starts it, in its own folder",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({kProbe}, kProbe);
+            focusRow(kProbe);
             selfTestKey(VK_RETURN);
         },
         [=, this] { return fileText(said).starts_with(toUtf8(dir) + "\n"); }, 20000);
@@ -5984,8 +5906,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a half-typed rename is dropped when a line of the notes turns out to name a file (4.2)",
         [=, this] {
             noteLine(L"my probe.lnk", 0);
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey(VK_F2);
             *boxOpen = list_.renaming();
             if (*boxOpen) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"halfway.txt");
@@ -6324,8 +6245,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return windowText(notes_) == *notesBefore; });
     add(L"a folder whose name ends in a period opens from the list as itself, not the folder without the period (5.4)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"data."}, L"data.");
+            focusRow(L"data.");
             selfTestKey(VK_RETURN);
         },
         [=, this] { return at(ends + L"\\data.") && listed(L"in_data_period.txt") && !listed(L"in_data.txt"); });
@@ -6343,8 +6263,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         L"bar says why (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"report."}, L"report.");
+            focusRow(L"report.");
             selfTestKey(VK_DELETE);
         },
         [=, this] {
@@ -6356,8 +6275,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and so does a new name typed for it, with Enter (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"report."}, L"report.");
+            focusRow(L"report.");
             selfTestKey(VK_F2);
             renameTo(L"renamed");
         },
@@ -6369,8 +6287,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and Ctrl+X on it cuts nothing (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"report."}, L"report.");
+            focusRow(L"report.");
             selfTestKey('X', true);
         },
         [=, this] {
@@ -6394,8 +6311,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Delete on a file named CON, a device's name to Windows, leaves it, and the status bar says why (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"CON"}, L"CON");
+            focusRow(L"CON");
             selfTestKey(VK_DELETE);
         },
         [=, this] {
@@ -6417,8 +6333,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and a new name typed for CON, with Enter, renames nothing (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"CON"}, L"CON");
+            focusRow(L"CON");
             selfTestKey(VK_F2);
             renameTo(L"console");
         },
@@ -6430,8 +6345,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and Ctrl+X on com1 cuts nothing (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"com1"}, L"com1");
+            focusRow(L"com1");
             selfTestKey('X', true);
         },
         [=, this] {
@@ -6443,8 +6357,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...and Enter on CON hands Windows nothing to open (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"CON"}, L"CON");
+            focusRow(L"CON");
             selfTestKey(VK_RETURN);
         },
         [=, this] {
@@ -6557,8 +6470,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             Item file;
             file.name = L"x.txt";
             list_.setListing(Listing{L"\\\\localhost\\qoqdir-no-such-share", {file}});   // as read before it went
-            SetFocus(list_.hwnd());
-            list_.select({L"x.txt"}, L"x.txt");
+            focusRow(L"x.txt");
             setMessage(L"");
             *fileReplies = linksDone_;
             t0 = nowMs();
@@ -6970,8 +6882,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                                  nullptr);
             SetWindowTextW(notes_, L"unsaved");
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
-            SetFocus(list_.hwnd());
-            list_.select({L"file1.txt"}, L"file1.txt");
+            focusRow(L"file1.txt");
             selfTestKey(VK_F2);
             *closingBox = list_.renaming();
             if (*closingBox) SetWindowTextW(ListView_GetEditControl(list_.hwnd()), L"closing.txt");
@@ -7075,8 +6986,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         15000);
     add(L"(the big copy cut there with Ctrl+X)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({dayBig}, dayBig);
+            focusRow(dayBig);
             selfTestKey('X', true);
         },
         [=] { return clipboardFiles() == std::vector<std::wstring>{joinPath(dayB, dayBig)}; }).copies = true;
@@ -7093,8 +7003,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a new name in other scripts, typed with F2 and Enter, renames the file on disk: the old name is gone, the new "
         L"one has its bytes and time, and is selected (4.6, 5.8)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({dayBig}, dayBig);
+            focusRow(dayBig);
             selfTestKey(VK_F2);
             renameTo(dayRenamed);
         },
@@ -7116,8 +7025,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             now.QuadPart -= 20000000;   // 2 s, for a clock that rounds
             deletedSince->dwLowDateTime = now.LowPart;
             deletedSince->dwHighDateTime = now.HighPart;
-            SetFocus(list_.hwnd());
-            list_.select({dayRenamed}, dayRenamed);
+            focusRow(dayRenamed);
             *dayRecord = -3;
             waitsFrom();
             selfTestKey(VK_DELETE);
@@ -7192,8 +7100,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return idle() && listed(L"trail ") && listed(L"end "); });
     add(L"a folder whose name ends in a blank opens from the list as itself (5.4)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"trail "}, L"trail ");
+            focusRow(L"trail ");
             waitsFrom();
             selfTestKey(VK_RETURN);
         },
@@ -7206,8 +7113,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Delete on a file whose name ends in a blank leaves it, and the status bar says why (5.4)",
         [=, this] {
             setMessage(L"");
-            SetFocus(list_.hwnd());
-            list_.select({L"end "}, L"end ");
+            focusRow(L"end ");
             selfTestKey(VK_DELETE);
         },
         [=, this] {
@@ -7259,8 +7165,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"...and Enter on it there goes one deeper (4.1)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"again"}, L"again");
+            focusRow(L"again");
             waitsFrom();
             selfTestKey(VK_RETURN);
         },
@@ -7278,8 +7183,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             setMessage(L"");
             *selfBeeps = beeps_;
-            SetFocus(list_.hwnd());
-            list_.select({L"self"}, L"self");
+            focusRow(L"self");
             waitsFrom();
             selfTestKey(VK_RETURN);
         },
@@ -7345,8 +7249,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             setMessage(L"");
             *longBeeps = beeps_;
-            SetFocus(list_.hwnd());
-            list_.select({leafName(longD)}, leafName(longD));
+            focusRow(leafName(longD));
             waitsFrom();
             selfTestKey(VK_RETURN);
         },
@@ -7438,8 +7341,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a file written every 10 ms while shown has its folder read again a few times a second, the selection kept, "
         L"the window answering, and its size on disk shown at the end (4.5)",
         [=, this] {
-            SetFocus(list_.hwnd());
-            list_.select({L"keep.txt"}, L"keep.txt");
+            focusRow(L"keep.txt");
             *churned = false;
             *churnReads = {loadsDone_, -1};
             waitsFrom();

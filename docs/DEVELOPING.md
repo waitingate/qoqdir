@@ -14,7 +14,12 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   folder in `%TEMP%` (never the real `qoqdir.ini` or Bookmarks), and uses
   `\\192.0.2.1\share` as a network path that never answers. What Windows must
   really start is a copy of the test exe under another name, which shows no
-  window, says how it was started and ends (`launchProbe`).
+  window, says how it was started and ends (`launchProbe`). A step reads a
+  control's colours from a `Canvas` it draws the control into (no screen
+  needed), selects a row with `focusRow`, and renames through `renameTo`,
+  which presses Enter only while the rename box is open. What a menu would do
+  is called as the menu calls it (`pickedChoice`, `homeChoice`): the self-test
+  opens no menus.
 
 ## Layout
 
@@ -23,7 +28,7 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 - `folder.cpp` (library `core`): paths, command line, the notes' variables and
   page breaks, `listFolder`, sorting,
   filtering, and the small helpers everything else shares (`fileInfo` around
-  `SHGetFileInfoW`, `toUtf8`). No UI and no COM, so it is all unit-tested. `""`
+  `SHGetFileInfoW`, `toUtf8`, `trimmed`). No UI and no COM, so it is all unit-tested. `""`
   means This PC. Only typed text gets its `%VARS%` expanded, since a folder may
   really be named `%TEMP%`.
 - `shell.cpp`: everything that talks to the Windows shell. Copy, paste, delete,
