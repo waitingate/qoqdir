@@ -1651,9 +1651,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             std::wstring why = L"Home \"" + locationText(path(L"no such home")) + L"\" is not available";
             return samePath(tab().path, user) && statusMessage().starts_with(why);
         });
-    add(L"(close that tab, no Home chosen, back to the test folder)",
+    // From here on Home is the test folder: a new tab opens Home (5.7), and the user folder is never listed here.
+    add(L"(close that tab, the test folder Home, back to it)",
         [=, this] {
-            chosenHome_.clear();
+            chosenHome_ = dir;
             closeTab(active_);
             open(dir, Nav::New);
         },
@@ -2015,9 +2016,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(path(L"gone")) && list_.shows(path(L"gone")) && !statusHas(L"not available"); });
     add(L"(back up to the test folder)", [=, this] { SetFocus(list_.hwnd()); selfTestKey(VK_BACK); }, [=, this] { return at(dir); });
-    add(L"Ctrl+T opens a tab of the same folder", [=, this] { selfTestKey('T', true); },
-        [=, this] { return tabs_.size() == 2 && at(dir); });
-    add(L"Ctrl+W closes it", [=, this] { selfTestKey('W', true); }, oneTabHome);
+    add(L"(sub)", [=, this] { open(path(L"sub"), Nav::New); }, [=, this] { return at(path(L"sub")); });
+    add(L"Ctrl+T opens a new tab on Home, not on the folder shown, as Explorer does (5.7)", [=, this] { selfTestKey('T', true); },
+        [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir) && samePath(tabs_[0].path, path(L"sub")); });
+    add(L"Ctrl+W closes it", [=, this] { selfTestKey('W', true); },
+        [=, this] { return tabs_.size() == 1 && at(path(L"sub")); });
+    add(L"(back to the test folder)", [=, this] { open(dir, Nav::New); }, oneTabHome);
     add(L"Ctrl+W on the last tab keeps it (the last tab cannot be closed)", [=, this] { selfTestKey('W', true); },
         oneTabHome);
     add(L"Ctrl+Shift+PgDn moves the tab one place right, and no further; it stays the current tab",
@@ -2167,7 +2171,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
         [=, this] {
             return tabs_.size() == 4 && samePath(tabs_[1].path, dir) && tabs_[2].path.empty() && active_ == 3 &&
-                   at(path(L"sub"));
+                   at(dir);   // Home
         });
     add(L"(close the other tabs)", [=, this] { closeOtherTabs(1); },   // keeps the test folder's own tab
         oneTabHome);
@@ -2281,7 +2285,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     };
     auto hitAt = [](HWND h, POINT pt) { return SendMessageW(h, WM_NCHITTEST, 0, MAKELPARAM(pt.x, pt.y)); };
     if (!captionTabs_) {   // the tabs under a title bar of the window's own: Windows 10, or a high-contrast theme
-        add(L"a double-click on the empty bar right of the tabs opens one, as \"+\" does",
+        add(L"a double-click on the empty bar right of the tabs opens one on Home, as \"+\" does",
             [=, this] {
                 if (tabs_.size() != 1) selfTest_->note = std::to_wstring(tabs_.size()) + L" tabs before it";
                 POINT pt = rightOfTabs();
@@ -5112,13 +5116,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return idle() && list_.focusedName() == L"item 0.dat" && row >= first &&
                    row < first + ListView_GetCountPerPage(list_.hwnd());
         });
-    add(L"Ctrl+T opens a second tab of the folder; the first keeps its selection and scroll position",
+    add(L"Duplicate tab opens a second tab of the folder; the first keeps its selection and scroll position",
         [=, this] {
             SetFocus(list_.hwnd());
             list_.select({L"item 5000.dat"}, L"item 5000.dat");
             list_.scrollToRow(100);   // then scrolled away from it, as with the mouse wheel
             top = list_.topRow();
-            selfTestKey('T', true);
+            newTab(tab().path, true);   // as the tab menu's Duplicate tab does
         },
         [=, this] { return at(path(L"big")) && tabs_.size() == 2 && active_ == 1; });
     add(L"Ctrl+Tab back restores the selection and the scroll position (4.6)", [=, this] { selfTestKey(VK_TAB, true); },
@@ -5420,7 +5424,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             homeStarting_ = true;
             overtake(L"sub");
             readBack(ERROR_BAD_NETPATH);
-            chosenHome_.clear();
+            chosenHome_ = dir;   // the test folder Home again
         },
         [=, this] { return at(path(L"sub")) && active_ == 1 && !tab().unavailable; });
     firstTab();

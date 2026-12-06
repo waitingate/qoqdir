@@ -656,8 +656,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   cut with "…" where the tab is too narrow, at the left of the tab; an `&` in
   the name shows as any other character.
 - New tab (Ctrl+T, "+", or under the window's own title bar a double-click on
-  the empty part of the tab bar, 5.1) opens the current folder and switches to
-  it. A double-click on a tab only presses it.
+  the empty part of the tab bar, 5.1) opens Home (5.1), as a new tab in
+  Explorer opens its start page, and switches to it. "Duplicate tab" on a
+  tab's menu opens that tab's folder in another. A double-click on a tab only
+  presses it.
 - Every new tab (Ctrl+T, "+", a middle-click, Ctrl+Enter, "Duplicate tab") goes
   at the end of the tab bar, so the newest is always the last one.
 - Close a tab with Ctrl+W, a middle-click on it, or its context menu. The last
@@ -779,7 +781,7 @@ Anywhere in the window:
 
 | Keys | Action |
 |---|---|
-| Ctrl+T / Ctrl+W | new tab / close tab |
+| Ctrl+T / Ctrl+W | new tab (on Home) / close tab |
 | Ctrl+S / Ctrl+O | save the tabs (in the notes: the notes, 5.12) / open the saved tabs |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | switch tab |
 | Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | move the tab left / right |
@@ -1384,7 +1386,9 @@ result:
     list and the "not available … (F5 tries again)" message. The folder comes
     back, and F5 shows it again without the message. So it is when another
     program renames the folder.
-12. Ctrl+T opens a second tab; Ctrl+W goes back to one tab on the same folder.
+12. Ctrl+T in `sub` opens a second tab on Home, not on `sub` (from the end of 6
+    on, Home is the test folder: a new tab never lists the user's folder);
+    Ctrl+W goes back to one tab on `sub`.
 13. Typing a missing path and Enter gives an error in the status bar, with one
     beep, and the tab stays where it was; F5's "Refreshed" comes with none (the
     beeps are counted: a self-test makes no sound). Enter on only blanks and
@@ -1566,7 +1570,7 @@ result:
     carry no object (Ctrl+S's, a bookmark's, a terminal's, a new window's)
     say nothing in the status bar. With one tab left, a
     double-click on it opens no tab. Under the window's own title bar, a
-    double-click on the empty bar right of it opens one, as "+" does
+    double-click on the empty bar right of it opens one on Home, as "+" does
     (the bar must claim that spot as its own in the hit test, or Windows hands
     the click to the window behind). With the tabs in the title bar (Windows 11,
     5.1), the window's client area starts at its top; the tab row is as tall
