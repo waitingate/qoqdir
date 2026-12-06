@@ -1622,7 +1622,8 @@ result:
     shutdown or sign-out, saves the notes before it returns. After text typed
     in them, a click on "+" shows a new note, empty, with nothing to undo; the
     strip reads milk, 2, + and their file holds the first and a page break at
-    once. The wheel over the strip shows the note before and the one after,
+    once. Read on the strip itself, milk's tab made current is white down to
+    the strip's foot, and 2's the strip's gray again. The wheel over the strip shows the note before and the one after,
     each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
     last, Ctrl+PgDn shows a new one, and on that one, still empty, makes no
     other and writes nothing. A note left empty goes when another is

@@ -1202,6 +1202,28 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return *savedAtOnce && windowText(notes_).empty() && !SendMessageW(notes_, EM_CANUNDO, 0, 0) &&
                    strip(2, 1) && label(0) == L"milk" && label(1) == L"2" && label(2) == L"+";
         });
+    // Read on the strip itself, not drawn into a bitmap: the control asks for only the tabs again as another becomes
+    // current, and the strip's foot under them kept the old current tab's white (5.2).
+    add(L"a note's tab made current is white down to the strip's foot, and the one current before it gray again (5.2)",
+        nullptr, [=, this] {
+            RedrawWindow(notesBar_, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);   // with "2" current
+            TabCtrl_SetCurSel(notesBar_, 0);
+            UpdateWindow(notesBar_);
+            RECT bar{}, first{}, second{};
+            GetClientRect(notesBar_, &bar);
+            TabCtrl_GetItemRect(notesBar_, 0, &first);
+            TabCtrl_GetItemRect(notesBar_, 1, &second);
+            HDC dc = GetDC(notesBar_);
+            auto rgb = [dc, foot = bar.bottom - 1](RECT tab) {
+                COLORREF c = GetPixel(dc, (tab.left + tab.right) / 2, foot);
+                return std::to_wstring(GetRValue(c)) + L"," + std::to_wstring(GetGValue(c)) + L"," +
+                       std::to_wstring(GetBValue(c));
+            };
+            selfTest_->note = L"current " + rgb(first) + L", before " + rgb(second);
+            ReleaseDC(notesBar_, dc);
+            TabCtrl_SetCurSel(notesBar_, 1);
+            return selfTest_->note == L"current 255,255,255, before 227,227,227";
+        });
     add(L"the mouse wheel over the strip shows the note before and the one after, and each keeps its text (5.12)",
         [=, this] {
             selfTestType(L"tea");

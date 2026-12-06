@@ -172,11 +172,13 @@ void paintTabs(HWND bar, HDC dc, bool toContent) {
     SelectObject(dc, old);
 }
 
-// Draws a tab bar (paintTabs) into a bitmap first, then all at once, so it never shows half drawn.
+// Draws a tab bar (paintTabs) into a bitmap first, then all at once, so it never shows half drawn. All of it: as
+// another tab becomes current the control asks only for the tabs again, while the current one reaches the bar's foot.
 LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR toContent) {
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_PRINTCLIENT) paintTabs(h, reinterpret_cast<HDC>(wp), toContent);
     if (msg != WM_PAINT) return msg == WM_PRINTCLIENT ? 0 : DefSubclassProc(h, msg, wp, lp);
+    InvalidateRect(h, nullptr, FALSE);
     PAINTSTRUCT ps;
     HDC dc = BeginPaint(h, &ps);
     RECT rc{};
