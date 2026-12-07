@@ -2307,8 +2307,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 return origin.y == window.top && !IsRectEmpty(&buttons) && captionHeight_ >= buttons.bottom &&
                        bar.bottom == captionHeight_ && bar.right <= plus.left && plus.right <= buttons.left;
             });
-        add(L"right of the tabs the row is the title bar, which a drag moves and a double-click maximizes, its top "
-            L"edge sizes the window, and a tab is the bar's own (5.1)",
+        add(L"right of the tabs the row is the title bar, which a drag moves, its top edge sizes the "
+            L"window, and a tab is the bar's own (5.1)",
             nullptr, [=, this] {
                 RECT r = tabRect(0);
                 POINT tab{(r.left + r.right) / 2, (r.top + r.bottom) / 2}, edge{scale(200, dpi_), 1};
@@ -2321,12 +2321,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         // Maximized, Windows draws its caption buttons from the screen's top edge, gives their place a frame higher,
         // and finds none under the mouse: the window answers for them, also at the edge and in the corner (5.1).
         // Windows gives a window it maximizes the focus, unless the window takes none.
-        auto showQuietly = [this](int how) {
+        auto quietly = [this](const std::function<void()>& act) {
             LONG_PTR style = GetWindowLongPtrW(wnd_, GWL_EXSTYLE);
             SetWindowLongPtrW(wnd_, GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
-            ShowWindow(wnd_, how);
+            act();
             SetWindowLongPtrW(wnd_, GWL_EXSTYLE, style);
         };
+        auto showQuietly = [this, quietly](int how) { quietly([this, how] { ShowWindow(wnd_, how); }); };
         auto hitInWindow = [this, hitAt](int x, int y) {   // the hit test at a point of the client area
             POINT pt{x, y};
             ClientToScreen(wnd_, &pt);
@@ -2356,6 +2357,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 RECT b = captionButtons();
                 return !IsZoomed(wnd_) && hitInWindow(b.right - (b.right - b.left) / 6, b.bottom / 2) == HTCLOSE;
             });
+        // The bar right of the tabs is the title bar, which a drag moves, but a double-click there opens a tab, as under
+        // a title bar of the window's own; above the tabs a double-click is still the title bar's (5.1).
+        auto titleBarDoubleClick = [this, quietly](POINT pt) {   // as Windows sends it where the hit test said so
+            quietly([this, pt] { SendMessageW(wnd_, WM_NCLBUTTONDBLCLK, HTCAPTION, MAKELPARAM(pt.x, pt.y)); });
+        };
+        add(L"in the title bar a double-click on the bar right of the tabs opens one on Home, as \"+\" does, and "
+            L"leaves the window's size (5.1)",
+            [=, this] {
+                if (tabs_.size() != 1) selfTest_->note = std::to_wstring(tabs_.size()) + L" tabs before it";
+                titleBarDoubleClick(rightOfTabs());
+            },
+            [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir) && !IsZoomed(wnd_); });
+        add(L"(close it)",
+            [=, this] {
+                closeTab(1);
+                if (IsZoomed(wnd_)) showQuietly(SW_RESTORE);
+            },
+            [=, this] { return oneTabHome() && !IsZoomed(wnd_); });
+        add(L"...and one above the tabs maximizes the window and opens no tab (5.1)",
+            [=, this] {
+                POINT above{0, 2};
+                ClientToScreen(wnd_, &above);
+                above.x = tabPoint(0).x;
+                titleBarDoubleClick(above);
+            },
+            [=, this] { return IsZoomed(wnd_) && tabs_.size() == 1; });
+        add(L"(back from maximized)", [=] { showQuietly(SW_RESTORE); }, [=, this] { return !IsZoomed(wnd_); });
         // Windows lays the window over its frame there by each pixel's alpha, which GDI leaves at 0: what is drawn there
         // shows only made opaque. Windows' own picture of the window tells.
         add(L"the tab row shows over the frame: in Windows' picture of the window the current tab has the toolbar's "

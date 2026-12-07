@@ -242,8 +242,8 @@ LRESULT CALLBACK opaqueProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
 }
 
 // The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
-// the bar that moves it. A middle-click closes a tab; under the window's own title bar a double-click on the empty
-// part of the bar is the "+" button (in the title bar that part is the title bar's).
+// the bar that moves it. A middle-click closes a tab; a double-click on the empty part of the bar is the "+" button
+// (in the title bar that part is the title bar's, and the window does it).
 LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR inTitleBar) {
     TCHITTESTINFO hit{};
     hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -838,6 +838,13 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (hit == HTLEFT || hit == HTRIGHT) return edge ? (hit == HTLEFT ? HTTOPLEFT : HTTOPRIGHT) : hit;
         return hit != HTCLIENT ? hit : edge ? HTTOP : HTCAPTION;
     }
+    case WM_NCLBUTTONDBLCLK:   // on the tab bar right of the tabs, title bar there, a new tab as "+" (5.1)
+        if (RECT bar{}; wp == HTCAPTION && GetWindowRect(tabBar_, &bar) &&
+                        PtInRect(&bar, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)})) {
+            PostMessageW(wnd_, WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
+            return 0;
+        }
+        break;
     case WM_DPICHANGED: {
         UINT newDpi = HIWORD(wp);
         std::vector<int> widths = list_.columnWidths();
