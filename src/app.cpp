@@ -45,7 +45,7 @@ constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each ro
 constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
 constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
 constexpr COLORREF kTabBar = RGB(227, 227, 227);       // the tab bars, and the tabs on them that are not current (5.2)
-constexpr COLORREF kTabText = RGB(64, 64, 64);         // their names
+constexpr COLORREF kTabText = RGB(96, 96, 96);         // their names: lighter than the current one's, still clear
 constexpr COLORREF kTabEdge = RGB(209, 209, 209);      // the current tab's outline
 
 bool highContrastOn() {

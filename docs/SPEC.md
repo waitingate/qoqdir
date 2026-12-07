@@ -372,7 +372,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   Explorer's tabs look: Windows' plain tabs drew the current one hardly whiter
   than the others. The bar is a darker gray, RGB(227, 227, 227), and goes on
   behind "+"; the tabs that are not current lie on it with their names in
-  RGB(64, 64, 64). The current tab is outlined in RGB(209, 209, 209) and joined
+  RGB(96, 96, 96), a little lighter than the current tab's black name and
+  still clear on the bar. The current tab is outlined in RGB(209, 209, 209) and joined
   to what is under it, in its colour: the toolbar's gray for the folders' tabs,
   the notes' white for theirs. Its name starts with a bullet ("•"), as
   Windows' menus mark the chosen option. In a high-contrast theme the theme's

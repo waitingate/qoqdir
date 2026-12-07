@@ -2149,17 +2149,28 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return tabs_.size() == 3 && active_ == 0 && at(path(L"sub")); });
     // Drawn into a bitmap, the current tab is the toolbar's gray in a gray outline, and the next one the bar's darker
-    // gray (5.2): read low in each tab, under its name, and at the current tab's top.
-    add(L"the current tab is drawn in the toolbar's gray in an outline, the others in the bar's darker gray (5.2)",
+    // gray (5.2): read low in each tab, under its name, and at the current tab's top. A name's darkest pixel is the
+    // colour it is written in: black for the current tab, a lighter gray for the others.
+    add(L"the current tab is drawn in the toolbar's gray in an outline, the others in the bar's darker gray, their "
+        L"names a lighter gray than its (5.2)",
         nullptr, [=, this] {
             RECT current = tabRect(0), other = tabRect(1);
             Canvas c(tabBar_);
             c.print();
             auto rgb = [&](LONG x, LONG y) { return rgbText(c.at(x, y)); };
+            auto ink = [&](RECT r) {   // the darkest pixel inside a tab, past its outline
+                int least = 255;
+                for (LONG x = r.left + 2; x < r.right - 2; ++x)
+                    for (LONG y = r.top + 2; y < r.bottom - 2; ++y) least = std::min(least, int(GetGValue(c.at(x, y))));
+                return least;
+            };
             LONG low = c.rc.bottom - 2, middle = (current.left + current.right) / 2;
-            selfTest_->note = L"current " + rgb(middle, low) + L", its top " + rgb(middle, current.top) +
-                              L", another " + rgb((other.left + other.right) / 2, low);
-            return selfTest_->note == L"current 243,243,243, its top 209,209,209, another 227,227,227";
+            std::wstring colours = L"current " + rgb(middle, low) + L", its top " + rgb(middle, current.top) +
+                                   L", another " + rgb((other.left + other.right) / 2, low);
+            int name = ink(current), otherName = ink(other);
+            selfTest_->note = colours + L"; names " + std::to_wstring(name) + L" and " + std::to_wstring(otherName);
+            return colours == L"current 243,243,243, its top 209,209,209, another 227,227,227" && name < 40 &&
+                   otherName >= 96 && otherName < 140;
         });
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
         [=, this] {
