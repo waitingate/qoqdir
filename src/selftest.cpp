@@ -2078,6 +2078,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"turning the wheel the other way goes back to the first tab, and stops there",
         [=, this] { for (int i = 0; i < 3; ++i) wheel(120); },
         [=, this] { return active_ == 0 && at(path(L"sub")); });
+    // In the title bar the tabs start a little under the window's top, which a maximized window's meets the screen's
+    // edge at: a mouse pushed up there is over the window, not the tabs (5.2).
+    auto wheelAtTop = [this, tabPoint](int delta) {   // the wheel turned at the window's top edge, over the first tab
+        POINTL pt = tabPoint(0);
+        POINT edge{0, 0};
+        ClientToScreen(wnd_, &edge);
+        SendMessageW(wnd_, WM_MOUSEWHEEL, MAKEWPARAM(0, delta), MAKELPARAM(pt.x, edge.y));
+    };
+    add(L"the wheel at the window's top edge, above the tabs, switches them too (5.2)", [=] { wheelAtTop(-120); },
+        [=, this] { return active_ == 1 && at(dir); });
+    add(L"(and back)", [=] { wheelAtTop(120); }, [=, this] { return active_ == 0 && at(path(L"sub")); });
     add(L"the current tab's name, and only its, starts with a bullet", nullptr, [=, this] {
         for (int i = 0; i < int(tabs_.size()); ++i)
             if (caption(i).starts_with(L"• ") != (i == active_)) return false;
@@ -2306,6 +2317,44 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 POINT empty = rightOfTabs();
                 return hitAt(tabBar_, empty) == HTTRANSPARENT && hitAt(wnd_, empty) == HTCAPTION &&
                        hitAt(tabBar_, tab) == HTCLIENT && hitAt(wnd_, edge) == HTTOP;
+            });
+        // Maximized, Windows draws its caption buttons from the screen's top edge, gives their place a frame higher,
+        // and finds none under the mouse: the window answers for them, also at the edge and in the corner (5.1).
+        // Windows gives a window it maximizes the focus, unless the window takes none.
+        auto showQuietly = [this](int how) {
+            LONG_PTR style = GetWindowLongPtrW(wnd_, GWL_EXSTYLE);
+            SetWindowLongPtrW(wnd_, GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
+            ShowWindow(wnd_, how);
+            SetWindowLongPtrW(wnd_, GWL_EXSTYLE, style);
+        };
+        auto hitInWindow = [this, hitAt](int x, int y) {   // the hit test at a point of the client area
+            POINT pt{x, y};
+            ClientToScreen(wnd_, &pt);
+            return hitAt(wnd_, pt);
+        };
+        add(L"maximized, Windows' caption buttons answer where they are drawn, from the screen's top edge to its "
+            L"corner, and the tab row is as tall as they are (5.1)",
+            [=] { showQuietly(SW_MAXIMIZE); },
+            [=, this] {
+                RECT b = captionButtons(), rc{};
+                GetClientRect(wnd_, &rc);
+                int third = (b.right - b.left) / 3, middle = b.bottom / 2;
+                selfTest_->note = L"buttons from y " + std::to_wstring(b.top) + L" to " + std::to_wstring(b.bottom) +
+                                  L", row " + std::to_wstring(captionHeight_) + L", hits " +
+                                  std::to_wstring(hitInWindow(b.left + third / 2, middle)) + L" " +
+                                  std::to_wstring(hitInWindow(b.left + third * 3 / 2, middle)) + L" " +
+                                  std::to_wstring(hitInWindow(b.right - third / 2, middle));
+                return IsZoomed(wnd_) && b.top == 0 && captionHeight_ >= b.bottom &&
+                       hitInWindow(b.left + third / 2, middle) == HTMINBUTTON &&
+                       hitInWindow(b.left + third * 3 / 2, b.bottom - 2) == HTMAXBUTTON &&
+                       hitInWindow(b.right - third / 2, middle) == HTCLOSE &&
+                       hitInWindow(b.right - third / 2, 0) == HTCLOSE && hitInWindow(rc.right - 1, 0) == HTCLOSE &&
+                       hitInWindow(b.left - 2, middle) == HTCAPTION;
+            });
+        add(L"(back from maximized, where Windows answers for its buttons)", [=] { showQuietly(SW_RESTORE); },
+            [=, this] {
+                RECT b = captionButtons();
+                return !IsZoomed(wnd_) && hitInWindow(b.right - (b.right - b.left) / 6, b.bottom / 2) == HTCLOSE;
             });
         // Windows lays the window over its frame there by each pixel's alpha, which GDI leaves at 0: what is drawn there
         // shows only made opaque. Windows' own picture of the window tells.

@@ -661,6 +661,8 @@ RECT App::captionButtons() const {
     ClientToScreen(wnd_, &origin);
     GetWindowRect(wnd_, &window);
     OffsetRect(&buttons, window.left - origin.x, window.top - origin.y);
+    // Windows draws them from the client area's top, but maximized it gives their place a frame higher.
+    OffsetRect(&buttons, 0, -buttons.top);
     return buttons;
 }
 
@@ -822,6 +824,14 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         POINT pt{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
         ScreenToClient(wnd_, &pt);
         if (!captionTabs_ || pt.y >= captionHeight_) return hit;
+        // Maximized, Windows still draws its caption buttons but no longer finds them under the mouse: the window
+        // says which one is there, from the screen's top edge to its corner, and Windows does the rest.
+        if (IsZoomed(wnd_)) {
+            RECT b = captionButtons();
+            int third = (b.right - b.left) / 3;
+            if (!IsRectEmpty(&b) && pt.x >= b.left && pt.y < b.bottom)
+                return pt.x < b.left + third ? HTMINBUTTON : pt.x < b.left + 2 * third ? HTMAXBUTTON : HTCLOSE;
+        }
         // The tab row is the title bar where there is no tab and no button (they answer for themselves): a drag
         // moves the window, a double-click maximizes it, its top edge and corners size it.
         bool edge = pt.y < frameHeight() && !IsZoomed(wnd_);
@@ -1076,9 +1086,11 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_MOUSEWHEEL: {   // over the tab bar: switches tabs, up to the left (a touchpad's small steps add up)
-        POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        POINT at{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}, top{0, 0};
         RECT bar{}, strip{};
         GetWindowRect(tabBar_, &bar);
+        ClientToScreen(wnd_, &top);
+        bar.top = top.y;   // and above it up to the window's top, where a maximized window's meets the screen's edge
         if (notesVisible()) GetWindowRect(notesBar_, &strip);   // and over the notes' strip, notes (5.12)
         bool notes = PtInRect(&strip, at);
         if (!notes && !PtInRect(&bar, at)) break;

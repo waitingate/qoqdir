@@ -313,7 +313,9 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
    on a frame in the tab bar's gray, and the row is as tall as they are. Where
    there is no tab and no button the row is the title bar: a drag there moves
    the window, a double-click maximizes it, a right-click gives the window's
-   menu, and its top edge sizes the window. Windows 10, which can't colour a
+   menu, and its top edge sizes the window. Maximized, the buttons work up to
+   the screen's top edge, close also in its corner, where the mouse stops.
+   Windows 10, which can't colour a
    caption, and a high-contrast theme keep the window's own title bar over the
    tabs; there a double-click on the empty part of the tab bar opens a new tab,
    as "+" does.
@@ -668,7 +670,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   (disabled when there is only one), then "Bookmark this folder", "Save tabs
   Ctrl+S" and "Open saved tabs   Ctrl+O".
 - Switch with a click (a tab becomes current as the button goes down), the mouse
-  wheel over the tabs (up: the tab to the left; it stops at either end), Ctrl+Tab
+  wheel over the tabs or above them up to the window's top edge, where a
+  maximized window's tabs meet the screen's (up: the tab to the left; it stops
+  at either end), Ctrl+Tab
   and Ctrl+Shift+Tab (they wrap around), Ctrl+1 to Ctrl+8 (that tab, or the
   last), Ctrl+9 (the last tab).
 - Move a tab by dragging it along the bar: it moves past another tab once the
@@ -1561,7 +1565,8 @@ result:
     it to the start puts it first. Mouse messages go straight to the tab bar.
 45. The mouse wheel over the tabs, turned down (first in four small touchpad steps),
     shows the next tab each time and stops at the last; turned up, it goes back and
-    stops at the first. With 30 tabs, more than the bar holds, a step onto a tab
+    stops at the first. Turned at the window's top edge above the first tab,
+    it switches too. With 30 tabs, more than the bar holds, a step onto a tab
     in view moves no tab and builds none anew (a mark set on another tab stays),
     and a step onto the tab past the bar's end scrolls only as far as that tab
     needs.
@@ -1583,7 +1588,12 @@ result:
     the bar's own, and the row's top edge sizes the window. In Windows' own
     picture of the window (as the screen shows it) the current tab has the
     toolbar's gray and the bar and "+" the bar's: drawn there as GDI draws,
-    with no alpha, they would not show.
+    with no alpha, they would not show. Maximized without taking the focus,
+    the window answers for Windows' caption buttons, which Windows draws from
+    the screen's top edge, places a frame higher and no longer finds under
+    the mouse: minimize, maximize and close at their middles, close also at
+    the top edge and in the screen's corner, the title bar just left of them;
+    the row is as tall as they are. Restored, Windows answers for them again.
 47. In the tree (a drag simulated inside the process): This PC refuses a file,
     and the status bar's why stays after the drag leaves there, goes when the
     drag moves on to a folder that takes it, and goes when it moves on from the
