@@ -33,6 +33,7 @@ struct App::SelfTest {
     std::vector<Step> steps;
     size_t index = 0;
     bool started = false, busy = false;
+    bool minimizedHere = false;   // the window minimized by a step, not by someone at the PC (selfTestTick)
     ULONGLONG startTick = 0;
     ULONGLONG heldTick = 0;   // since when only a folder load still out has held the next step back
     std::wstring dir, logPath, note;
@@ -5285,12 +5286,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             list_.scrollToRow(5000);
             top = list_.topRow();
+            selfTest_->minimizedHere = true;
             ShowWindow(wnd_, SW_SHOWMINNOACTIVE);
             writeFile(path(L"big\\zz minimized.dat"));   // the folder watch refreshes the list
         },
         [=, this] { return idle() && listed(L"zz minimized.dat"); });
     add(L"a folder that changed while the window was minimized keeps its scroll position (4.5)",
-        [=, this] { ShowWindow(wnd_, SW_SHOWNOACTIVATE); },
+        [=, this] {
+            ShowWindow(wnd_, SW_SHOWNOACTIVATE);
+            selfTest_->minimizedHere = false;
+        },
         [=, this] {
             selfTest_->note = L"top row " + std::to_wstring(list_.topRow()) + L", was " + std::to_wstring(top);
             return list_.topRow() == top;
@@ -7633,6 +7638,15 @@ void App::selfTestTick() {
             if (list_.shows(parentPath(t.dir))) {
                 ++t.failures;
                 selfTestLog(L"FAIL  " + s.name + L"   (not started: the list shows the folder the test folder is in)\n");
+                t.index = t.steps.size();
+                return;
+            }
+            // Minimized by someone at the PC, the window shows no rows and takes no keys: every step after this would
+            // fail for that alone. The run stops instead, and says why.
+            if (IsIconic(wnd_) && !t.minimizedHere) {
+                ++t.failures;
+                selfTestLog(L"FAIL  " + s.name + L"   (not started: the test window was minimized; run the test again "
+                                                 L"and leave its window be)\n");
                 t.index = t.steps.size();
                 return;
             }

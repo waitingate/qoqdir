@@ -1330,7 +1330,10 @@ code 0 only if every step passed. It must:
 - give each step a timeout and carry on after a failed step, but stop before a
   step while the list shows the folder the test folder is in: after a failed
   step a Backspace can take it there, and the steps after would make, rename
-  and paste among the user's own files;
+  and paste among the user's own files. It stops too, and says so, before a
+  step while someone at the PC has minimized its window: a minimized window
+  shows no rows and takes no keys, so every step after would fail for that
+  alone;
 - share the clipboard with whatever else runs, so the user can go on copying and
   pasting: a step that copies does it again while its files aren't there, and a
   paste step first puts its file back if another program took the clipboard.
