@@ -556,9 +556,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   touches. A click there picks nothing, a double-click opens nothing, a
   right-click gives the folder's menu, and the pointer over it lights no row.
   A row past its name (its date, type or size) is the row to a click, as all
-  of it is, but pressed there and moved, the mouse draws the box too, as in
-  Explorer. Windows draws its box only from empty space, so this one starts
-  at the strip, level with the press.
+  of it is, but pressed there and moved, the mouse draws the box too, from
+  where it was pressed, as in Explorer, and the box picks the rows it
+  touches anywhere.
   The rows' lines (5.2) run through it, so it reads as part of the rows: under
   every row there, also a selected one. Rows meet edge to edge, as in Windows'
   own list, so there is no space between them. The header's "Name" stands over
@@ -2123,13 +2123,13 @@ Note what goes wrong, with the step:
     Bin alone: the folder it led to keeps all its files (4.8).
 14. The strip in front of the rows (5.4): pressed there and dragged down and
     right, Windows' box picks the files it touches; Ctrl held adds them to
-    those picked. So does a drag from a row's date, type or size, while a
-    click there picks that row, Ctrl and Shift as on its name, and a drag
-    from a name still drags the file. The pointer over the strip lights no row, a double-click
-    there opens nothing, and a right-click gives the folder's menu. The strip
-    is the list's colour, and the header's beside the header, also in a
-    high-contrast theme, and the rows' lines run through it, also while the
-    list scrolls.
+    those picked. So does a drag from a row's date, type or size, the box
+    starting where it was pressed, while a click there picks that row, Ctrl
+    and Shift as on its name, and a drag from a name still drags the file. The
+    pointer over the strip lights no row, a double-click there opens nothing,
+    and a right-click gives the folder's menu. The strip is the list's colour,
+    and the header's beside the header, also in a high-contrast theme, and the
+    rows' lines run through it, also while the list scrolls.
 15. Home (5.1): its right-click menu has "Make this folder Home", greyed on
     This PC, and "Reset Home to user folder", greyed until another is chosen.
     A folder with a Chinese name made Home: Qoqdir closed and started again

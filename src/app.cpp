@@ -1321,6 +1321,10 @@ LRESULT App::onNotify(NMHDR* nm) {
             }
             return FALSE;
         }
+        case LVN_MARQUEEBEGIN:   // a box drawn from a row past its name picks whole rows (filelist.cpp, stripProc)
+            if (!(ListView_GetExtendedListViewStyle(nm->hwndFrom) & LVS_EX_FULLROWSELECT))
+                ListView_SetExtendedListViewStyleEx(nm->hwndFrom, LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
+            return 0;
         case LVN_BEGINDRAG:
         case LVN_BEGINRDRAG: {
             std::vector<Item> items = list_.selectedItems();
