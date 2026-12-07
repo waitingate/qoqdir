@@ -241,9 +241,14 @@ LRESULT CALLBACK opaqueProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
     return 0;
 }
 
+// When a middle-click last closed a tab. One on the bar beside the tabs opens a tab, but not at once after that: it is
+// a second click on the room the closed last tab leaves, as when closing tabs from the end (5.2).
+DWORD middleClosedAt = 0;
+bool middleOpens() { return DWORD(GetMessageTime()) - middleClosedAt > GetDoubleClickTime(); }
+
 // The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
-// the bar that moves it. A middle-click closes a tab; a double-click on the empty part of the bar is the "+" button
-// (in the title bar that part is the title bar's, and the window does it).
+// the bar that moves it. A middle-click closes a tab, and on the empty part of the bar opens one, as a double-click
+// there does: the "+" button (in the title bar that part is the title bar's, and the window answers a middle-click).
 LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR inTitleBar) {
     TCHITTESTINFO hit{};
     hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -267,8 +272,12 @@ LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
         if (GetCapture() == h) ReleaseCapture();
         return 0;
     case WM_MBUTTONUP:
-        if (int index = TabCtrl_HitTest(h, &hit); index >= 0)
+        if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
+            middleClosedAt = DWORD(GetMessageTime());
             PostMessageW(GetParent(h), WM_APP_CLOSETAB, WPARAM(index), kFromTabBar);
+        } else if (middleOpens()) {
+            PostMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
+        }
         return 0;
     }
     return DefSubclassProc(h, msg, wp, lp);
@@ -838,9 +847,9 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (hit == HTLEFT || hit == HTRIGHT) return edge ? (hit == HTLEFT ? HTTOPLEFT : HTTOPRIGHT) : hit;
         return hit != HTCLIENT ? hit : edge ? HTTOP : HTCAPTION;
     }
-    case WM_NCLBUTTONDBLCLK:   // on the tab bar right of the tabs, title bar there, a new tab as "+" (5.1)
+    case WM_NCMBUTTONUP:   // in the title bar's part right of the tabs, a new tab as "+" (5.1)
         if (RECT bar{}; wp == HTCAPTION && GetWindowRect(tabBar_, &bar) &&
-                        PtInRect(&bar, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)})) {
+                        PtInRect(&bar, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}) && middleOpens()) {
             PostMessageW(wnd_, WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
             return 0;
         }

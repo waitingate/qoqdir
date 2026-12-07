@@ -312,13 +312,14 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
    own minimize, maximize and close buttons follow "+" at the row's right end,
    on a frame in the tab bar's gray, and the row is as tall as they are. Where
    there is no tab and no button the row is the title bar: a drag there moves
-   the window, a right-click gives the window's menu, and its top edge sizes
-   the window. A double-click on the bar right of the tabs opens a new tab, as
-   "+" does, and one above the tabs maximizes the window. Maximized, the
-   buttons work up to the screen's top edge, close also in its corner, where
-   the mouse stops. Windows 10, which can't colour a caption, and a
-   high-contrast theme keep the window's own title bar over the tabs; there
-   too a double-click on the empty part of the tab bar opens a new tab.
+   the window, a double-click maximizes it, a right-click gives the window's
+   menu, and its top edge sizes the window; a middle-click on the bar right
+   of the tabs opens a new tab, as "+" does.
+   Maximized, the buttons work up to the screen's top edge, close also in its
+   corner, where the mouse stops. Windows 10, which can't colour a caption,
+   and a high-contrast theme keep the window's own title bar over the tabs;
+   there a double-click or a middle-click on the empty part of the tab bar
+   opens a new tab.
 2. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's own icons,
    from Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (it stretches), and the filter box, 120 pixels wide at 100%
@@ -658,7 +659,7 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   remembered view (selection, focus, scroll). A tab shows its folder's name,
   cut with "…" where the tab is too narrow, at the left of the tab; an `&` in
   the name shows as any other character.
-- New tab (Ctrl+T, "+", or a double-click on the empty part of the tab bar,
+- New tab (Ctrl+T, "+", or a middle-click on the empty part of the tab bar,
   5.1) opens Home (5.1), as a new tab in
   Explorer opens its start page, and switches to it. "Duplicate tab" on a
   tab's menu opens that tab's folder in another. A double-click on a tab only
@@ -666,7 +667,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - Every new tab (Ctrl+T, "+", a middle-click, Ctrl+Enter, "Duplicate tab") goes
   at the end of the tab bar, so the newest is always the last one.
 - Close a tab with Ctrl+W, a middle-click on it, or its context menu. The last
-  tab can't be closed.
+  tab can't be closed. A second middle-click at once where a closed last tab
+  was opens no tab, so quick clicks that close tabs from the end open none.
 - Tab context menu: "Duplicate tab", "Close tab   Ctrl+W", "Close other tabs"
   (disabled when there is only one), then "Bookmark this folder", "Save tabs
   Ctrl+S" and "Open saved tabs   Ctrl+O".
@@ -1582,13 +1584,15 @@ result:
     double-click on it opens no tab. Under the window's own title bar, a
     double-click on the empty bar right of it opens one on Home, as "+" does
     (the bar must claim that spot as its own in the hit test, or Windows hands
-    the click to the window behind). With the tabs in the title bar (Windows 11,
+    the click to the window behind). A middle-click there opens one too, with
+    the tabs in the title bar as well; a middle-click that closes the last tab
+    and a second one at once where it was open no tab. With the tabs in the title bar (Windows 11,
     5.1), the window's client area starts at its top; the tab row is as tall
     as Windows' caption buttons and ends, "+" and all, where they start; right
     of the tabs the bar answers "not mine" and the window "title bar", a tab is
     the bar's own, and the row's top edge sizes the window; a double-click
-    there opens a tab on Home and leaves the window's size, and one above the
-    tabs maximizes it and opens no tab. In Windows' own
+    there maximizes the window and opens no tab, and a middle-click opens a
+    tab on Home and leaves the window's size. In Windows' own
     picture of the window (as the screen shows it) the current tab has the
     toolbar's gray and the bar and "+" the bar's: drawn there as GDI draws,
     with no alpha, they would not show. Maximized without taking the focus,

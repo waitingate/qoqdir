@@ -2368,32 +2368,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 RECT b = captionButtons();
                 return !IsZoomed(wnd_) && hitInWindow(b.right - (b.right - b.left) / 6, b.bottom / 2) == HTCLOSE;
             });
-        // The bar right of the tabs is the title bar, which a drag moves, but a double-click there opens a tab, as under
-        // a title bar of the window's own; above the tabs a double-click is still the title bar's (5.1).
-        auto titleBarDoubleClick = [this, quietly](POINT pt) {   // as Windows sends it where the hit test said so
+        // The bar right of the tabs is the title bar: a drag there moves the window and a double-click, as Windows sends
+        // it where the hit test said "title bar", maximizes it (5.1).
+        auto titleBarDoubleClick = [this, quietly](POINT pt) {
             quietly([this, pt] { SendMessageW(wnd_, WM_NCLBUTTONDBLCLK, HTCAPTION, MAKELPARAM(pt.x, pt.y)); });
         };
-        add(L"in the title bar a double-click on the bar right of the tabs opens one on Home, as \"+\" does, and "
-            L"leaves the window's size (5.1)",
-            [=, this] {
-                if (tabs_.size() != 1) selfTest_->note = std::to_wstring(tabs_.size()) + L" tabs before it";
-                titleBarDoubleClick(rightOfTabs());
-            },
-            [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir) && !IsZoomed(wnd_); });
-        add(L"(close it)",
-            [=, this] {
-                closeTab(1);
-                if (IsZoomed(wnd_)) showQuietly(SW_RESTORE);
-            },
-            [=, this] { return oneTabHome() && !IsZoomed(wnd_); });
-        add(L"...and one above the tabs maximizes the window and opens no tab (5.1)",
-            [=, this] {
-                POINT above{0, 2};
-                ClientToScreen(wnd_, &above);
-                above.x = tabPoint(0).x;
-                titleBarDoubleClick(above);
-            },
-            [=, this] { return IsZoomed(wnd_) && tabs_.size() == 1; });
+        add(L"in the title bar a double-click on the bar right of the tabs maximizes the window and opens no tab (5.1)",
+            [=] { titleBarDoubleClick(rightOfTabs()); },
+            [=, this] {   // after the posted "+" a wrong double-click would bring, not before it
+                return GetTickCount64() - selfTest_->startTick >= 200 && IsZoomed(wnd_) && tabs_.size() == 1;
+            });
         add(L"(back from maximized)", [=] { showQuietly(SW_RESTORE); }, [=, this] { return !IsZoomed(wnd_); });
         // Windows lays the window over its frame there by each pixel's alpha, which GDI leaves at 0: what is drawn there
         // shows only made opaque. Windows' own picture of the window tells.
@@ -2424,6 +2408,43 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 return selfTest_->note == L"current 243,243,243, bar 227,227,227, \"+\" 227,227,227";
             });
     }
+    // A middle-click at a point of the bar on the screen, sent where Windows sends it: to the bar where it says the spot
+    // is its own (a tab, or all of it under a title bar of the window's own), else to the window as its title bar's. A
+    // quick second one on the bar is a double-click to Windows.
+    auto middleClick = [=, this](POINT pt, bool quick) {
+        if (hitAt(tabBar_, pt) == HTCLIENT) {
+            ScreenToClient(tabBar_, &pt);
+            SendMessageW(tabBar_, quick ? WM_MBUTTONDBLCLK : WM_MBUTTONDOWN, MK_MBUTTON, MAKELPARAM(pt.x, pt.y));
+            SendMessageW(tabBar_, WM_MBUTTONUP, 0, MAKELPARAM(pt.x, pt.y));
+        } else {
+            SendMessageW(wnd_, WM_NCMBUTTONDOWN, HTCAPTION, MAKELPARAM(pt.x, pt.y));
+            SendMessageW(wnd_, WM_NCMBUTTONUP, HTCAPTION, MAKELPARAM(pt.x, pt.y));
+        }
+    };
+    auto tabsBefore = std::make_shared<size_t>(0);
+    add(L"a middle-click on the bar right of the tabs opens one on Home, as \"+\" does, and leaves the window's size "
+        L"(5.1)",
+        [=, this] {
+            *tabsBefore = tabs_.size();
+            middleClick(rightOfTabs(), false);
+        },
+        [=, this] {
+            return tabs_.size() == *tabsBefore + 1 && size_t(active_) == *tabsBefore && at(dir) && !IsZoomed(wnd_);
+        });
+    add(L"(close it)", [=, this] { closeTab(1); }, oneTabHome);
+    // Tabs closed from the end with quick middle-clicks: the second lands on the room the closed last tab leaves, and
+    // opens no tab there (5.2).
+    auto lastTab = std::make_shared<POINT>();
+    add(L"a middle-click that closes the last tab, and a second one at once where it was, open no tab (5.2)",
+        [=, this] {
+            newTab(path(L"sub"), false);
+            POINTL pt = tabPoint(1);
+            *lastTab = {pt.x, pt.y};
+            middleClick(*lastTab, false);
+        },
+        [=, this] { return tabs_.size() == 1; });
+    add(L"(the second click)", [=] { middleClick(*lastTab, true); },
+        [=, this] { return GetTickCount64() - selfTest_->startTick >= 200 && oneTabHome(); });
     add(L"a lone tab is 150 wide at 100% scaling", nullptr, [=, this] { return tabWidth() == scale(150, dpi_); });
     std::wstring longName = path(L"a folder with a name too long for its tab");   // never opened: only its caption
     auto openTabsPast = [=, this](int width) {   // background tabs until more are open than fit at that width
