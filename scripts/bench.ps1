@@ -1,6 +1,7 @@
 # Times a Qoqdir build against another one on this PC: how long a start takes until a folder of 3,000 and one of
 # 30,000 items is shown, the CPU time, memory and GDI/USER handles the window then holds, and on the 30,000 a resize
-# with its repaint, a repaint of the whole window and a page scrolled in the list. Each window starts quietly
+# with its repaint, a repaint of the whole window, a page scrolled in the list, a step of the mouse wheel there and a
+# Page Down (which Windows shows in steps when list boxes scroll smoothly, as they do by default). Each window starts quietly
 # (SW_SHOWNOACTIVATE), behind whatever has the focus, from its own copy and settings in %TEMP%\qoqdir-bench. The two
 # take turns, round by round, so a busy moment hits both; the table gives medians. A round whose window was minimized
 # meanwhile is not counted (a minimized window paints nothing). Busy programs make every time longer: compare only
@@ -52,11 +53,18 @@ public static class Bench {
     for (int i = 0; i < n; i++) RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, Everything);
     return sw.Elapsed.TotalMilliseconds / n;
   }
-  public static double Scrolls(IntPtr window, int n) {   // milliseconds per 500 pixels scrolled down the list, painted
+  // Milliseconds per scroll down the list, painted: 500 pixels (way 0), a step of the wheel (1), Page Down (2).
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT rc);
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+  public static double Scrolls(IntPtr window, int n, int way) {
     IntPtr list = List(window);
+    RECT rc; GetWindowRect(list, out rc);
+    var over = new IntPtr((((rc.Top + rc.Bottom) / 2) << 16) | (((rc.Left + rc.Right) / 2) & 0xFFFF));
     var sw = Stopwatch.StartNew();
     for (int i = 0; i < n; i++) {
-      SendMessage(list, 0x1014, IntPtr.Zero, new IntPtr(500));   // LVM_SCROLL
+      if (way == 0) SendMessage(list, 0x1014, IntPtr.Zero, new IntPtr(500));   // LVM_SCROLL
+      if (way == 1) SendMessage(list, 0x020A, new IntPtr(unchecked((int)0xFF880000)), over);   // WM_MOUSEWHEEL, -120
+      if (way == 2) SendMessage(list, 0x0115, new IntPtr(3), IntPtr.Zero);   // WM_VSCROLL, SB_PAGEDOWN
       RedrawWindow(list, IntPtr.Zero, IntPtr.Zero, 0x0100);
     }
     return sw.Elapsed.TotalMilliseconds / n;
@@ -138,7 +146,9 @@ function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint) {
     if ($paint -and -not $minimized) {
         $r.resize = [Bench]::Resizes($window, 30)
         $r.repaint = [Bench]::Repaints($window, 30)
-        $r.scroll = [Bench]::Scrolls($window, 30)
+        $r.scroll = [Bench]::Scrolls($window, 30, 0)
+        $r.wheel = [Bench]::Scrolls($window, 30, 1)
+        $r.pagedown = [Bench]::Scrolls($window, 30, 2)
         $minimized = [Bench]::IsIconic($window)
     }
     [void]$p.CloseMainWindow()
@@ -170,7 +180,8 @@ $lines = @(
     @('CPU time (30,000)', '30000', 'cpu', 'ms', 0), @('working set (30,000)', '30000', 'ws', 'MB', 1),
     @('private memory (30,000)', '30000', 'private', 'MB', 1), @('GDI handles', '30000', 'gdi', '', 0),
     @('USER handles', '30000', 'user', '', 0), @('resize + repaint', '30000', 'resize', 'ms', 1),
-    @('repaint of the window', '30000', 'repaint', 'ms', 1), @('page scroll in the list', '30000', 'scroll', 'ms', 1))
+    @('repaint of the window', '30000', 'repaint', 'ms', 1), @('page scroll in the list', '30000', 'scroll', 'ms', 1),
+    @('wheel step in the list', '30000', 'wheel', 'ms', 1), @('Page Down in the list', '30000', 'pagedown', 'ms', 1))
 $labels = @($programs.Keys)
 ''
 '{0,-26}{1,16}{2,16}{3,10}' -f '', $labels[0], $labels[1], 'change'
