@@ -6,20 +6,19 @@
 #include "version.h"
 
 #include <csignal>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
-#include <cxxabi.h>
 #include <exception>
 #include <iterator>
-#include <typeinfo>
 
 #define PSAPI_VERSION 2   // K32GetMappedFileNameW from kernel32, not psapi.dll
 #include <psapi.h>
 
 // Spec 4.10: an internal bug stops the program and %TEMP%\qoqdir-crash.log says why. Hooks: CPU faults
-// (onCrash), failed _GLIBCXX_ASSERTIONS checks (at the bottom), an exception nothing caught (onTerminate) and
-// abort() (onAbort). Lines are built in stack buffers and written with Win32 calls: the heap may be what broke
-// (naming an exception's type is the one heap use, and only then). Addresses are exe offsets (ASLR);
+// (onCrash), failed _GLIBCXX_ASSERTIONS checks and the standard library's errors (at the bottom: the program is built
+// without exceptions) and abort() (onAbort). Lines are built in stack buffers and written with Win32 calls: the heap
+// may be what broke. Addresses are exe offsets (ASLR);
 // to name one, use the debug copy release.ps1 keeps: addr2line -e qoqdir-<version>-debug.exe 0x140000000+offset
 
 namespace {
@@ -66,10 +65,6 @@ void logCrash(const char* what) {
 
 LONG WINAPI onCrash(EXCEPTION_POINTERS* e) {
     const EXCEPTION_RECORD* r = e->ExceptionRecord;
-    // A C++ exception nothing caught ("GCC" and the customer bit, any of libgcc's kinds): going on lets the library
-    // call std::terminate, and onTerminate names it. Newer mingw-w64 does this in the filter this one replaced.
-    if ((r->ExceptionCode & 0x20FFFFFF) == 0x20474343 && !(r->ExceptionFlags & EXCEPTION_NONCONTINUABLE))
-        return EXCEPTION_CONTINUE_EXECUTION;
     char at[64], what[128];
     snprintf(what, sizeof what, "Exception 0x%08lX  [%s]", static_cast<unsigned long>(r->ExceptionCode),
              describe(r->ExceptionAddress, at, sizeof at));
@@ -83,23 +78,15 @@ void onAbort(int) {
     TerminateProcess(GetCurrentProcess(), 3);
 }
 
-// An exception nothing caught: its type and message, then abort() as the library would.
-void onTerminate() {
+#ifdef __GLIBCXX__
+// What an exception nothing caught would have been: its type and message, then abort() as the library would.
+[[noreturn]] void uncaught(const char* type, const char* message) {
     char what[1024];
-    try {
-        if (std::exception_ptr e = std::current_exception()) std::rethrow_exception(e);
-        logCrash("terminate() was called with no exception");
-    } catch (const std::exception& e) {
-        int status = 0;
-        char* name = abi::__cxa_demangle(typeid(e).name(), nullptr, nullptr, &status);
-        snprintf(what, sizeof what, "Uncaught %s: %s", status == 0 && name ? name : typeid(e).name(), e.what());
-        free(name);
-        logCrash(what);
-    } catch (...) {
-        logCrash("Uncaught exception of a type that is not a std::exception");
-    }
+    snprintf(what, sizeof what, "Uncaught %s: %s", type, message);
+    logCrash(what);
     abort();
 }
+#endif
 
 // ---------------------------------------------------------------- hangs
 
@@ -253,7 +240,6 @@ void installCrashLog() {
     ULONG guard = 64 * 1024;   // after a stack overflow the filter runs on what is left of the stack: keep room
     SetThreadStackGuarantee(&guard);
     SetUnhandledExceptionFilter(onCrash);
-    std::set_terminate(onTerminate);
     signal(SIGABRT, onAbort);
     _set_error_mode(_OUT_TO_STDERR);   // or msvcrt's abort() first shows a "Microsoft Visual C++ Runtime Library" box
 }
@@ -266,6 +252,64 @@ void std::__glibcxx_assert_fail(const char* file, int line, const char* function
     char at[64], what[1024];
     snprintf(what, sizeof what, "%s:%d: %s: Assertion '%s' failed  [%s]", file, line, function, condition,
              describe(__builtin_return_address(0), at, sizeof at));
+    logCrash(what);
+    abort();
+}
+
+// Without exceptions, libstdc++ calls these where it would throw. Its own throw anyway, which links in the whole
+// exception runtime (~150 KB of the exe: the type-name demangler, a second string type, emulated thread-local
+// storage and winpthreads with it). These log what would have been thrown, as an uncaught exception, and stop.
+void std::__throw_bad_alloc() { uncaught("std::bad_alloc", "std::bad_alloc"); }
+void std::__throw_bad_array_new_length() { uncaught("std::bad_array_new_length", "std::bad_array_new_length"); }
+void std::__throw_bad_function_call() { uncaught("std::bad_function_call", "bad_function_call"); }
+void std::__throw_length_error(const char* s) { uncaught("std::length_error", s); }
+void std::__throw_logic_error(const char* s) { uncaught("std::logic_error", s); }
+void std::__throw_invalid_argument(const char* s) { uncaught("std::invalid_argument", s); }
+void std::__throw_out_of_range(const char* s) { uncaught("std::out_of_range", s); }
+void std::__throw_system_error(int error) {   // std::thread's, which the self-test uses
+    char message[32];
+    snprintf(message, sizeof message, "error %d", error);
+    uncaught("std::system_error", message);
+}
+void std::__throw_out_of_range_fmt(const char* format, ...) {
+    char message[512];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(message, sizeof message, format, args);
+    va_end(args);
+    uncaught("std::out_of_range", message);
+}
+void __gnu_cxx::__verbose_terminate_handler() {   // the library's would name a type with its demangler
+    logCrash("terminate() was called");
+    abort();
+}
+
+// The library's operator new throws std::bad_alloc itself, and its nothrow one (std::stable_sort's buffer) catches
+// it: either would bring the exception runtime back.
+void* operator new(std::size_t size) {
+    if (void* p = malloc(size ? size : 1)) return p;
+    std::__throw_bad_alloc();
+}
+void* operator new[](std::size_t size) { return operator new(size); }
+void* operator new(std::size_t size, const std::nothrow_t&) noexcept { return malloc(size ? size : 1); }
+void* operator new[](std::size_t size, const std::nothrow_t&) noexcept { return malloc(size ? size : 1); }
+void operator delete(void* p) noexcept { free(p); }
+void operator delete[](void* p) noexcept { free(p); }
+void operator delete(void* p, std::size_t) noexcept { free(p); }
+void operator delete[](void* p, std::size_t) noexcept { free(p); }
+#endif
+
+// Clang's library, which the AddressSanitizer build uses, calls this where it would throw: logged the same way, on
+// one line.
+#ifdef _LIBCPP_VERSION
+void std::__libcpp_verbose_abort(const char* format, ...) noexcept {
+    char what[1024];
+    va_list args;
+    va_start(args, format);
+    vsnprintf(what, sizeof what, format, args);
+    va_end(args);
+    for (char* c = what; *c; ++c)
+        if (*c == '\n' || *c == '\r') *c = ' ';
     logCrash(what);
     abort();
 }

@@ -283,8 +283,8 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 - On an internal bug the program stops at once instead of running on with
   corrupt memory, and when it can, it writes the reason to
   `%TEMP%\qoqdir-crash.log`, after the time and the version, on one line: the
-  fault's address, the failed check, or an exception nothing caught, with its
-  type and message. A fault
+  fault's address, the failed check, or the exception a library error would
+  have thrown, with its type and message. A fault
   inside a DLL (another program's shell extension, say) stops it and is logged
   in the same way, on any thread.
 - Another program's message is never taken for a reply of Qoqdir's own:
@@ -1259,9 +1259,10 @@ At least these, with concrete examples:
   A drop is held back on the folder the files are in, on a folder they carry
   and on a folder inside it, ignoring case and on network paths too, but not on
   a folder whose name only starts the same (`sub2` for `sub`).
-- The crash log: a program that throws an exception nothing catches ends with
-  exit code 3, and the log line names the exception's type and message, on one
-  line, as the failed check's is. A signed int that overflows ends it too,
+- The crash log: a library error that would throw (`std::map::at` with a key
+  that isn't there; the program is built without exceptions) ends it with exit
+  code 3, on its own thread too, and the log line names the exception's type and
+  message, on one line, as the failed check's is. A signed int that overflows ends it too,
   logged as exception
   0xC000001D, and so does a vector read past its end, with exit code 3 and the
   failed check: the build's own checks are in the code that runs.

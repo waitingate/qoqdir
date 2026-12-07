@@ -6,8 +6,8 @@
 #include <climits>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <random>
-#include <stdexcept>
 #include <vector>
 
 static int failures = 0;
@@ -79,13 +79,15 @@ static std::string readFile(const std::wstring& path) {
 }
 
 int main(int argc, char** argv) {
-    if (argc > 1 && strcmp(argv[1], "--throw") == 0) {   // the crash-log test below: an exception nothing catches
+    // The crash-log test below: a library error that would throw, which ends the program as an exception nothing
+    // catches did (it is built without exceptions): std::map::at with a key that isn't there.
+    if (argc > 1 && strcmp(argv[1], "--throw") == 0) {
         installCrashLog();
-        throw std::out_of_range("map::at");
+        return std::map<int, int>{}.at(1);
     }
     if (argc > 1 && strcmp(argv[1], "--throw-in-thread") == 0) {   // the same on a thread of its own
         installCrashLog();
-        HANDLE t = CreateThread(nullptr, 0, [](void*) -> DWORD { throw std::out_of_range("map::at"); }, nullptr, 0, nullptr);
+        HANDLE t = CreateThread(nullptr, 0, [](void*) { return DWORD(std::map<int, int>{}.at(1)); }, nullptr, 0, nullptr);
         WaitForSingleObject(t, INFINITE);
         return 0;
     }
@@ -772,7 +774,8 @@ int main(int argc, char** argv) {
     CHECK_EQ(lineSort(L"中文\r一\r二\r三\r日本\r阿\r張", 0, 0, false, L"zh-TW"), L"0-15 一\r二\r三\r中文\r日本\r阿\r張");
     CHECK_EQ(lineSort(L"中文\r一\r二\r三\r日本\r阿\r張", 0, 0, false), L"0-15 一\r三\r中文\r二\r張\r日本\r阿");
 
-    // An exception nothing catches stops the program with exit code 3, and the crash log names it (4.10).
+    // A library error that would throw stops the program with exit code 3, and the crash log names it, as an
+    // exception nothing caught (4.10).
     {
         wchar_t temp[MAX_PATH] = {};
         GetTempPathW(MAX_PATH, temp);
@@ -782,13 +785,12 @@ int main(int argc, char** argv) {
         DeleteFileW(log.c_str());
         CHECK(runSelf(L"--throw", dir) == 3);
         std::string line = readFile(log);
-        CHECK(line.find("std::out_of_range") != std::string::npos && line.find("map::at") != std::string::npos);
-        // The same on a thread that nothing of the startup code wraps: the exception filter sees the throw first, as
-        // newer mingw-w64 has it on the main thread too.
+        CHECK(line.find("out_of_range") != std::string::npos && line.find("map::at") != std::string::npos);
+        // The same on a thread that nothing of the startup code wraps.
         DeleteFileW(log.c_str());
         CHECK(runSelf(L"--throw-in-thread", dir) == 3);
         line = readFile(log);
-        CHECK(line.find("std::out_of_range") != std::string::npos && line.find("map::at") != std::string::npos);
+        CHECK(line.find("out_of_range") != std::string::npos && line.find("map::at") != std::string::npos);
         // The build's own checks are in the code that runs, whatever the optimizer did across files: an int that
         // overflows traps (an illegal instruction), and a bad index fails _GLIBCXX_ASSERTIONS' check.
         DeleteFileW(log.c_str());

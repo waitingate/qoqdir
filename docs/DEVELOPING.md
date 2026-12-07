@@ -45,8 +45,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   moves the working folder to System32, so the start folder can still be renamed
   or ejected.
 - `crashlog.cpp`: writes `%TEMP%\qoqdir-crash.log` on a crash, a failed library
-  check, an exception nothing caught or `abort()`, and a line saying where the
-  window's thread is when it stops answering.
+  check, a library error that would throw or `abort()`, and a line saying where
+  the window's thread is when it stops answering.
 - `res/qoqdir.rc`, `res/qoqdir.manifest`, `res/qoqdir.ico` (next to `src/`): the
   manifest (modern controls, high DPI, long paths), the version block and the
   icon, which `scripts/make-icon.ps1` draws (`BUILDING.md`, section 4).
@@ -217,10 +217,13 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   (`warn(text)`), never during the self-test.
 - Anything that can block (reading a folder, `SHGetFileInfoW` on a real path, any
   network path) runs on a worker thread.
-- No exceptions of our own: nothing is thrown or caught in the app's code. The
-  build keeps them enabled, since the library still throws (`bad_alloc`,
-  `out_of_range`); one nothing catches ends the program through the crash log
-  with exit code 3. `_GLIBCXX_ASSERTIONS` and the signed overflow trap stay on.
+- No exceptions: nothing is thrown or caught, and the build turns them off
+  (`-fno-exceptions`). Where the library would throw (`bad_alloc`,
+  `out_of_range`), `crashlog.cpp`'s own versions of its throw functions and of
+  `operator new` log what would have been thrown and end the program with exit
+  code 3, as an exception nothing caught did. Its exception runtime (with the
+  type-name demangler, a second string type and winpthreads) stays out of the
+  exe, some 230 KB. `_GLIBCXX_ASSERTIONS` and the signed overflow trap stay on.
 - Link only DLLs that Windows protects (its KnownDLLs list, or comctl32 through
   the manifest). Windows looks for any other imported DLL next to the exe first:
   load it at run time from System32, as `setTheme` does with uxtheme.dll.

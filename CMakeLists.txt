@@ -25,6 +25,9 @@ endif()
 # A bad index (or other misuse of the standard library) stops the program with a message
 # instead of quietly reading the wrong memory.
 add_compile_definitions(_GLIBCXX_ASSERTIONS)
+# No C++ exceptions: nothing here throws, and where the library would, crashlog.cpp logs it and stops, as an
+# exception nothing caught did. The exception runtime would be some 150 KB of the exe.
+add_compile_options(-fno-exceptions)
 # A signed integer overflow stops it too, instead of giving a wrong number. The crash log then
 # shows exception 0xC000001D (an illegal instruction).
 add_compile_options(-fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error)
