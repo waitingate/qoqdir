@@ -44,20 +44,29 @@ LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
     if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first
     if (msg == WM_NCHITTEST && r == HTNOWHERE) r = HTCLIENT;
     if (msg == WM_NCPAINT || msg == WM_PAINT) {   // the list's colour, beside its header too, and the lines
+        // In two calls: each call on the window costs ~15 us, and a smooth scroll draws the strip at each of its steps.
+        // The rows are all as high as the top one.
         RECT all{}, row{};
         GetWindowRect(h, &all);
-        HDC dc = GetWindowDC(h);
-        auto fill = [&](LONG top, LONG bottom, COLORREF color) {
-            RECT part{0, top, strip, bottom};
-            SetDCBrushColor(dc, color);
-            FillRect(dc, &part, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        };
-        fill(0, all.bottom - all.top, ListView_GetBkColor(h));
-        COLORREF color = *reinterpret_cast<const COLORREF*>(line);
         LONG height = all.bottom - all.top;
-        for (int i = ListView_GetTopIndex(h); color != CLR_NONE && ListView_GetItemRect(h, i, &row, LVIR_BOUNDS) &&
-                                              row.top < height; ++i)
-            fill(row.bottom - 1, row.bottom, color);
+        HDC dc = GetWindowDC(h);
+        RECT whole{0, 0, strip, height};
+        SetDCBrushColor(dc, ListView_GetBkColor(h));
+        FillRect(dc, &whole, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        COLORREF color = *reinterpret_cast<const COLORREF*>(line);
+        std::vector<POINT> ends;
+        int i = ListView_GetTopIndex(h), rows = ListView_GetItemCount(h);
+        if (color != CLR_NONE && i < rows && ListView_GetItemRect(h, i, &row, LVIR_BOUNDS))
+            for (LONG bottom = row.bottom, pitch = bottom - row.top; pitch > 0 && i < rows && bottom - pitch < height;
+                 bottom += pitch, ++i)
+                ends.insert(ends.end(), {POINT{0, bottom - 1}, POINT{strip, bottom - 1}});
+        if (!ends.empty()) {
+            std::vector<DWORD> twos(ends.size() / 2, 2);   // a line from each pair of ends
+            HGDIOBJ old = SelectObject(dc, GetStockObject(DC_PEN));
+            SetDCPenColor(dc, color);
+            PolyPolyline(dc, ends.data(), twos.data(), DWORD(twos.size()));
+            SelectObject(dc, old);
+        }
         ReleaseDC(h, dc);
     }
     return r;

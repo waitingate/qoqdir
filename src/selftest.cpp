@@ -5300,6 +5300,41 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"top row " + std::to_wstring(list_.topRow()) + L", was " + std::to_wstring(top);
             return list_.topRow() == top;
         });
+    // The rows' lines run through the strip in front of them, under each row there, wherever the list is scrolled to:
+    // read in Windows' own picture of the window, which has the strip (5.4).
+    add(L"the rows' lines run through the strip in front of them, also far down a long list (5.4)", nullptr,
+        [=, this] {
+            HWND lv = list_.hwnd();
+            RECT window{}, client{};
+            GetWindowRect(wnd_, &window);
+            GetClientRect(lv, &client);
+            POINT origin{0, 0};
+            ClientToScreen(lv, &origin);
+            int w = window.right - window.left, h = window.bottom - window.top;
+            BITMAPINFO bi{};
+            bi.bmiHeader = {sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+            void* bits = nullptr;
+            HDC screen = GetDC(wnd_), dc = CreateCompatibleDC(screen);
+            HBITMAP bitmap = CreateDIBSection(screen, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            HGDIOBJ old = SelectObject(dc, bitmap);
+            PrintWindow(wnd_, dc, 2);   // PW_RENDERFULLCONTENT: as Windows shows it
+            int x = int(origin.x - window.left) - GetSystemMetrics(SM_CXSMICON) / 2;   // the strip's middle
+            int seen = 0, lined = 0;
+            RECT r{};
+            for (int i = ListView_GetTopIndex(lv); ListView_GetItemRect(lv, i, &r, LVIR_BOUNDS) && r.bottom <= client.bottom;
+                 ++i) {
+                int y = int(origin.y - window.top + r.bottom);
+                ++seen;
+                lined += GetPixel(dc, x, y - 1) == list_.lineColor() && GetPixel(dc, x, y - 2) != list_.lineColor();
+            }
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            ReleaseDC(wnd_, screen);
+            selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(seen) + L" rows lined there, from row " +
+                              std::to_wstring(ListView_GetTopIndex(lv));
+            return ListView_GetTopIndex(lv) > 0 && seen > 5 && lined == seen;
+        });
     add(L"(remove that file)", [=, this] { DeleteFileW(path(L"big\\zz minimized.dat").c_str()); refresh(); },
         [=, this] { return idle() && !listed(L"zz minimized.dat"); });
     // From This PC: from a folder nearby, the old watch would still see the change through a parent's timestamp.
