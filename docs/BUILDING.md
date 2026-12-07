@@ -176,6 +176,19 @@ Run the self-test on a quiet PC, never two at once. A step that fails while you
 were copying files or switching windows should pass when run again; rerun it
 before blaming the code.
 
+### Speed
+
+`scripts\bench.ps1` times a build against another one, by default
+`build\qoqdir.exe` against the newest release zip in `release\` (`-Against` names
+another exe): the start until a folder of 3,000 and one of 30,000 items shows,
+the CPU time, memory and GDI/USER handles then, and on the 30,000 a resize with
+its repaint, a repaint of the window and a page scrolled in the list. The two
+take turns for 9 rounds (`-Rounds`), and the table gives medians. Their windows
+open behind the one in front, from copies in `%TEMP%\qoqdir-bench`; a round
+whose window got minimized isn't counted. Other busy programs make every time
+longer, so compare only numbers from one run. A change made for speed gives
+its numbers before and after.
+
 ### Deeper checks
 
 These go with a big change and a release (SPEC 7.5); a release also has the
