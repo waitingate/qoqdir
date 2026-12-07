@@ -3,6 +3,8 @@
 
 #include "shell.h"
 
+#include <windowsx.h>
+
 #include <algorithm>
 #include <unordered_set>
 
@@ -15,7 +17,20 @@ constexpr int kColumnCount = 4;
 // the list gets left of its rows and its column header, so "Name" stays over the icons; the mouse there is the
 // list's, left of all its rows. The rows' lines run through it (`line`, their colour), drawn again with the rows,
 // so they scroll with them.
+// A row past its name is the row to a click, as all of it is, but a drag from there draws the box too, as in Explorer:
+// Windows starts its box only on empty space, so that press goes to the strip, at its height. Only a press the mouse
+// really holds is watched for a drag (DragDetect would wait for the mouse otherwise).
 LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR line) {
+    if (msg == WM_LBUTTONDOWN && GetKeyState(VK_LBUTTON) < 0) {
+        LVHITTESTINFO hit{};
+        hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+        if (ListView_SubItemHitTest(h, &hit) >= 0 && hit.iSubItem > 0) {
+            POINT screen = hit.pt;
+            ClientToScreen(h, &screen);
+            if (DragDetect(h, screen)) lp = MAKELPARAM(-1, hit.pt.y);
+            else PostMessageW(h, WM_LBUTTONUP, wp & ~MK_LBUTTON, lp);   // the release DragDetect took, for the list
+        }
+    }
     LRESULT r = DefSubclassProc(h, msg, wp, lp);
     int strip = GetSystemMetrics(SM_CXSMICON);
     if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first

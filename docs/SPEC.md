@@ -555,6 +555,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   there and moved, the mouse draws Windows' box, which picks the files it
   touches. A click there picks nothing, a double-click opens nothing, a
   right-click gives the folder's menu, and the pointer over it lights no row.
+  A row past its name (its date, type or size) is the row to a click, as all
+  of it is, but pressed there and moved, the mouse draws the box too, as in
+  Explorer. Windows draws its box only from empty space, so this one starts
+  at the strip, level with the press.
   The rows' lines (5.2) run through it, so it reads as part of the rows: under
   every row there, also a selected one. Rows meet edge to edge, as in Windows'
   own list, so there is no space between them. The header's "Name" stands over
@@ -2119,7 +2123,9 @@ Note what goes wrong, with the step:
     Bin alone: the folder it led to keeps all its files (4.8).
 14. The strip in front of the rows (5.4): pressed there and dragged down and
     right, Windows' box picks the files it touches; Ctrl held adds them to
-    those picked. The pointer over the strip lights no row, a double-click
+    those picked. So does a drag from a row's date, type or size, while a
+    click there picks that row, Ctrl and Shift as on its name, and a drag
+    from a name still drags the file. The pointer over the strip lights no row, a double-click
     there opens nothing, and a right-click gives the folder's menu. The strip
     is the list's colour, and the header's beside the header, also in a
     high-contrast theme, and the rows' lines run through it, also while the

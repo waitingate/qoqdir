@@ -4085,18 +4085,20 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return tabs_.size() == 2 && samePath(tabs_[size_t(active_) + 1].path, path(L"sub")) && at(dir); });
     add(L"(close that tab)", [=, this] { closeTab(active_ + 1); }, [=, this] { return idle() && tabs_.size() == 1; });
     // The strip in front of the rows is the list's, left of all its rows (5.4): asked what is there, the list says it
-    // is its own, and a click there picks nothing, as one below the last row does, where one on a file's icon picks
-    // that file. The button's release waits in the queue as it goes down, so the list takes it for a click. The box a
-    // drag from the strip draws follows the real mouse: checked by hand (7.6).
-    add(L"the strip in front of the rows is the list's: a click there picks nothing, one on an icon picks its "
-        L"file (5.4)",
+    // is its own, and a click there picks nothing, as one below the last row does, where one on a file's icon or past
+    // its name, on its size, picks that file. The button's release waits in the queue as it goes down, so the list
+    // takes it for a click. The box a drag from the strip or past a name draws follows the real mouse: checked by hand
+    // (7.6).
+    add(L"the strip in front of the rows is the list's: a click there picks nothing, one on an icon or on a size "
+        L"picks its file (5.4)",
         [=, this] {
             HWND lv = list_.hwnd();
-            RECT all{}, icon{};
+            RECT all{}, icon{}, size{};
             POINT origin{};
             GetWindowRect(lv, &all);
             ClientToScreen(lv, &origin);
             ListView_GetItemRect(lv, 1, &icon, LVIR_ICON);
+            ListView_GetSubItemRect(lv, 1, 3, LVIR_BOUNDS, &size);
             int middle = (all.left - origin.x) / 2, y = (icon.top + icon.bottom) / 2;   // the strip's middle, at row 1
             auto click = [lv, y](int x) {
                 PostMessageW(lv, WM_LBUTTONUP, 0, MAKELPARAM(x, y));
@@ -4108,9 +4110,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             ListView_SetItemState(lv, 0, LVIS_SELECTED, LVIS_SELECTED);
             bool own = SendMessageW(lv, WM_NCHITTEST, 0, MAKELPARAM(origin.x + middle, origin.y + y)) == HTCLIENT;
             selfTest_->note = std::wstring(own ? L"the list's" : L"not the list's") + L", strip" + click(middle);
+            selfTest_->note += L", size" + click(size.left + 4) + L", strip" + click(middle);
             selfTest_->note += L", icon" + click(icon.left + 4);
         },
-        [=, this] { return list_.count() > 1 && selfTest_->note == L"the list's, strip none, icon 1"; });
+        [=, this] {
+            return list_.count() > 1 && selfTest_->note == L"the list's, strip none, size 1, strip none, icon 1";
+        });
     // Drawn into a bitmap, the column header's "Name" starts a few pixels right of where the icons do, and "Type" as
     // far right of where its column does (5.4): the first dark pixel is where a header's text starts.
     add(L"the column header's \"Name\" starts over the icons, and \"Type\" over its column (5.4)", nullptr,
