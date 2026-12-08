@@ -1293,13 +1293,9 @@ code 0 only if every step passed. It must:
 - share the clipboard with whatever else runs, so the user can go on copying and
   pasting: a step that copies does it again while its files aren't there, and a
   paste step first puts its file back if another program took the clipboard.
-  Windows reads the clipboard a moment after a paste starts, so a copy at that
-  moment can still fail a paste step, as it would make Explorer's paste do
-  nothing. A cut at that moment would bring someone's files in instead, slowly
-  perhaps. So unless the step sees the test's own file arrive and nothing else,
-  it fails and nothing in the test folder is deleted: the next run first moves
-  the folder aside, whole (its name plus " kept"), and doesn't start while it
-  can't;
+  A paste that brings in anything but the test's own file fails, and nothing in
+  the test folder is deleted: the next run first moves the folder aside, whole
+  (its name plus " kept"), and doesn't start while it can't;
 - leave nothing behind but the test folder and log in `%TEMP%` (two small files
   and an empty folder in the Recycle Bin from the delete tests are fine). It may
   replace the clipboard.
@@ -1309,572 +1305,432 @@ The test folder starts with a few files (one with a Chinese name), a subfolder
 result:
 
 1. Start: the test folder shows the expected item count, the status bar says
-   "F1 shows the keys", and the Chinese name shows correctly. The start takes
-   6 s before the window is made (as clearing a stopped run's 20,000 files and
-   folders can), and the crash log gets no line for it: the window is judged
-   from its message loop on (4.10).
-2. Typing letters in the list moves the focus to the filter box and filters the
-   list, and the status bar says so, this first time. Esc clears the filter and
-   goes back to the list. (The first Backspace that goes up is said the same
-   way, in scenario 6.)
-3. Ctrl+C on a file puts exactly that file on the clipboard (readable by
-   Explorer).
+   "F1 shows the keys", and the Chinese name shows correctly. A start that
+   takes 6 s before its window leaves no line in the crash log (4.10).
+2. Letters typed in the list go to the filter box and filter the list, and the
+   status bar says so the first time; Esc clears the filter and goes back to
+   the list.
+3. Ctrl+C on a file puts exactly that file on the clipboard, readable by
+   Explorer.
 4. Filter "sub", then Enter: `sub` opens, unfiltered.
-5. Ctrl+V in `sub`: Windows' copy engine pastes the file, and it shows up in the
-   list by itself. Ctrl+Shift+C there copies the selected items' paths, quoted,
-   one per line, and with nothing selected the folder's path.
-6. Backspace goes up and selects `sub`. Alt+Left goes back, Alt+Right forward.
-   Home is the user folder while no other is chosen. "Make this folder Home"
-   on `sub` makes it Home and says so, and chosen in the test folder from the
-   menu opened on `sub`, Home stays `sub`, the folder the menu was for; the
-   Home button and Alt+Home then open it from the test folder, and "Reset
-   Home to user folder" makes the user
-   folder Home again. A chosen Home that can't be read as the window starts
-   (its first tab's switch, made by a new tab) gives way to the user folder,
-   and the status bar says why. The user's own folder is never listed: what it
-   holds is the user's, not the test's.
-7. Ctrl+Shift+N creates "New folder" in rename mode. Typing a name and Enter
-   renames it, and the new name is selected. With a "New folder" there
-   already, it makes "New folder (2)". Its reply that comes in a later visit
-   to the folder (the list went on and came back meanwhile) opens no name box.
-8. F2 on `name.txt` selects only `name`, and typing a new name keeps `.txt`.
-   Rename on the item menu (picked as the menu would pick it), with the focus
-   moved off the selected file as Ctrl+Down moves it, renames the selected file,
-   and so does F2. Its own name, or none, typed in the box goes nowhere: no
-   rename is handed to Windows.
-9. Delete sends the file to the Recycle Bin (it holds one item more) and it
-   leaves the list. A Delete
-   that is done after the tab went on to `sub` leaves `sub` as it is: nothing
-   is read again, and its selection stays. A delete's reply in a later visit to
-   its folder leaves that visit's selection alone; in the visit it began in, it
-   selects what followed the deleted items. Delete on a tree node's menu returns
-   at once, and the folder goes to the Recycle Bin on a worker.
-10. Another program creates a file in the shown folder: it shows up by itself.
-    Twenty notices of a change from the folder's watch in one second read it
-    again a few times, not once each, and at least once before the last
-    notice, not only once they stop (played by the test: Windows sends one
-    notice for many changes made at once).
-11. Another program deletes the shown folder: the tab stays on it with an empty
-    list and the "not available … (F5 tries again)" message. The folder comes
-    back, and F5 shows it again without the message. So it is when another
-    program renames the folder.
-12. Ctrl+T in `sub` opens a second tab on Home, not on `sub` (from the end of 6
-    on, Home is the test folder: a new tab never lists the user's folder);
-    Ctrl+W goes back to one tab on `sub`.
-13. Typing a missing path and Enter gives an error in the status bar, with one
-    beep, and the tab stays where it was; F5's "Refreshed" comes with none (the
-    beeps are counted: a self-test makes no sound). Enter on only blanks and
-    quotes goes nowhere: the path is back in the address bar and the list has
-    the focus.
-14. Typing a folder path and Enter opens it, and so does that path with `\\?\` in
-    front, which the address bar then shows the plain way. A folder named
-    `data.` opens typed with `\\?\` in front (not `data`). Beside a `data`,
-    opened from the list, it shows its own file, and so it does with `.`
-    typed there, and with `data.` typed as a subfolder's name beside the
-    `data`; and with a file `report.`
-    beside a `report`, Delete on `report.` deletes neither, a new name typed
-    for it renames nothing, Ctrl+X cuts nothing, and the status bar says why.
-    So it is with files named `CON` and `com1` there: Delete on `CON`, alone or
-    with `report`, deletes nothing, a new name typed for it renames nothing,
-    Ctrl+X on `com1` cuts nothing, and Enter on `CON` hands Windows nothing;
-    the status bar names the device's name. The shell refuses an item by its
+5. Ctrl+V in `sub` pastes the file with Windows' copy engine, and it shows up by
+   itself. Ctrl+Shift+C copies the selected items' paths, quoted, one per
+   line; with nothing selected, the folder's path.
+6. Backspace goes up and selects `sub`, and says so the first time; Alt+Left
+   goes back, Alt+Right forward. Home: the user folder until another is
+   chosen; "Make this folder Home" on `sub` makes it Home and says so, also
+   from a menu opened on `sub` and chosen elsewhere; the Home button and
+   Alt+Home open it; "Reset Home to user folder" undoes it. A Home that can't
+   be read at the start gives way to the user folder, and the status bar says
+   why. The user's own folder is never listed.
+7. Ctrl+Shift+N makes "New folder" with its name box open; a name and Enter
+   rename it, selected. Beside one it makes "New folder (2)". Its reply in a
+   later visit to the folder opens no name box.
+8. F2 on `name.txt` selects only `name`; a new name keeps `.txt`. Rename on the
+   item menu, with the focus moved off the selected file, renames the selected
+   file, as F2 does. The same name, or none, renames nothing.
+9. Delete sends the file to the Recycle Bin (one item more there) and it leaves
+   the list. One done after the tab went on to `sub` leaves `sub` as it is. Its
+   reply in a later visit leaves that visit's selection; in its own, it
+   selects what followed. Delete on a tree node returns at once; the folder
+   goes to the Recycle Bin on a worker.
+10. A file another program makes in the folder shows up by itself. Twenty
+    change notices in one second read the folder a few times, once at least
+    before the last.
+11. The folder shown deleted by another program: the tab stays, empty, with
+    "not available … (F5 tries again)"; back, F5 shows it without the message.
+    So with the folder renamed.
+12. Ctrl+T in `sub` opens a second tab on Home, not on `sub`; Ctrl+W goes back
+    to one tab on `sub`.
+13. A missing path typed with Enter: an error in the status bar, one beep, the
+    tab where it was; F5's "Refreshed" beeps none. Enter on only blanks and
+    quotes goes nowhere: the path back in the address bar, the list focused.
+14. A typed folder path opens, also with `\\?\` in front, shown the plain way. A
+    folder `data.` opens typed with `\\?\` (not `data`) and from the list
+    beside a `data`, and so with `.` typed there and `data.` typed as a
+    subfolder's name. Beside `report`, a file `report.` is not deleted, renamed
+    or cut (Delete leaves both), and the status bar says why; so `CON` and
+    `com1` (Delete alone or with `report`, a new name, Ctrl+X, Enter hands
+    Windows nothing), named as devices' names. The shell refuses an item by its
     path for exactly the names Qoqdir takes for devices'.
-15. Typing `\\192.0.2.1\share` and Enter returns within 100 ms. Opening another
-    folder right away cancels it, and that folder is shown.
-16. Typing `sub` and Enter opens `sub` in this tab; `..` and Enter goes back up.
-    No Explorer window. So does a shortcut to `sub`, typed by its path or by
-    its name alone in the folder it is in. The test folder's path without its
-    drive (`\Users\...`) opens the test folder, on its own drive, and so does
-    its path with no backslash after the drive's colon (`C:Users\...`).
-17. Open a folder, go back, delete that folder, then press Forward and Back onto
-    it: the dead entry is dropped from history and the tab doesn't get stuck.
-18. Enter on a shortcut to a folder opens that folder in this tab.
-19. Ctrl+Enter on that shortcut opens a new background tab with that folder, and
-    the current tab doesn't change. No Explorer window.
-20. In a tab whose network folder isn't available (the test may set that state
-    directly, since a real failure can take minutes), Ctrl+V, Ctrl+Shift+N and
-    dragging a file over the tab together return within 100 ms. With the list
-    showing a network folder that stopped answering after it was read (set
-    directly too), Ctrl+Shift+N keeps the window answering: for a second the
-    timer's ticks never wait half a second. There Ctrl+V, Ctrl+C on a file,
-    the menu of the list's empty space, Alt+Enter on a file, a drag of a file
-    out of the list and the end of a rename each ask the server first and give
-    up within 1.5 s, naming it, a file dragged over the list, and over a
-    folder's row there, is refused within 100 ms, and a program's row drawn
-    there asks for its own icon while
-    the timer's ticks never wait half a second. Once Windows gives up on the share,
-    the reply says why in the status bar, before any later step. A tab whose
-    folder was shown, on a share whose server stopped answering since, refuses
-    a file dragged over it within 100 ms while a worker asks that server; it
-    takes the drop once the server has answered, in that drag only. Yes to
-    saving the tabs with a tab on a share that never answers comes back within
-    4 s, keeps the window and names that share. Ctrl+S with such a tab writes
-    nothing and says so within a few seconds, and Yes at a close after that
-    tab is closed saves the other tabs at once, not after it.
-21. Enter on a shortcut to a folder that doesn't exist: the status bar names that
-    folder and the tab stays where it was. No window from any program appears.
-    Enter on two shortcuts to files that are gone returns at once, no window
-    appears either, and the status bar says why. So it is for a file in a
-    folder on the network that isn't there any more (a share of this PC's that
-    doesn't exist). Enter on two shortcuts to folders made while those were
-    missing, which say "file", opens those folders in background tabs, not in
-    Explorer.
-22. Holding F5 (20 repeats) while a folder loads starts only one load. Holding
-    Backspace goes up once while the folder above loads, not at every repeat.
-23. A change notification while a folder is being opened doesn't cancel the
-    open, and the new folder is shown.
-24. A slow refresh shows "Loading…", which goes away afterwards, and what the
-    status bar said before comes back: F5 still says "Refreshed".
-25. In a folder with a program in it, the program's own icon arrives later. In
-    a folder of 300 shortcuts, own icons are read for a screenful of rows, a few
-    more at most; scrolled to the end, the last rows get theirs too, and about
-    two screenfuls were read in all. A cursor file (`.cur`, a type no step met
-    before), its row drawn, shows its type's icon without the window asking
-    Windows about the type.
-26. Sorting by Type puts the Type column in order. A click on a column header
-    (the list's own notice, as a click sends it) sorts sizes and dates largest
-    and newest first, names and types A to Z, and a second click on the same
-    column turns the order round. On This PC, F2 on a drive opens no rename
-    box, and neither does the list's own rename.
-27. The Bookmarks folder exists and is the first tree root, labelled "Bookmarks".
-    While it is empty it keeps its arrow, and F5 lists a folder made in it.
+15. `\\192.0.2.1\share` typed with Enter returns within 100 ms; another folder
+    opened right away cancels it and is shown.
+16. `sub` typed opens it in this tab, `..` goes back up; no Explorer window. So
+    does a shortcut to `sub`, by its path or its name in its folder. The test
+    folder's path without its drive (`\Users\...`) or without the backslash
+    after the colon (`C:Users\...`) opens it, on its own drive.
+17. A folder opened, gone back from, deleted, then Forward and Back onto it: its
+    entry is dropped from history and the tab doesn't get stuck.
+18. Enter on a shortcut to a folder opens it in this tab.
+19. Ctrl+Enter on it opens a background tab there; the current tab stays. No
+    Explorer window.
+20. In a tab whose network folder isn't available (set directly), Ctrl+V,
+    Ctrl+Shift+N and a file dragged over the tab return within 100 ms. With the
+    list on a network folder that stopped answering after it was read: Ctrl+Shift+N
+    keeps the window answering (no tick waits half a second for 1 s); Ctrl+V,
+    Ctrl+C on a file, the empty space's menu, Alt+Enter, a drag out and the end
+    of a rename each ask the server first and give up within 1.5 s, naming it;
+    a file dragged over the list or a folder's row is refused within 100 ms; a
+    program's row asks for its own icon without holding the window. The reply,
+    once Windows gives up, says why before any later step. A tab on a share
+    that stopped answering refuses a drag over it within 100 ms while a worker
+    asks the server, and takes the drop once it answered, in that drag only.
+    Yes to saving the tabs with one on a share that never answers comes back
+    within 4 s, keeps the window and names the share; Ctrl+S with such a tab
+    writes nothing and says so within a few seconds; Yes at a close after that
+    tab is closed saves the others at once.
+21. Enter on a shortcut to a folder that doesn't exist: the status bar names it,
+    the tab stays, no program's window appears. Enter on two shortcuts to files
+    that are gone, or on a file on a share of this PC's that doesn't exist,
+    returns at once with why in the status bar. Enter on two shortcuts to
+    folders made while those were missing (they say "file") opens them in
+    background tabs, not in Explorer.
+22. F5 held (20 repeats) while a folder loads starts one load; Backspace held
+    goes up once while the folder above loads.
+23. A change notice while a folder is being opened doesn't cancel the open; the
+    new folder is shown.
+24. A slow refresh shows "Loading…", which then goes, and what the status bar
+    said comes back; F5 still says "Refreshed".
+25. A program's own icon arrives after its folder is shown. In a folder of 300
+    shortcuts, own icons are read for a screenful of rows and a few more;
+    scrolled to the end, the last rows get theirs, about two screenfuls in all.
+    A `.cur` file's row shows its type's icon without the window asking Windows
+    about the type.
+26. Sorting by Type puts the column in order. A click on a column header sorts
+    sizes and dates largest and newest first, names and types A to Z; a second
+    click turns the order round. On This PC, F2 on a drive opens no rename box,
+    nor does the list's own rename.
+27. The Bookmarks folder exists, the tree's first root, "Bookmarks"; empty, it
+    keeps its arrow, and F5 lists a folder made in it.
 28. Context menus can be built for This PC, a drive and a file. A shortcut's
-    Open file location (picked as its menu would pick it) shows the target's
-    folder in this tab with the target selected, from the list and from a
-    bookmark in the tree. With This PC copied (an item with no file path, as a
-    zip's or a phone's items are), empty space offers Paste. A tab made on a
-    file, as `qoqdir <file>` makes one, shows the file's folder with the file
-    selected, in one read. One whose read a failed move overtakes still shows
-    that folder. A refresh that finds a file in its folder's place shows the
-    folder that file is in, with the file selected and no filter.
-29. Dropping a file (a drag simulated inside the process) on a second tab copies
-    it into that tab's folder. While the file is over that tab, it shows as the
-    current one; afterwards the real current tab does again. With Ctrl held, a
-    drop that could move a file copies it at once, without asking. The menu a
-    plain drop shows is checked by hand: the self-test opens no menus.
-    A file dropped on the folder `sub` in the list goes into it, and the row
-    lights up while the file is over it. A drag that carries `sub`, made as any
-    program's would be, takes the row of another folder, but not `sub`'s own,
-    nor a file's row or the tab of the test folder. A drag that can only make
-    shortcuts is let through, also over the folder its file is in.
-    While a drop on `sub` would ask, the drag's tip says "Copy or move to sub"
-    with no icon; with Ctrl held it is Windows' own "Copy to sub", and once the
-    drag has left there is none. Over the column header the drag goes to the
-    test folder and no row lights up, and the row of a shortcut whose folder was
-    deleted doesn't light up either.
-30. Middle-click on a folder in the list opens a new background tab with that
-    folder, and the current tab doesn't change. A click below the last row
-    picks nothing, and one on a file's icon or on its size picks that file.
-    Drawn into a bitmap, the
-    header's "Name" starts at most 8 pixels (at 100%) right of the icons, and
-    "Type" as near its column's left edge.
-31. Middle-click on a tree node opens a new background tab with that folder.
-    On a bookmark of a program it starts nothing and opens no tab. Arrowing
-    onto a bookmark that says folder but leads to a file starts nothing, nor
-    does arrowing onto the program's bookmark, and a drag held over that
-    bookmark reads nothing there (it has no subfolders).
+    Open file location shows the target's folder in this tab with the target
+    selected, from the list and from a bookmark. With This PC copied (an item
+    with no file path), empty space offers Paste. A tab made on a file (`qoqdir
+    <file>`) shows its folder with the file selected, in one read, also when a
+    failed move overtakes that read. A refresh that finds a file in its
+    folder's place shows that file's folder, the file selected, no filter.
+29. A file dropped (a drag played in the process) on a second tab is copied into
+    its folder; while over it, that tab shows as current, and afterwards the
+    real one again. With Ctrl held, a drop that could move copies at once,
+    unasked (the menu of a plain drop is checked by hand). A file dropped on
+    `sub` in the list goes into it, the row lit while it is over it. A drag that
+    carries `sub` takes another folder's row but not `sub`'s own, a file's row
+    or the test folder's tab; one that can only make shortcuts is let through,
+    also over its file's folder. While a drop on `sub` would ask, the tip says
+    "Copy or move to sub" with no icon; with Ctrl, Windows' own "Copy to sub";
+    after the drag left, none. Over the column header the drag goes to the test
+    folder, no row lit; a shortcut's row whose folder was deleted isn't lit.
+30. Middle-click on a folder in the list opens a background tab there; the
+    current tab stays. A click below the last row picks nothing; one on a
+    file's icon or size picks that file. The header's "Name" starts at most
+    8 pixels (at 100%) right of the icons, "Type" as near its column's edge.
+31. Middle-click on a tree node opens a background tab there; on a program's
+    bookmark it starts nothing and opens no tab. Arrowing onto a bookmark that
+    says folder but leads to a file, or onto the program's bookmark, starts
+    nothing, and a drag held over that bookmark reads nothing there.
 32. The tree lists the drives under This PC. A drive coming or going (Windows'
-    notice, sent by the test) reads This PC again and leaves the rest of the
-    tree as it was.
-33. Expanding a tree folder lists exactly its subfolders (not the hidden ones).
-34. With a subfolder `one` and a shortcut `sub.lnk` in Bookmarks, rebuilding the
-    tree as at startup: Bookmarks is open and lists "one", then "sub" (no `.lnk`).
-35. Moving to the "sub" bookmark with the keyboard opens the `sub` folder.
-36. Creating `Bookmarks\two` shows "one", "two", "sub" in the tree by itself. Of
-    a subfolder and a hidden one made in `Bookmarks\one`, which no watch sees,
-    collapsing and expanding it with the Left and Right keys shows the new one
-    and not the hidden one. A subfolder made there while `one` is being read
-    again, after that read listed the folder, shows once the read is in: the
-    change gets `one` read once more.
+    notice, sent by the test) reads This PC again and leaves the rest as it was.
+33. Expanding a tree folder lists exactly its subfolders, not the hidden ones.
+34. With a subfolder `one` and a shortcut `sub.lnk` in Bookmarks, the tree
+    rebuilt as at the start: Bookmarks open, listing "one", then "sub".
+35. Moving to the "sub" bookmark with the keyboard opens `sub`.
+36. `Bookmarks\two` made shows "one", "two", "sub" by itself. Of a subfolder and
+    a hidden one made in `Bookmarks\one` unseen by any watch, Left and Right
+    show the new one, not the hidden. One made while `one` is read again, after
+    that read listed it, shows once the read is in.
 37. A 10,000-file folder loads within the target of 4.7.
 38. Filtering while scrolled to the bottom shows the matches from the top.
 39. Filtering and sorting 10,000 files are within the targets of 4.7, sorting
-    also with all of them selected, which then stay selected. Each speed step
-    allows twice its target, as a busy PC can be slower. A folder's read
-    comes back sorted, so the window does not sort it again, unless the sort
-    changed while it was read: then it shows in the new order.
+    also with all selected, which stay selected (each speed step allows twice
+    its target). A folder's read comes back sorted and is not sorted again,
+    unless the sort changed meanwhile: then it shows in the new order.
 40. Copying 10,000 selected files to the clipboard is within the target of 4.7,
-    and the clipboard then holds 10,000 files. With the clipboard held open by
+    and the clipboard holds 10,000 files. With the clipboard held open by
     another thread, Ctrl+C says so, not "copied", and Ctrl+V, Ctrl+X and
     Ctrl+Shift+C each answer within 100 ms and say why; Ctrl+V pastes nothing.
-41. With three tabs (the test folder, `sub`, This PC), Ctrl+S leaves one shortcut
-    per tab in `Bookmarks\Tabs`, in tab order: an old shortcut there is gone and a
-    text file there stays. After closing two tabs, Ctrl+O opens `sub` and This PC
-    after the test folder (which is open already) and shows `sub`. With This
-    PC's tab closed and one added on a folder whose name is too long for a
-    shortcut's file name, Ctrl+S says the tabs can't all be saved and leaves the
-    files there as they were. A tab on a
-    folder named `R&D` shows that name with its `&`, starting where a plain
-    name starts (the bar drawn into a bitmap), and it and the tabs on `A&B&C`
-    and `Q&A notes` are as wide as a plain one. With a file where `Bookmarks\Tabs`
-    would be, Yes to saving the tabs keeps the window and says they can't be
-    saved; No lets it go and Cancel keeps it. A second save
-    that starts while one is still writing waits for it, and leaves only its own
-    shortcuts; so does one while another window's save holds the lock (played
-    by the test), but a save to another Tabs folder doesn't wait for it; a held
-    Ctrl+S saves once; Ctrl+O waits for a save; a save that can't delete a
-    read-only old shortcut writes nothing; Yes at a close asks the Tabs
-    folder's server too; the next one also removes a "7 left.lnk.new" that a
-    save cut short would leave. While a program sends shell notices, as these
-    300 shortcut saves do, Windows reports no other change to any program, and
-    those changes are lost; so the test then makes a file each second until the
-    list notices one.
-42. With a second tab (`sub`) right of the current one, Ctrl+Shift+PgDn twice
-    moves the current tab to the end, and it stays the current tab; Ctrl+Shift+PgUp
-    twice moves it back to the start.
+41. With three tabs (test folder, `sub`, This PC), Ctrl+S leaves one shortcut per
+    tab in `Bookmarks\Tabs`, in order: an old shortcut there goes, a text file
+    stays. After two tabs are closed, Ctrl+O opens `sub` and This PC after the
+    test folder and shows `sub`. A tab on a folder whose name is too long for a
+    shortcut's file name: Ctrl+S says the tabs can't all be saved and leaves the
+    files as they were. A tab on `R&D` shows the `&`, its name where a plain one
+    starts, and it and `A&B&C` and `Q&A notes` are as wide as a plain tab. With
+    a file where `Bookmarks\Tabs` would be, Yes to saving at a close keeps the
+    window and says why; No lets it go, Cancel keeps it. A second save while one
+    writes waits for it and leaves only its own shortcuts, also behind another
+    window's lock (played), but not one to another Tabs folder; a held Ctrl+S
+    saves once; Ctrl+O waits for a save; a save that can't delete a read-only
+    old shortcut writes nothing; Yes at a close asks the Tabs folder's server
+    too; the next save removes a "7 left.lnk.new" a cut-short save left. (While
+    300 shortcut saves send notices, Windows reports no other change: the test
+    then makes a file each second until the list notices one.)
+42. With `sub` right of the current tab, Ctrl+Shift+PgDn twice moves the current
+    tab to the end, still current; Ctrl+Shift+PgUp twice moves it back.
 43. In the 10,000-file folder, scrolled down: a file added while the window is
-    minimized is listed, and after the window comes back the list is scrolled
-    where it was.
-44. With three tabs (the test folder, `sub`, This PC), a press on the first tab
-    that slips just into the next one moves nothing; pressing `sub` makes it
-    current at once, and dragging it to the end of the bar moves it there; dragging
-    it to the start puts it first. Mouse messages go straight to the tab bar.
-45. The mouse wheel over the tabs, turned down (first in four small touchpad steps),
-    shows the next tab each time and stops at the last; turned up, it goes back and
-    stops at the first. Turned at the window's top edge above the first tab,
-    it switches too. With 30 tabs, more than the bar holds, a step onto a tab
-    in view moves no tab and builds none anew (a mark set on another tab stays),
-    and a step onto the tab past the bar's end scrolls only as far as that tab
-    needs.
-46. Ctrl+T from the first tab adds the new tab at the end, after all the others.
-    A worker's reply number broadcast with a stray pointer, or with the address
-    of an object of its type that no worker handed over, does nothing and
-    leaves the object as it was; the window's own message numbers, broadcast
-    with nothing in them, close, switch or move no tab and open no menu (the
-    picked items', 5.13, at the screen's corner), and the replies that
-    carry no object (Ctrl+S's, a bookmark's, a terminal's, a new window's)
-    say nothing in the status bar. With one tab left, a
-    double-click on it opens no tab. Under the window's own title bar, a
-    double-click on the empty bar right of it opens one on Home, as "+" does
-    (the bar must claim that spot as its own in the hit test, or Windows hands
-    the click to the window behind). A middle-click there opens one too, with
-    the tabs in the title bar as well; a middle-click that closes the last tab
-    and a second one at once where it was open no tab. With the tabs in the title bar (Windows 11,
-    5.1), the window's client area starts at its top; the tab row is as tall
-    as Windows' caption buttons and ends, "+" and all, where they start; right
-    of the tabs the bar answers "not mine" and the window "title bar", a tab is
-    the bar's own, and the row's top edge sizes the window; a double-click
-    there maximizes the window and opens no tab, and a middle-click opens a
-    tab on Home and leaves the window's size. In Windows' own
-    picture of the window (as the screen shows it) the current tab has the
-    toolbar's gray and the bar and "+" the bar's: drawn there as GDI draws,
-    with no alpha, they would not show. Maximized without taking the focus,
-    the window answers for Windows' caption buttons, which Windows draws from
-    the screen's top edge, places a frame higher and no longer finds under
-    the mouse: minimize, maximize and close at their middles, close also at
-    the top edge and in the screen's corner, the title bar just left of them;
-    the row is as tall as they are. Restored, Windows answers for them again.
-47. In the tree (a drag simulated inside the process): This PC refuses a file,
-    and the status bar's why stays after the drag leaves there, goes when the
-    drag moves on to a folder that takes it, and goes when it moves on from the
-    tree to the list; a closed folder in Bookmarks, one opened and closed before, lights up,
-    opens after a moment while the drag is held over it, and a drop copies the
-    file into it.
-48. A drop on the bookmark shortcut to `sub` in the tree copies the file into `sub`.
-    A drag of the file now in `two` is refused on `two`, and one of `sub` on
-    that bookmark, and the status bar says why each time.
-49. The current tab's name, and only its, starts with a bullet. A lone tab is 150
-    wide (at 100% scaling). With more tabs than fit that wide (some with long
-    names), all are one narrower width and the last ends inside the bar; with more
-    than fit at 80, all are 80 wide and the bar shows its scroll arrows.
-    Drawn into a bitmap, with three tabs, the current one is the toolbar's gray
-    low in it and its outline's gray at its top, and the next one the bar's
-    gray (5.2).
+    minimized is listed, and restored, the list is scrolled where it was.
+44. With three tabs, a press on the first tab that slips just into the next
+    moves nothing; pressing `sub` makes it current at once, and dragging it to
+    the end or the start of the bar moves it there.
+45. The wheel over the tabs, down (first in four small touchpad steps), shows
+    the next tab each time and stops at the last; up, back to the first. At the
+    window's top edge above the first tab it switches too. With 30 tabs, a step
+    onto a tab in view moves and rebuilds none, and a step past the bar's end
+    scrolls only as far as that tab needs.
+46. Ctrl+T from the first tab adds the new tab at the end. A worker's reply
+    number broadcast with a stray pointer, or an object no worker handed over,
+    does nothing; the window's own message numbers broadcast empty close,
+    switch or move no tab and open no menu; replies that carry no object say
+    nothing in the status bar. With one tab, a double-click on it opens none.
+    Under Windows' title bar, a double-click or middle-click on the empty bar
+    right of the tabs opens one on Home; a middle-click that closes the last tab
+    and a second one at once where it was open none. With the tabs in the title
+    bar (Windows 11, 5.1): the client area starts at the window's top; the tab
+    row is as tall as the caption buttons and ends, "+" and all, where they
+    start; right of the tabs the bar answers "not mine" and the window "title
+    bar", a tab is the bar's own, the row's top edge sizes the window; a
+    double-click there maximizes and opens no tab, a middle-click opens a tab on
+    Home. In Windows' own picture of the window the current tab has the
+    toolbar's gray and the bar and "+" the bar's. Maximized, the window answers
+    for the caption buttons, which Windows no longer finds under the mouse:
+    minimize, maximize and close at their middles, close also at the top edge
+    and the corner, the title bar just left of them; restored, Windows answers
+    again.
+47. In the tree (a drag played in the process): This PC refuses a file, and the
+    status bar's why stays after the drag leaves, goes when it moves on to a
+    folder that takes it or to the list; a closed folder in Bookmarks lights
+    up, opens after a moment held over, and a drop copies the file into it.
+48. A drop on the bookmark to `sub` copies the file into `sub`. A drag of the
+    file in `two` is refused on `two`, and one of `sub` on its bookmark, saying
+    why.
+49. Only the current tab's name starts with a bullet. A lone tab is 150 wide (at
+    100%); with more than fit that wide, all are one narrower width ending in
+    the bar; past 80, all are 80 and the bar shows its arrows. With three tabs,
+    the current one has the toolbar's gray low in it and its outline's at its
+    top, the next one the bar's gray (5.2).
 50. A tab the control selects by itself (as assistive tools do) switches to its
     folder, like a click.
-51. The message Windows sends for a monitor with another scaling (4/3 of the
-    current, with the window's new place) rescales the font, the columns and the
-    tabs, the notes' strip (as high as the new tab row, the notes right under
-    it) and the picked items' part of the status bar (5.13); the message for
-    the old scaling restores them.
-52. A file created in the 10,000-file folder while it is still being read, coming
-    from This PC so that no watch covers it yet, shows up by itself. Windows
-    tells the watch set up just after of that file too, so the folder's own
-    time is checked apart: a read of the folder shown that says it began before
-    the folder's last change (played by the test) is followed by another.
-53. A word an input method types at once (its letters queued for the list
-    together) goes into the filter box whole. A folder that fails to open
-    leaves the filter of the folder still shown, and so does one that fails
-    after taking over from another that was still loading.
-54. With a broken `rundll32.exe` in the shown folder, typing `rundll32` runs
-    Windows' own program: no `Can't find`. A typed command's program is looked
-    up and started on a worker: with the PATH's first folder on a server that
-    never answers, the key press returns within 100 ms and its `Can't find`
-    comes later, and that leaves the focus where it went meanwhile. A name
-    that ends as a program's does and starts with `www.` is found as a web
-    address, with `http://` in front; without the `www.` it is no program. A
-    name with a blank after its period is no document's name.
-55. Expanding a tree folder with 10,000 subfolders: all are shown, and the window
-    never waits half a second. A tree folder's read that takes a second and a
-    half, as one on a server slow to answer does (played by the test), never
-    holds the window either.
-56. The colours for a high-contrast theme (applied directly: the test never
-    switches the user's theme) replace Explorer's white and gray in the window,
-    list and tree, and the white comes back after.
-57. With `Bookmarks\one` open in the tree (showing `deep`): after creating
-    `one\new`, F5 leaves Bookmarks as it was (`one` stays open), shows "deep",
-    "new" under `one`, and the status bar says "Refreshed". Opening the empty `new`
-    takes its arrow away; after creating `new\inside`, the Refresh button shows
-    "inside" under `new`.
-58. Ctrl+Backspace in the address bar deletes the last word (as in the filter
-    box, 5.3), and Esc puts the path back and returns to the list.
-59. Dragging the splitter 1000 pixels past the window's right edge sets the
-    tree's width to the widest the layout allows, never one past the edge (that
-    width is what gets saved); dragging it back restores the old width.
-    Ctrl+B with the focus in the tree hides it: the list is as wide as the
-    window and has the focus, and Shift+Tab and Tab go between it and the
-    filter box. Ctrl+B again shows the tree as wide as it was.
-    The notes (5.12) lie under the tree, 190 pixels high at 100% scaling with
-    their strip at the top, and start empty. Dragging the line above them to the top of the window leaves
-    the tree its least height, and dragging it back restores theirs. They have the tree's colour, and a pale line runs between
-    the two and between them and the list, each one pixel wide in its gap
-    (drawn into a bitmap). After one step of a slow drag of the tree's edge,
-    the line's old place and its new one are both to be drawn again. Text typed in them is in their file two seconds after the
-    last key, not before, as UTF-8. Esc there goes to the list, and Tab goes
-    from the tree to the notes and on to the list. A file dragged onto them (a
-    drag simulated inside the process, through the box's own drop target),
-    with Shift held, leaves its path as a line and is answered with a copy at
-    every step; dragged text is copied in the same way, and a file dropped
-    with the right button leaves its path too, with no menu, and one whose
-    name ends in a period leaves its path as itself. What was dropped
-    is saved too, and another program can read the file meanwhile but not open it
-    for writing. Ctrl+M with the focus in the notes hides them: the tree takes
-    their place and the list the focus; with the tree hidden as well, Ctrl+M
-    brings both back. (In a self-test the notes' file lies beside the test
-    folder, whose files the steps count.) Ctrl+S in the notes saves what was
-    typed at once, says so, and makes no `Bookmarks\Tabs`. Text of two lines
-    dropped on the
-    address bar leaves its first line there, with the focus, and is answered
-    with a copy. Drawn into a bitmap, the empty notes show their pale name,
-    and none once they hold a space. Ctrl+Enter with the caret in the second
-    of three lines, the path of `sub`, opens `sub`; on a line of a tab and
-    quotes it goes nowhere. With the test's file on the clipboard, a paste
-    into the notes leaves its path as a line, and after text in a line the
-    path starts a line of its own. WM_ENDSESSION, as Windows sends it at a
-    shutdown or sign-out, saves the notes before it returns. The menu's Sort A
-    to Z (its command, as the menu sends it), with nothing selected, sorts all
-    the lines, numbers first and the blank line last, selects them, and one
-    Undo takes it back; Sort Z to A with a selection from the end of one line
-    into the next sorts those two lines and no others. After text typed
-    in them, a click on "+" shows a new note, empty, with nothing to undo; the
-    strip reads 1, 2, + and their file holds the first and a page break at
-    once. Read on the strip itself, 1's tab made current is white down to
-    the strip's foot, and 2's the strip's gray again. The wheel over the strip
-    shows the note before and the one after, each with its text, as Ctrl+PgUp and Ctrl+PgDn in the notes do; past the
-    last, Ctrl+PgDn shows a new one, and on that one, still empty, makes no
-    other and writes nothing. A note left empty goes when another is
-    shown, the one after it moving up. A green circle typed at the start of
-    the first line leaves the tab as it was until the typing rests, and then
-    gives it a green dot after its number (the strip drawn into a bitmap). A
-    note shown again has its caret and first line in view as they were, and
-    the dot is gone with that first line. A
-    line of a second note goes there as well. Picked items (5.13):
-    files picked as Pick picks them, one of them twice, make two picked,
-    counted at the status bar's right end as "2 items picked", and the files
-    stay where they are. A Move or Copy of them that Windows' copy engine gave
-    up (its worker's reply, the test's: the engine's box would wait) leaves
-    them picked. Copy picked items here copies both, from two folders, into
-    the folder shown, on a worker, and then none are picked and the right end
-    is gone; their menu's Copy here, opened on a folder no longer shown,
-    copies nothing there. Move picked items here moves them. Read through
-    Windows' accessibility interface,
-    as a screen reader reads them, the notes' tabs give their names ("1", "+")
-    and the status bar gives "2 items picked".
-60. With `Bookmarks\one` shown in the list and open in the tree, a folder
-    `one\later` made by another program shows up under `one` by itself.
-61. A shortcut to `sub` made in `one` the same way shows up under it by itself
-    too, after the subfolders, with the shortcut's own icon and no expand arrow.
+51. Windows' message for a monitor with another scaling (4/3, with the new
+    place) rescales the font, the columns, the tabs, the notes' strip (as high
+    as the tab row, the notes right under it) and the picked items' part of the
+    status bar; the message for the old scaling restores them.
+52. A file made in the 10,000-file folder while it is still read, coming from
+    This PC so no watch covers it yet, shows up by itself; a read of the folder
+    shown that began before the folder's last change (played) is followed by
+    another.
+53. A word an input method types at once goes into the filter box whole. A
+    folder that fails to open leaves the shown folder's filter, also one that
+    fails after taking over from another still loading.
+54. With a broken `rundll32.exe` in the folder, typed `rundll32` runs Windows'
+    own: no `Can't find`. A typed command is looked up and started on a worker:
+    with the PATH's first folder on a server that never answers, the key press
+    returns within 100 ms, its `Can't find` comes later and leaves the focus
+    where it went. A name that ends as a program's and starts with `www.` is a
+    web address, `http://` in front; without the `www.` it is no program. A name
+    with a blank after its period is no document's.
+55. A tree folder with 10,000 subfolders shows them all, the window never
+    waiting half a second; nor does a tree read that takes 1.5 s (played).
+56. A high-contrast theme's colours (applied directly, the user's theme
+    untouched) replace the white and gray in the window, list and tree, and the
+    white comes back after.
+57. With `Bookmarks\one` open in the tree (showing `deep`): after `one\new` is
+    made, F5 leaves Bookmarks as it was, shows "deep", "new" under `one` and
+    says "Refreshed". Opening the empty `new` takes its arrow away; after
+    `new\inside` is made, the Refresh button shows it under `new`.
+58. Ctrl+Backspace in the address bar deletes the last word (5.3); Esc puts the
+    path back and returns to the list.
+59. The splitter dragged 1000 pixels past the window's right edge makes the tree
+    as wide as the layout allows, never past the edge; dragged back, the old
+    width. Ctrl+B in the tree hides it: the list full width and focused, Tab and
+    Shift+Tab between it and the filter box; again, the tree as wide as before.
+    The notes (5.12): under the tree, 190 pixels high at 100% with their strip,
+    empty at the start. The line above them dragged to the window's top leaves
+    the tree its least height; dragged back, theirs. The tree's colour, a pale
+    line one pixel wide in each gap, and a slow drag's old and new line both
+    redrawn. Typed text is in their file, UTF-8, two seconds after the last key,
+    not before. Esc goes to the list; Tab from the tree to the notes and on.
+    A file dragged onto them (with Shift too) leaves its path as a line and is
+    answered with a copy; text is copied the same way; a right-button drop
+    leaves the path with no menu; a name ending in a period keeps it. What was
+    dropped is saved, and another program can read the file but not write it.
+    Ctrl+M in the notes hides them (the tree in their place, the list focused);
+    with the tree hidden too, Ctrl+M brings both back. Ctrl+S saves at once,
+    says so and makes no `Bookmarks\Tabs`. Two lines dropped on the address bar
+    leave the first there, focused, answered with a copy. Empty, the notes show
+    their pale name; with a space, none. Ctrl+Enter on the second of three
+    lines, `sub`'s path, opens `sub`; on a tab and quotes, nothing. The test's
+    file pasted leaves its path as a line, after text on a line of its own.
+    WM_ENDSESSION saves the notes before it returns. Sort A to Z, nothing
+    selected, sorts all lines, numbers first, the blank one last, selects them,
+    and one Undo takes it back; Sort Z to A with a selection across two lines
+    sorts only those. After typing, "+" shows a new note, empty, nothing to
+    undo; the strip reads 1, 2, + and the file holds the first and a page
+    break at once. The current note's tab is white to the strip's foot, the
+    other gray. The wheel over the strip and Ctrl+PgUp/PgDn show the note
+    before and after, each with its text; Ctrl+PgDn past the last shows a new
+    one, and on that one, empty, makes none and writes nothing. A note left
+    empty goes when another is shown, the next moving up. A green circle typed
+    at the first line's start leaves the tab as it was until the typing rests,
+    then gives it a green dot after its number. A note shown again has its
+    caret and first line in view as they were, and the dot gone with that line.
+    Ctrl+Enter on a line of a second note goes there too. Picked items (5.13):
+    files picked by Pick, one twice, make two, "2 items picked" at the status
+    bar's right end, the files where they were. A Move or Copy that Windows'
+    copy engine gave up (its worker's reply, played) leaves them picked. Copy
+    picked items here copies both, from two folders, into the folder shown, on
+    a worker; then none are picked and the part goes. Their menu's Copy here,
+    opened on a folder no longer shown, copies nothing there. Move picked items
+    here moves them. Through Windows' accessibility interface the notes' tabs
+    read "1", "+" and the status bar "2 items picked".
+60. With `Bookmarks\one` shown in the list and open in the tree, `one\later` made
+    by another program shows up under `one` by itself.
+61. A shortcut to `sub` made in `one` the same way shows up too, after the
+    subfolders, with its own icon and no arrow.
 62. With the list elsewhere, `later` deleted and `one` read again (as after a
-    command from a node's own menu): the tree shows `deep`, `new`, `sub`.
-63. With a `subst` drive letter for `pack` (a folder in the test folder), a
-    shortcut made through that letter to `pack\target`; once the letter is gone,
-    opening the shortcut shows `pack\target`.
-64. "Bookmark this folder" for the tab showing the test folder writes
-    `Bookmarks\<name>.lnk`, and the tree shows it. A shortcut made in Bookmarks
-    by another program while another folder is shown appears in the tree, and
-    leaves it when deleted. Of two folders named `logs`, the first on a server
-    that never answers, the second bookmarked a second later while the first's
-    shortcut still waits on that server, each gets a shortcut of its own (the
-    second `logs (2).lnk`); a bookmark that can't be written leaves no file
-    and says so. A drag held over This PC in the tree is refused, and
-    the status bar says only a folder on this PC takes a drop.
-65. The five toolbar buttons and the filter box carry the tooltips and
-    accessible names of 5.1. Drawn into a bitmap, the five buttons and the tab
-    bar's "+" are flat: at a corner the gray behind them, the window's and the
-    tab bar's for "+" (one under the mouse is left out). Told by a drawing
-    notice that the mouse is over Back, the window draws it into a bitmap light
-    blue, 204, 232, 255, in a frame of 153, 209, 255, and pressed all 153, 209,
-    255; with neither, Back draws itself. The empty filter box shows its funnel
-    at its right end and no word; with text in it, no funnel. The list, drawn
-    the same way, has a line under each row but the selected one, and none below
-    the last row (5.2); with focus frames hidden, the focused row keeps its
-    line. Its rows, drawn into a bitmap by Qoqdir and by Windows (a switch
-    makes Windows draw them), are the same pixel for pixel: plain, selected,
-    with the list unfocused, hovered, hovered and selected, with the focus
-    frame, lit by a drag, and cut with "…" in columns 40 to 85 pixels wide;
-    and so in a second list at 100% scaling (a window made as one that knows
-    no scaling), plain, selected and narrow.
+    node menu's command): the tree shows `deep`, `new`, `sub`.
+63. With a `subst` letter for `pack`, a shortcut made through it to
+    `pack\target`; with the letter gone, the shortcut opens `pack\target`.
+64. "Bookmark this folder" on the test folder's tab writes `Bookmarks\<name>.lnk`,
+    shown in the tree. A shortcut another program makes in Bookmarks while
+    another folder is shown appears in the tree and goes when deleted. Two
+    folders named `logs`, the first on a server that never answers, the second
+    bookmarked a second later while the first still waits: each gets its own
+    shortcut (`logs (2).lnk`); a bookmark that can't be written leaves no file
+    and says so. A drag held over This PC in the tree is refused: only a folder
+    on this PC takes a drop.
+65. The five toolbar buttons and the filter box have the tooltips and accessible
+    names of 5.1. The buttons and "+" are flat: at a corner the gray behind
+    them. Told by a drawing notice the mouse is over Back, the window draws it
+    204, 232, 255 in a frame of 153, 209, 255, pressed all 153, 209, 255; with
+    neither, Back draws itself. The empty filter box shows its funnel and no
+    word; with text, no funnel. The list has a line under each row but the
+    selected one, none below the last (5.2); with focus frames hidden, the
+    focused row keeps its line. Its rows drawn by Qoqdir and by Windows (a
+    switch makes Windows draw them) are the same pixel for pixel: plain,
+    selected, the list unfocused, hovered, hovered and selected, framed, lit by
+    a drag, and cut with "…" in columns 40 to 85 pixels wide; so too in a
+    second list at 100% scaling (a window that knows no scaling).
 66. Shown by a tab switch, This PC gets its own change watch and the folder shown
-    before loses its, with a refresh only its changes asked for: This PC loads
-    once, and a file made in that folder reloads nothing. A drive that comes
-    while This PC is being read gets it read again, a switch that another move
-    overtakes still moves the watch to the folder shown, going up keeps a
-    refresh the old watch asked for, and a switch that a failed move overtakes
-    still shows its tab's folder as the switch would have, with the error, from
-    the switch's own read: one back while the move is still out shows at once,
-    and while one is still out after the move failed the tab waits, with a
-    refresh asked for meanwhile reading nothing; a message shown meanwhile
-    stays, the address bar is left alone, Enter there on the name of a
-    subfolder of the tab's folder opens it once that folder is read (no
-    program of the name), but not after Esc there, nor once the focus went on
-    to the notes; Ctrl+` then opens the terminal in that folder; a read that
-    comes back with an error
-    shows the tab not available at once (a chosen Home's at the start too:
-    the move goes on, not the user folder), and a move that lands after the
-    switch's read was shown goes on from that folder; a change that read saw is
-    not read again in the move's folder, and a hint of the move still waits for
-    it when that read fails first. A tab made on a file whose read a move
-    overtook goes where the move goes, not to the file's folder. A refresh that
-    a failed move replaced is asked for again, keeping a newer request to select
-    an item; one a move replaced, or that a rename asks for while a move is
-    loading, is not read again where the move lands, even on that same folder. A
-    rename box opened while a move is out is gone when the move lands, and the
-    name typed in it is not given to the file; so it is when the saved tabs come
-    in after Ctrl+O, when a typed path fails and the filter it cleared comes
-    back, and when New folder's reply clears the filter, whose new folder then
-    gets the name box; with no filter to come back, a typed path that fails
-    leaves the box alone. A rename that waits for a read opens no box once the
-    address bar has the focus, nor when the user opened a rename box of their
-    own meanwhile. Enter on 400 folders opens their 400 background
-    tabs within a second, and a folder chosen with 16 files (shortcuts to the
-    probe) opens in a background tab when another tab came up while "Open 16
-    files?" was asked. A
-    notice the old watch sent before it went reads nothing, and one from the
-    watch it has now reads the folder again. A move to the folder shown
-    leaves what the user types into the address bar meanwhile; a Back to that
-    folder still sets the Back and Forward buttons. A This PC tab left while its
-    list is emptied keeps its selection.
-67. Open in new window would start this exe on the folder, a title bar down
-    and right of this window, the same size and not maximized. The self-test
-    checks what it would start, without starting it: that would show a window.
-    The same for Ctrl+`: Windows Terminal (or cmd) in the folder shown, and in
-    the home folder on This PC; the key itself is checked by hand. Windows really
-    starts a copy of this exe under another name, which shows no window and says
-    how it was started: Enter on it runs it in its own folder, and so does
-    Enter on a bookmark of it in the tree; the call
-    behind Ctrl+` passes on the arguments and the folder asked for. Its name
-    typed in quotes, or with a space, a period or both after it, starts nothing
-    from the folder shown; a shortcut to it named with two words, typed with a
-    space after it, starts it, and so does that name in quotes with blanks
-    around them, one named `v1.2 probe.lnk`, also beside a folder `v1.2`, and
-    a `file:///` address of the shortcut with the blank in it. Such a folder,
-    or a shortcut to it, is not handed to Windows by its name, alone or with
-    arguments, nor as the program of a line with codes. Ctrl+Enter on a notes line that
-    names the shortcut asks first (a test answers): with a no nothing runs and
-    the status bar says so, and a rename box opened in the list meanwhile
-    closes without its new name; with a yes it runs. A line of over 500
-    characters is not run, nor one with U+202E in it, and a path that can't be
-    read leaves no line in the address bar. A held Ctrl+Enter's repeat goes
-    nowhere. A line that is
-    the program's path asks before the file is opened; a yes with "Don't ask
-    again" opens it, and the next line runs unasked, but not one with a
-    character that does not show. With the test folder on the PATH, the copy's name typed
-    with a later word that holds a folder runs the copy with that word, not a
-    copy put in a folder named after the line's first words, and with a word
-    that holds a lone surrogate, that word as typed; a program on the PATH
-    that does not start opens no shortcut that all of the line names. Typed
-    on This PC, the copy's name runs it in the home folder. When
-    another tab comes up while a notes line asks (a test's answer shows it),
-    the line goes on from where it was taken: one that runs the copy runs it
-    in the test folder, and one that names a shortcut to a folder opens that
-    folder in a background tab. Codes, with 16 files made (a blank, a `-` and
-    an `&` in their names): a notes line with `%f` and two of them selected
-    runs the copy once with each path, after one question that says 2 times;
-    typed, `%N --x` runs it once with both names, in the folder shown, and
-    asks nothing; a line that would run 16 times asks, typed too, and with a
-    no runs nothing and stays in the address bar, selected; with nothing
-    selected, `%b` runs nothing and says why; cmd is not given the name with
-    the `&`. A copy that faults inside a DLL, in its window
-    procedure, leaves a line in its crash log naming exception 0xC0000005
-    outside the exe. A DLL loaded by name is never taken from beside the exe.
-    Open in Explorer and Search in Explorer, whose windows are
-    Windows' own, are checked by hand.
-68. After one round to fill the caches, 25 rounds of opening `sub`, going back
-    to the test folder, and opening and closing a tab on `made` leave the
-    process's handles within 15, and its GDI and USER objects within 4, of
-    what it held before them (a leak of one a round would be 25).
-69. The notes in a window that hasn't got them to write, another window's hold
-    on their file played by a handle of the test's own: Ctrl+S there says why,
-    and so does "+", which makes no new note after one with text. Another
-    note shown there leaves the read two and a half seconds after the window
-    came to the front: a change written then is shown.
-    Saved as UTF-16 through that handle and let go, they are not taken to
-    write when they get the focus, the status bar says why, and the file is
-    left as it is. So it is with UTF-8 text that holds characters the box
-    would change (U+2028, a bell): after a change made there by a message, a
-    save and the focus gone and back, the file is as it was. Saved as UTF-8
-    again, the focus takes them over and the
-    status bar says so. A byte order mark at the start of the file is no part
-    of them, and a line end of CR CR LF there is a line end in them, as a
-    CR alone and an LF alone are. A file of three notes shows three, and read
-    again with two while the third is shown, it shows the second. Of 1000
-    notes "+" makes no 1001st, and a file of 1001 is only read, its first 1000
-    shown. Reading the 1000 and "+" hold the window well under 2 s (their strip
-    once laid itself out again at each tab put in: 8 s). Locked by that handle,
-    so that it opens but can't be read, the file is not taken to write, and the
-    status bar says
-    why. With their file swapped for one that can't be
-    written, a save opens it afresh and writes it; held elsewhere as well, so
-    that it can't be opened, a close leaves the window standing and says that
-    the notes can't be saved, and a rename box open in the list then is
-    closed, the name typed in it not given to the file.
-70. A day's work, checked on disk: in a folder with a file of 70,000 bytes and
-    one named in other scripts (with an emoji), each with a time of its own,
-    Ctrl+C there and Ctrl+V in a second tab copies both, each with its bytes
-    and time, and leaves them; Ctrl+X on the big copy and Ctrl+V in a third
-    tab moves it there with its bytes and time; a new name in other scripts,
-    with F2 and Enter, renames it on disk (the old name gone, the new one
-    selected); and Delete puts it in the Recycle Bin: Windows' record there
-    has its path, the time of the delete and its size. Pastes are guarded as
-    the one in 7 (the mark beside the test folder). Picked items moved or
-    copied (5.13) keep their bytes and times too.
-71. A drive letter for a folder of the test, made as subst makes one (without
-    telling every window, for a few seconds), is shown in a tab, where a
-    typed line whose `%d` makes it work on all of that drive asks, after
-    "Don't ask again" too, and with a no runs nothing; removed, and
-    the drive notice played as subst /d sends it, the tab stays on it, not
-    available, and the folder behind it keeps its file.
-72. A folder whose name ends in a blank opens from the list as itself, and
-    Delete on a file whose name ends in one leaves it and says why (5.4).
-    `nul` typed in the address bar starts nothing: the status bar says it
-    can't find it.
-73. A junction (made as mklink /J makes one) back to the folder it is in
-    opens three deep as itself, and Enter on it there goes one deeper; one
-    that leads to itself leaves the tab where it was, with the error and a
-    beep. The window waits no longer than 100 ms in either. A path over 260
-    characters, typed or reached with Enter from a folder under that length,
-    opens where Windows lets this program use long paths (as it says itself),
-    and elsewhere leaves the tab where it was, naming the folder in the status
-    bar, with a beep (3, 4.3).
-74. A program another program holds open with no sharing, and a file under a
+    before loses its: This PC loads once, and a file made in that folder reloads
+    nothing. A drive that comes while This PC is read gets it read again; a
+    switch another move overtakes still moves the watch; going up keeps a
+    refresh the old watch asked for. A switch a failed move overtakes still
+    shows its tab's folder, with the error, from its own read: at once if that
+    read is back, else the tab waits, a refresh meanwhile reading nothing; a
+    message shown meanwhile stays and the address bar is left alone; Enter there
+    on a subfolder's name opens it once the folder is read (but not after Esc,
+    nor once the focus went to the notes); Ctrl+` then opens the terminal in
+    that folder; a read back with an error shows the tab not available at once
+    (a chosen Home's at the start too); a move that lands after the switch's
+    read goes on from that folder; a change that read saw is not read again in
+    the move's folder; a hint of the move waits for it when that read fails
+    first. A tab made on a file whose read a move overtook goes where the move
+    goes. A refresh a failed move replaced is asked for again, keeping a newer
+    request to select an item; one a move replaced, or a rename asks for while
+    a move loads, is not read again where the move lands. A rename box opened
+    while a move is out is gone when it lands, its typed name not given to the
+    file; so with the saved tabs coming in after Ctrl+O, a typed path that fails
+    and brings its filter back, and New folder's reply clearing the filter (its
+    new folder then gets the box); with no filter to bring back, a failed typed
+    path leaves the box. A rename that waits for a read opens no box once the
+    address bar has the focus, or the user opened one. Enter on 400 folders
+    opens 400 background tabs within a second; a folder chosen with 16 files
+    opens in a background tab when another tab came up while "Open 16 files?"
+    asked. A notice the old watch sent reads nothing; one from the new watch
+    reads the folder. A move to the folder shown leaves what is typed in the
+    address bar meanwhile; a Back to it still sets Back and Forward. A This PC
+    tab left while its list is emptied keeps its selection.
+67. Open in new window would start this exe on the folder, a title bar down and
+    right, the same size, not maximized; Ctrl+` Windows Terminal (or cmd) in the
+    folder shown, and on This PC in the home folder (checked without starting
+    them; the key by hand). Windows really starts a copy of this exe under
+    another name, which shows no window and says how it was started: Enter on it
+    runs it in its own folder, also from a bookmark in the tree; Ctrl+`'s call
+    passes on its arguments and folder. Its name typed in quotes, or with a
+    space or period after it, starts nothing from the folder shown; a
+    two-word shortcut to it, typed with a space after, in quotes with blanks
+    round, named `v1.2 probe.lnk` (also beside a folder `v1.2`) or as a
+    `file:///` address with the blank, starts it. Such a folder, or a shortcut
+    to it, is not handed to Windows by name, alone, with arguments, or as the
+    program of a line with codes. Ctrl+Enter on a notes line that names the
+    shortcut asks first: with a no nothing runs, the status bar says so, and a
+    rename box opened meanwhile closes without its new name; with a yes it runs.
+    A line over 500 characters, or with U+202E, is not run; a path that can't
+    be read leaves no line in the address bar; a held Ctrl+Enter's repeat goes
+    nowhere. A line that is the program's path asks before it is opened; a yes
+    with "Don't ask again" opens it and the next line runs unasked, but not one
+    with a character that does not show. With the test folder on the PATH: the
+    copy's name with a later word holding a folder runs the copy with that word,
+    not a copy in a folder named after the line's first words; a word with a
+    lone surrogate goes as typed; a PATH program that does not start opens no
+    shortcut the whole line names; on This PC it runs in the home folder. When
+    another tab comes up while a notes line asks, the line goes on from where it
+    was taken: the copy runs in the test folder, a shortcut to a folder opens in
+    a background tab. Codes, with 16 files made (a blank, a `-` and an `&` in
+    names): a notes line with `%f` and two selected runs the copy once with each
+    path, after one question that says 2 times; typed, `%N --x` runs it once
+    with both names in the folder shown, asking nothing; one that would run 16
+    times asks, typed too, and with a no runs nothing and stays in the address
+    bar, selected; with nothing selected, `%b` runs nothing and says why; cmd is
+    not given the name with the `&`. A copy that faults inside a DLL, in its
+    window procedure, logs exception 0xC0000005 outside the exe. A DLL loaded by
+    name is never taken from beside the exe. Open in Explorer and Search in
+    Explorer are checked by hand.
+68. After a round that fills the caches, 25 rounds of opening `sub`, going back
+    and opening and closing a tab on `made` leave the process's handles within
+    15, and its GDI and USER objects within 4, of before.
+69. Notes in a window that hasn't got them to write (another window's hold
+    played by a handle of the test's): Ctrl+S says why, so does "+", which makes
+    no new note after one with text; another note shown leaves the read two and
+    a half seconds after the window came to the front, which shows a change
+    written then. Saved as UTF-16 there and let go, they are not taken to write
+    when focused: the status bar says why and the file stays; so with UTF-8 text
+    holding characters the box would change (U+2028, a bell), the file as it was
+    after a change, a save and the focus gone and back. Saved as UTF-8 again,
+    the focus takes them over and says so. A byte order mark is no part of them;
+    CR CR LF, CR and LF are each a line end. A file of three notes shows three;
+    read again with two while the third is shown, the second. Of 1000 notes "+"
+    makes no 1001st; a file of 1001 is only read, its first 1000 shown; reading
+    1000 and "+" hold the window well under 2 s. Locked so it can't be read, the
+    file is not taken to write, saying why. Swapped for one that can't be
+    written, a save opens it afresh and writes; held elsewhere too, so it can't
+    be opened, a close leaves the window standing and says the notes can't be
+    saved, and a rename box open then closes without its name.
+70. A day's work, checked on disk: a file of 70,000 bytes and one named in other
+    scripts (with an emoji), each with its own time: Ctrl+C and Ctrl+V in a
+    second tab copies both with bytes and times, leaving them; Ctrl+X on the big
+    copy and Ctrl+V in a third tab moves it with its bytes and time; a new name
+    in other scripts with F2 and Enter renames it on disk, selected; Delete puts
+    it in the Recycle Bin, whose record has its path, the delete's time and its
+    size. Pastes are guarded as in 7. Picked items moved or copied keep their
+    bytes and times too.
+71. A drive letter for a test folder, made as subst makes one, shown in a tab: a
+    typed line whose `%d` works on all of that drive asks, after "Don't ask
+    again" too, and with a no runs nothing; removed, with the notice subst /d
+    sends, the tab stays on it, not available, and the folder keeps its file.
+72. A folder whose name ends in a blank opens from the list as itself; Delete on
+    a file whose name ends in one leaves it and says why (5.4). `nul` typed
+    starts nothing: the status bar can't find it.
+73. A junction back to its own folder (as mklink /J makes) opens three deep as
+    itself, and Enter there goes one deeper; one that leads to itself leaves the
+    tab, with the error and a beep; the window waits no longer than 100 ms. A
+    path over 260 characters, typed or reached with Enter, opens where Windows
+    lets this program use long paths, and elsewhere leaves the tab, naming the
+    folder, with a beep (3, 4.3).
+74. A program another program holds with no sharing, and a file under a
     byte-range lock, are listed with their sizes, the program's own icon read
     ends, and F5 reads them again; the window waits no longer than 100 ms.
 75. A file another thread writes every 10 ms for 3 s while its folder is shown
-    has the folder read again 3 to 12 times meanwhile (Windows gathers its
-    changes into a few notices a second, so this can't tell a read at every
-    notice: 10 does); the selection stays, the window waits no longer
-    than 100 ms, and the size shown at the end is the one on disk.
-76. 100,000 files, played into a tab on an empty folder as a read hands them
-    in (made on a thread of the test's own; a real folder of them took over a
-    minute to make), are taken in within 0.2 s; a filter finds every match and
-    a sort of all of them selected keeps them selected, each within 1 s (ten
-    times 4.7's 10,000: there it is only a freeze that fails). The folder's
-    own creation notice is let in first: the read it asks for would replace
-    the played one.
+    has the folder read 3 to 12 times meanwhile; the selection stays, the window
+    waits no longer than 100 ms, and the size shown at the end is the one on
+    disk.
+76. 100,000 files played into a tab on an empty folder, as a read hands them in,
+    are taken in within 0.2 s; a filter finds every match and a sort of all
+    selected keeps them selected, each within 1 s. The folder's own creation
+    notice is let in first.
 77. A status text of 70,000 characters reads back whole.
 78. Last, a window thread stuck for 7 s leaves a line in the crash log naming
-    where it is (the self-test's crash log is in its own folder), with a frame
-    in the exe; on an ARM64 PC, with Windows' own code only.
+    where it is, with a frame in the exe; on an ARM64 PC, with Windows' own code
+    only.
 
 ### 7.3 Command-line checks
 Run on a copy of the exe in a temp folder. A copy that doesn't close when
