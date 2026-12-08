@@ -4528,9 +4528,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(open Bookmarks\\one in the list)", [=, this] { open(path(L"Bookmarks\\one"), Nav::New); },
         [=, this] { return at(path(L"Bookmarks\\one")); });
+    auto laterReads = std::make_shared<int>(0);
     add(L"a subfolder made in the folder shown shows up in the tree by itself: its open node is read again (5.5)",
-        [=, this] { CreateDirectoryW(path(L"Bookmarks\\one\\later").c_str(), nullptr); },
-        [=, this] { return nodeTexts(TreeView_GetChild(tree_.hwnd(), one())) == L"deep,later,new"; });
+        [=, this] {
+            *laterReads = loadsDone_;
+            CreateDirectoryW(path(L"Bookmarks\\one\\later").c_str(), nullptr);
+        },
+        [=, this] {   // for a run where it doesn't come in time: whether the list's watch heard of it
+            std::wstring nodes = nodeTexts(TreeView_GetChild(tree_.hwnd(), one()));
+            selfTest_->note = L"tree: " + nodes + L"; " + std::to_wstring(loadsDone_ - *laterReads) +
+                              L" read(s) of the folder since" + (listed(L"later") ? L", it listed" : L"");
+            return nodes == L"deep,later,new";
+        });
     add(L"a shortcut made in the folder shown shows up in the tree by itself too, after the subfolders, with its own icon "
         L"and no arrow (5.6)",
         [=, this] { makeShortcut(path(L"Bookmarks\\one\\sub.lnk"), path(L"sub")); },
