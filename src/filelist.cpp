@@ -12,17 +12,12 @@ namespace {
 const wchar_t* const kColumns[] = {L"Name", L"Date modified", L"Type", L"Size"};
 constexpr int kColumnCount = 4;
 
-// The strip in front of the rows, an icon wide, is empty space, as is the space below the last row: pressed there,
-// the mouse draws Windows' box that picks the files it touches, and over it, it lights no row (5.4). It is a frame
-// the list gets left of its rows and its column header, so "Name" stays over the icons; the mouse there is the
-// list's, left of all its rows. The rows' lines run through it (`line`, their colour), drawn again with the rows,
-// so they scroll with them.
-// A row past its name is the row to a click, as all of it is, but a drag from there draws the box too, from where it
-// was pressed, as in Explorer. Windows starts its box only on empty space: for that press the rows are their names
-// alone, as they are without whole-row selection, and the box's start (LVN_MARQUEEBEGIN, App) makes them whole again,
-// so that it picks the rows it touches anywhere. Only a press the mouse really holds is watched for a drag
-// (DragDetect would wait for the mouse otherwise).
-LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR line) {
+// A row past its name is the row to a click, as all of it is, but a drag from there draws Windows' box that picks the
+// files it touches, from where it was pressed, as in Explorer (5.4). Windows starts its box only on empty space: for
+// that press the rows are their names alone, as they are without whole-row selection, and the box's start
+// (LVN_MARQUEEBEGIN, App) makes them whole again, so that it picks the rows it touches anywhere. Only a press the mouse
+// really holds is watched for a drag (DragDetect would wait for the mouse otherwise).
+LRESULT CALLBACK pressProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
     if (msg == WM_LBUTTONDOWN && GetKeyState(VK_LBUTTON) < 0) {
         LVHITTESTINFO hit{};
         hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -39,37 +34,7 @@ LRESULT CALLBACK stripProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWO
             }
         }
     }
-    LRESULT r = DefSubclassProc(h, msg, wp, lp);
-    int strip = GetSystemMetrics(SM_CXSMICON);
-    if (msg == WM_NCCALCSIZE) reinterpret_cast<RECT*>(lp)->left += strip;   // either way the client area comes first
-    if (msg == WM_NCHITTEST && r == HTNOWHERE) r = HTCLIENT;
-    if (msg == WM_NCPAINT || msg == WM_PAINT) {   // the list's colour, beside its header too, and the lines
-        // In two calls: each call on the window costs ~15 us, and a smooth scroll draws the strip at each of its steps.
-        // The rows are all as high as the top one.
-        RECT all{}, row{};
-        GetWindowRect(h, &all);
-        LONG height = all.bottom - all.top;
-        HDC dc = GetWindowDC(h);
-        RECT whole{0, 0, strip, height};
-        SetDCBrushColor(dc, ListView_GetBkColor(h));
-        FillRect(dc, &whole, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        COLORREF color = *reinterpret_cast<const COLORREF*>(line);
-        std::vector<POINT> ends;
-        int i = ListView_GetTopIndex(h), rows = ListView_GetItemCount(h);
-        if (color != CLR_NONE && i < rows && ListView_GetItemRect(h, i, &row, LVIR_BOUNDS))
-            for (LONG bottom = row.bottom, pitch = bottom - row.top; pitch > 0 && i < rows && bottom - pitch < height;
-                 bottom += pitch, ++i)
-                ends.insert(ends.end(), {POINT{0, bottom - 1}, POINT{strip, bottom - 1}});
-        if (!ends.empty()) {
-            std::vector<DWORD> twos(ends.size() / 2, 2);   // a line from each pair of ends
-            HGDIOBJ old = SelectObject(dc, GetStockObject(DC_PEN));
-            SetDCPenColor(dc, color);
-            PolyPolyline(dc, ends.data(), twos.data(), DWORD(twos.size()));
-            SelectObject(dc, old);
-        }
-        ReleaseDC(h, dc);
-    }
-    return r;
+    return DefSubclassProc(h, msg, wp, lp);
 }
 }  // namespace
 
@@ -86,7 +51,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetExtendedListViewStyle(lv_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
-    SetWindowSubclass(lv_, stripProc, 1, reinterpret_cast<DWORD_PTR>(&lineColor_));
+    SetWindowSubclass(lv_, pressProc, 1, 0);
     ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, shared with the tree
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};

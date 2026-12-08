@@ -632,7 +632,6 @@ void App::applyColors(bool highContrast) {
     COLORREF color = highContrast ? GetSysColor(COLOR_WINDOW) : kContent;
     ListView_SetBkColor(list_.hwnd(), color);
     ListView_SetTextBkColor(list_.hwnd(), color);
-    RedrawWindow(list_.hwnd(), nullptr, nullptr, RDW_FRAME | RDW_INVALIDATE);   // the strip in front of its rows too
     list_.setLineColor(highContrast ? GetSysColor(COLOR_GRAYTEXT) : kLine);
     TreeView_SetBkColor(tree_.hwnd(), color);
     SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(color));
@@ -1321,7 +1320,7 @@ LRESULT App::onNotify(NMHDR* nm) {
             }
             return FALSE;
         }
-        case LVN_MARQUEEBEGIN:   // a box drawn from a row past its name picks whole rows (filelist.cpp, stripProc)
+        case LVN_MARQUEEBEGIN:   // a box drawn from a row past its name picks whole rows (filelist.cpp, pressProc)
             if (!(ListView_GetExtendedListViewStyle(nm->hwndFrom) & LVS_EX_FULLROWSELECT))
                 ListView_SetExtendedListViewStyleEx(nm->hwndFrom, LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
             return 0;
