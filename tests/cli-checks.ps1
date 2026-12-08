@@ -194,6 +194,37 @@ function HelpBox([string]$arg) {   # starts the copy as a shortcut would, with n
   $r + @{ Code = $p.ExitCode }
 }
 
+# Work started in the window goes on after it closes (4.9). A typed command is looked up on a worker, here along a PATH
+# whose first folder is on a server that never answers, so the lookup waits for Windows to give up on it, 10 s or more.
+# The window goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the
+# address bar (control 103) as a key press would arrive, and the close right after it: nothing global. Typed once the
+# list (108) shows the folder's rows: a name typed while the window's first read is still out waits for that read
+# (5.3), and the close drops it, so the process goes at once. So it went on GitHub's ARM machine, which reads Public
+# slower than a PC. The server is picked at random, out of those the self-test doesn't ask: for half a minute after
+# Windows gives up on one, it answers for that one at once, and a run of these checks just before would have it so.
+# Begun first, with a copy of its own (its own settings and notes beside it), and judged last: the checks between run
+# while it waits on that server.
+$lateDir = Join-Path $dir 'late'
+New-Item -ItemType Directory $lateDir | Out-Null
+Copy-Item $Exe $lateDir
+$savedPath = $env:PATH
+$env:PATH = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share;" + $env:PATH
+$late = StartQuiet (Join-Path $lateDir (Split-Path $Exe -Leaf)) '--tab=C:\Users\Public'
+$env:PATH = $savedPath
+[void](WaitFor { $late.Refresh(); $late.HasExited -or $late.MainWindowTitle -eq 'Public' } 5000)
+$lateWindow = $late.MainWindowHandle
+$rows = 0
+if (-not $late.HasExited) {
+  $rows = WaitFor { [QoqdirHelp]::Ask($lateWindow, 108, 0x1004, 0) } 10000   # LVM_GETITEMCOUNT
+  [QoqdirHelp]::SetItemText($lateWindow, 103, 'qoqdir-no-such-program')
+  [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($lateWindow, 103), 0x0100, [IntPtr]0x0D, [IntPtr]::Zero)   # WM_KEYDOWN, VK_RETURN
+  [void]$late.CloseMainWindow()
+}
+$gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($lateWindow) } 3000
+$afterWindow = [Diagnostics.Stopwatch]::StartNew()
+# A process that doesn't wait for its worker ends within that second.
+$stayed = -not (WaitFor { $late.Refresh(); $late.HasExited } 1000)
+
 $r = TitleAfterStart @('--tab=C:\Users\Public', '-t="c:\users\public"') 'Public' 500
 Check ($r.Title -eq 'Public' -and $r.Tabs -eq 1) `
   "the same folder given twice (--tab=, then -t= with quotes) opens one tab: '$($r.Title)', $($r.Tabs) tab(s)"
@@ -380,35 +411,13 @@ CloseIt $p
 Check ($second -eq 'tea' -and (Select-String -Path $ini -Pattern '^NotesPage=2$' -Quiet)) `
   "with NotesPage=2 in qoqdir.ini it starts on the second note, and keeps that as it closes (shown: '$second')"
 
-# Work started in the window goes on after it closes (4.9). A typed command is looked up on a worker, here along a PATH
-# whose first folder is on a server that never answers, so the lookup waits for Windows to give up on it, 20 s or more.
-# The window goes at once; the process stays until that worker is done, then ends with exit code 0. Posted to the
-# address bar (control 103) as a key press would arrive, and the close right after it: nothing global. Typed once the
-# list (108) shows the folder's rows: a name typed while the window's first read is still out waits for that read
-# (5.3), and the close drops it, so the process goes at once. So it went on GitHub's ARM machine, which reads Public
-# slower than a PC. The server is picked at random, out of those the self-test doesn't ask: for half a minute after
-# Windows gives up on one, it answers for that one at once, and a run of these checks just before would have it so.
-$savedPath = $env:PATH
-$env:PATH = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share;" + $env:PATH
-$p = StartOnPublic
-$env:PATH = $savedPath
-$window = $p.MainWindowHandle
-$rows = 0
-if (-not $p.HasExited) {
-  $rows = WaitFor { [QoqdirHelp]::Ask($window, 108, 0x1004, 0) } 10000   # LVM_GETITEMCOUNT
-  [QoqdirHelp]::SetItemText($window, 103, 'qoqdir-no-such-program')
-  [void][QoqdirHelp]::PostMessage([QoqdirHelp]::GetDlgItem($window, 103), 0x0100, [IntPtr]0x0D, [IntPtr]::Zero)   # WM_KEYDOWN, VK_RETURN
-  [void]$p.CloseMainWindow()
-}
-$gone = WaitFor { -not [QoqdirHelp]::IsWindowVisible($window) } 3000
-$afterWindow = [Diagnostics.Stopwatch]::StartNew()
-# A process that doesn't wait for its worker ends within that second.
-$stayed = -not (WaitFor { $p.Refresh(); $p.HasExited } 1000)
-$ended = $p.WaitForExit(120000)
+# The command typed just before its window closed (begun first, below): the process ended by itself once Windows gave
+# up on that server.
+$ended = $late.WaitForExit(120000)
 $lived = $afterWindow.ElapsedMilliseconds
-if (-not $ended) { $p.Kill(); [void]$p.WaitForExit(5000) }
-Check ($gone -and $stayed -and $ended -and $p.ExitCode -eq 0) `
-  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($p.ExitCode); typed with $rows rows shown, the process went $lived ms after its window)"
+if (-not $ended) { $late.Kill(); [void]$late.WaitForExit(5000) }
+Check ($gone -and $stayed -and $ended -and $late.ExitCode -eq 0) `
+  "a command typed just before the window closes is still looked for after it, and then the process ends by itself (window gone: $gone, stayed: $stayed, ended: $ended, exit code $($late.ExitCode); typed with $rows rows shown, the process went $lived ms after its window)"
 
 # A folder it can't write to, as Program Files is for most users: only adding files and folders is denied
 # (to you, by your SID), so it can still start.
