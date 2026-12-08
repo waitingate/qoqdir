@@ -1161,20 +1161,12 @@ that is on a monitor.
 - Files and folders from several folders can be picked, and then moved or
   copied into one folder at once: one trip to the target folder instead of one
   from each place.
-- "Pick" on the right-click menu of files picks the selection, and files
-  dragged onto the status bar (from the list, the tree or Explorer) are picked
-  too. Picking moves and copies nothing: it keeps where each item is, by
-  Windows' shell ID, each once (the same path in other letter case is the same
-  item). The drag is answered as a link, so its source keeps the files.
+- "Pick" on the right-click menu of files picks the selection. Picking moves
+  and copies nothing: it keeps where each item is, by Windows' shell ID, each
+  once (the same path in other letter case is the same item).
 - While items are picked, the status bar has a part of its own at its right
   end: "3 items picked" ("1 item picked"). With none picked there is no such
   part, and the status bar is as it was.
-- Pressed and moved, that part drags the picked items out, from wherever each
-  is, to a folder in the list, the tree, a tab, Explorer or the desktop.
-  Dropped there, Windows asks with its menu (Copy here, Move here, Create
-  shortcuts here), in Explorer as in Qoqdir's list (5.8), so nothing moves
-  unasked. Once they are dropped none are picked. Esc during the drag, a
-  place that takes nothing, or Cancel in that menu leaves them picked.
 - "Move picked items here" and "Copy picked items here" on a folder's
   empty-space menu put them into that folder with Windows' copy engine: its
   progress, its questions about names taken, and its undo. It works on a
@@ -1185,13 +1177,11 @@ that is on a monitor.
   when the menu closes (a load landed meanwhile) gets nothing. The menu has
   these, and "Clear picked items", only while some are picked: otherwise it
   is as it was.
-- A click on "3 items picked", with either button, opens a menu: the items
-  (20 at most, "and 5 more" after them), each with its folder, one chosen
-  showing it in its folder; then "Move here" and "Copy here" (into the folder
-  shown) and "Clear picked items".
+- A click on "3 items picked", with either button, opens a menu: "Move here"
+  and "Copy here" (into the folder shown as it opens) and "Clear picked items".
 - They last while the window is open: nothing is written to disk, and each
-  window has its own. Listing them and dragging them out ask no disk or
-  server: they are kept by their shell IDs (4.1).
+  window has its own. Picking them asks no disk or server: they are kept by
+  their shell IDs (4.1).
 
 ## 6. Out of scope
 
@@ -1695,27 +1685,16 @@ result:
     caret and first line in view as they were. Asked as by a resting mouse,
     the strip's tooltip says a note's first line (one of 70 characters cut to
     60 and "…", its tab's name shorter still), "Empty note" and "New note". A
-    line of one note gets the variables set in another. Picked items (5.13): a
-    file picked as Pick picks the selection, and two dropped on the status
-    bar's drop target, one of them picked already, make two picked, counted at
-    its right end as "2 items picked"; the drop is answered as a link, the
-    files stay where they are, and while picked items are dragged out a drop
-    there is refused. A Move or Copy of them that Windows' copy engine gave up
-    (its worker's reply, the test's: the engine's box would wait) leaves them
-    picked. With their menu open, as it listed them, a Move of the first that
-    ends takes it away: the second item the menu listed, chosen then, is shown
-    in its folder (read by its place in the list as it is now, it was the
-    wrong one, or one past the end). Copy picked items here copies both, from
-    two folders, into the folder shown, on a worker, and then none are picked
-    and the right
-    end is gone; chosen for a folder no longer shown, it copies nothing there.
-    Move picked items here moves them. What their drag carries, dropped on the
-    list's drop target with Ctrl held, as Windows ends a drag there, puts
-    copies of both, from two folders, into the folder shown and counts as
-    taken (Windows told to copy within the drop: on a thread of its own it
-    could still be copying when the next step takes the folders away); a drag
-    that only left counts as none (a real drag, with the mouse, is checked by
-    hand, 7.6). Read through Windows' accessibility interface,
+    line of one note gets the variables set in another. Picked items (5.13):
+    files picked as Pick picks them, one of them twice, make two picked,
+    counted at the status bar's right end as "2 items picked", and the files
+    stay where they are. A Move or Copy of them that Windows' copy engine gave
+    up (its worker's reply, the test's: the engine's box would wait) leaves
+    them picked. Copy picked items here copies both, from two folders, into
+    the folder shown, on a worker, and then none are picked and the right end
+    is gone; their menu's Copy here, opened on a folder no longer shown,
+    copies nothing there. Move picked items here moves them. Read through
+    Windows' accessibility interface,
     as a screen reader reads them, the notes' tabs give their names ("1", "+")
     and the status bar gives "2 items picked".
 60. With `Bookmarks\one` shown in the list and open in the tree, a folder
@@ -2080,14 +2059,12 @@ Note what goes wrong, with the step:
    one to the other and back redraws at each one's scale, sharp. Closed on the
    second and started again, it opens there; with that monitor unplugged, on
    one that is there.
-6. Picked items (5.13): two files picked in two folders (right-click, Pick),
-   then "2 items picked" dragged from the status bar to a folder in Explorer:
-   Windows asks with its menu, and with Move here both are there and the
-   status bar's right end goes. Picked again and dragged to Qoqdir's list,
-   Cancel in Windows' menu leaves them picked, and so does Esc during a drag.
-   A click on the part lists them; one chosen is shown in its folder. The
-   folder's empty-space menu has Move, Copy and Clear picked items while some
-   are picked, and none of them after Clear.
+6. Picked items (5.13): two files picked in two folders (right-click, Pick)
+   show "2 items picked"; a click on it gives Move here, Copy here and Clear
+   picked items, and Move here puts both into the folder shown and the
+   status bar's right end goes. The folder's empty-space menu has Move, Copy
+   and Clear picked items while some are picked, and none of them after
+   Clear.
 7. The focus back: with the focus in the filter box, another window clicked and
    then Qoqdir's again, the focus is in the filter box (4.6).
 8. 10,000 files (a copy of a folder of that many): all selected, the right-click

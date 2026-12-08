@@ -1141,34 +1141,6 @@ std::vector<Pidl> itemIds(IDataObject* data, std::vector<std::wstring>& names) {
 }
 
 namespace {
-class PickDrop final : public Unknown<IDropTarget> {
-public:
-    PickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse)
-        : take_(std::move(take)), refuse_(std::move(refuse)) {}
-    HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
-        takes_ = data && !refuse_() && (data->QueryGetData(&ids_) == S_OK || data->QueryGetData(&files_) == S_OK);
-        return DragOver(keys, pt, effect);
-    }
-    HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override {
-        DWORD link = *effect & DROPEFFECT_LINK;
-        *effect = !takes_ ? DROPEFFECT_NONE : link ? link : *effect & DROPEFFECT_COPY;
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE DragLeave() override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD keys, POINTL pt, DWORD* effect) override {
-        DragOver(keys, pt, effect);
-        if (*effect != DROPEFFECT_NONE) take_(data);
-        return S_OK;
-    }
-
-private:
-    std::function<void(IDataObject*)> take_;
-    std::function<bool()> refuse_;
-    FORMATETC ids_{CLIPFORMAT(RegisterClipboardFormatW(CFSTR_SHELLIDLIST)), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-    FORMATETC files_{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
-    bool takes_ = false;   // the drag over it carries files
-};
-
 // The items, from wherever each is, as one array: made from their IDs, it asks no disk or server.
 Com<IShellItemArray> itemArray(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
     Com<IShellItemArray> items;
@@ -1176,47 +1148,7 @@ Com<IShellItemArray> itemArray(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
         SHCreateShellItemArrayFromIDLists(UINT(ids.size()), const_cast<PCIDLIST_ABSOLUTE*>(ids.data()), items.put());
     return items;
 }
-
-// What the target of a drop says it did, as Windows' folders tell the drag's data: a move made on one disk is no
-// effect to the source (it has nothing left to delete), but a move all the same.
-DWORD performed(IDataObject* data) {
-    FORMATETC fmt{CLIPFORMAT(RegisterClipboardFormatW(CFSTR_LOGICALPERFORMEDDROPEFFECT)), nullptr, DVASPECT_CONTENT, -1,
-                  TYMED_HGLOBAL};
-    STGMEDIUM med{};
-    DWORD effect = DROPEFFECT_NONE;
-    if (FAILED(data->GetData(&fmt, &med))) return effect;
-    if (auto* p = GlobalSize(med.hGlobal) >= sizeof effect ? static_cast<const DWORD*>(GlobalLock(med.hGlobal)) : nullptr) {
-        effect = *p;
-        GlobalUnlock(med.hGlobal);
-    }
-    ReleaseStgMedium(&med);
-    return effect;
-}
 }  // namespace
-
-Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse) {
-    return Com<IDropTarget>::adopt(new PickDrop(std::move(take), std::move(refuse)));
-}
-
-Com<IDataObject> itemsObject(const std::vector<PCIDLIST_ABSOLUTE>& ids) {
-    Com<IShellItemArray> items = itemArray(ids);
-    Com<IDataObject> obj;
-    if (items) items->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(obj.put()));
-    return obj;
-}
-
-bool dropTaken(IDataObject* data, DWORD effect) {
-    return effect != DROPEFFECT_NONE || performed(data) != DROPEFFECT_NONE;
-}
-
-bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids) {
-    Com<IDataObject> obj = itemsObject(ids);
-    DWORD effect = DROPEFFECT_NONE;
-    return obj &&
-           SHDoDragDrop(owner, obj.get(), nullptr, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK, &effect) ==
-               DRAGDROP_S_DROP &&
-           dropTaken(obj.get(), effect);
-}
 
 bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::wstring& dir, bool move) {
     Com<IShellItemArray> items = itemArray(ids);

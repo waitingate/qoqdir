@@ -1338,23 +1338,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(dir, Nav::New);
         },
         [=, this] { return at(dir) && strip(1, 0) && notesFile().empty(); });
-    // Picked items (5.13). A file is picked as Pick on its menu picks the list's selection; the others are dropped on
-    // the status bar, through its drop target.
-    auto dropToPick = [this](const std::wstring& file) {   // what the status bar's drop target answers
-        Com<IDataObject> data = dataObject(wnd_, file);
-        DWORD effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
-        POINTL pt{};
-        pickDrop_->DragEnter(data.get(), MK_LBUTTON, pt, &effect);
-        if (effect) pickDrop_->Drop(data.get(), 0, pt, &effect);
-        else pickDrop_->DragLeave();
-        return effect;
-    };
+    // Picked items (5.13), picked as Pick on a file's menu picks: what the list's selection, or a path's, carries.
+    auto pickFile = [this](const std::wstring& file) { pick(dataObject(wnd_, file).get()); };
     auto pickedSays = [this] {   // the status bar's right end, "" while it has none
         wchar_t text[64] = {};
         if (SendMessageW(status_, SB_GETPARTS, 0, 0) == 3) SendMessageW(status_, SB_GETTEXTW, 2, LPARAM(text));
         return std::wstring(text);
     };
-    auto pickAnswers = std::make_shared<std::pair<DWORD, DWORD>>();   // to a drop, and to one while they are out
     // Each with bytes and a time of its own, which a copy or a move must keep.
     auto pickTimes = std::make_shared<std::pair<FILETIME, FILETIME>>();
     auto pickedOnDisk = [=](const std::wstring& folder) {
@@ -1372,20 +1362,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             CreateDirectoryW(path(L"pickmoved").c_str(), nullptr);
         },
         [=] { return listed(L"pick1.txt") && listed(L"picked"); });
-    add(L"files picked, by Pick on their menu or dropped on the status bar, are picked once each and counted at its "
-        L"right end; they stay where they are (5.13)",
+    add(L"files picked by Pick on their menu are picked once each and counted at the status bar's right end; they stay "
+        L"where they are (5.13)",
         [=, this] {
             list_.select({L"pick1.txt"}, L"pick1.txt");
             pick(dataObject(wnd_, dir, list_.selectedItems()).get());   // as Pick does
-            pickAnswers->first = dropToPick(path(L"sub\\pick2.txt"));
-            dropToPick(path(L"pick1.txt"));   // again
-            pickedOut_ = true;   // as while they are dragged out: their own drag comes over the status bar
-            pickAnswers->second = dropToPick(path(L"file1.txt"));
-            pickedOut_ = false;
+            pickFile(path(L"sub\\pick2.txt"));
+            pickFile(path(L"pick1.txt"));   // again
         },
         [=, this] {
-            return picked_.size() == 2 && pickedSays() == L"2 items picked" && pickAnswers->first == DROPEFFECT_LINK &&
-                   pickAnswers->second == DROPEFFECT_NONE && exists(path(L"pick1.txt")) &&
+            return picked_.size() == 2 && pickedSays() == L"2 items picked" && exists(path(L"pick1.txt")) &&
                    exists(path(L"sub\\pick2.txt"));
         });
     add(L"a screen reader is given the notes' tabs by name and the status bar's \"2 items picked\" (5.12, 5.13)", nullptr,
@@ -1421,31 +1407,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             post(wnd_, WM_APP_PUT, 0, std::make_unique<PutDone>(PutDone{names}));
         },
         [=, this] { return !putting_ && picked_.size() == 2 && pickedSays() == L"2 items picked"; });
-    // Their menu lists them as it opens; a Move or Copy that ends while it is up (its reply, played) takes some away.
-    // An item chosen then is the one the menu listed, not the one now in its place (5.13).
-    auto listedPicks = std::make_shared<std::vector<std::wstring>>();
-    add(L"(their menu open, as it listed them, when a Move of the first ends)",
-        [=, this] {
-            listedPicks->clear();
-            for (const PickedItem& item : picked_) listedPicks->push_back(item.name);
-            putting_ = true;
-            post(wnd_, WM_APP_PUT, 1, std::make_unique<PutDone>(PutDone{{listedPicks->front()}}));
-        },
-        [=, this] { return !putting_ && picked_.size() == 1 && listedPicks->size() == 2; });
-    add(L"the second item their menu listed, chosen once a Move took the first, is shown in its folder (5.13)",
-        [=, this] { pickedChoice(2, *listedPicks, list_.dir()); },
-        [=, this] {
-            const std::wstring& second = listedPicks->at(1);
-            return at(parentPath(second)) && list_.selectedNames() == std::vector<std::wstring>{leafName(second)};
-        });
-    add(L"(the first picked again)", [=, this] { dropToPick(listedPicks->front()); },
-        [=, this] { return picked_.size() == 2; });
     add(L"(the folder picked shown)", [=, this] { open(path(L"picked"), Nav::New); },
         [=, this] { return at(path(L"picked")); });
+    // Their menu takes the folder shown as it opens: one shown since (a load landed while it was up) gets nothing.
     add(L"Copy picked items here copies them into the folder shown, with Windows' copy engine on a worker; then none "
         L"are picked, and the status bar's right end goes. A folder no longer shown gets nothing (5.13)",
         [=, this] {
-            putPicked(false, path(L"pickmoved"));   // chosen there, and another folder shown since
+            pickedChoice(1002, path(L"pickmoved"));   // their menu's Copy here, opened there, another folder shown since
             putPicked(false, path(L"picked"));
         },
         [=, this] {
@@ -1457,62 +1425,22 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"pickmoved")); });
     add(L"Move picked items here moves them there, from both their folders (5.13)",
         [=, this] {
-            for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) dropToPick(path(file));
+            for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) pickFile(path(file));
             putPicked(true, path(L"pickmoved"));
         },
         [=, this] {
             return pickedOnDisk(L"pickmoved") && !exists(path(L"pick1.txt")) && !exists(path(L"sub\\pick2.txt")) &&
                    picked_.empty();
         });
-    // Their drag out, as Windows ends it on a folder: what it carries dropped on the list's drop target. Ctrl held, as a
-    // plain drag there would ask with Windows' menu (5.8). The mouse that moves a real one is the user's (7.6).
-    add(L"(the folder dragto shown)",
-        [=, this] {
-            CreateDirectoryW(path(L"dragto").c_str(), nullptr);
-            open(path(L"dragto"), Nav::New);
-        },
-        [=, this] { return at(path(L"dragto")); });
-    auto dragTaken = std::make_shared<std::pair<bool, bool>>();   // a drag that left, and one dropped
-    add(L"the picked items' drag carries them from both their folders: dropped on the list with Ctrl held, copies of "
-        L"both arrive and the drop counts as taken, while a drag that left counts as none (5.13)",
-        [=, this] {
-            for (const wchar_t* file : {L"picked\\pick1.txt", L"pickmoved\\pick2.txt"}) dropToPick(path(file));
-            std::vector<PCIDLIST_ABSOLUTE> ids;
-            for (const PickedItem& item : picked_) ids.push_back(item.id.get());
-            Com<IDataObject> data = itemsObject(ids);
-            if (!data) return noData();
-            // The copy done within Drop: on a thread of Windows' own, as a real drag has it, it could still be going
-            // when the next step takes its folders away, and Windows would ask about them with a box of its own.
-            Com<IDataObjectAsyncCapability> async;
-            bool within = SUCCEEDED(data->QueryInterface(IID_PPV_ARGS(async.put()))) &&
-                          SUCCEEDED(async->SetAsyncMode(FALSE));
-            selfTest_->note = within ? L"copied within the drop" : L"Windows may copy on a thread of its own";
-            RECT list = rectOf(list_.hwnd());
-            POINTL pt{(list.left + list.right) / 2, (list.top + list.bottom) / 2};
-            DWORD effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
-            listDrop_->DragEnter(data.get(), MK_LBUTTON | MK_CONTROL, pt, &effect);
-            listDrop_->DragLeave();
-            dragTaken->first = dropTaken(data.get(), DROPEFFECT_NONE);
-            effect = DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK;
-            listDrop_->DragEnter(data.get(), MK_LBUTTON | MK_CONTROL, pt, &effect);
-            listDrop_->Drop(data.get(), MK_CONTROL, pt, &effect);
-            dragTaken->second = dropTaken(data.get(), effect);
-        },
-        [=, this] {
-            return !dragTaken->first && dragTaken->second && exists(path(L"dragto\\pick1.txt")) &&
-                   exists(path(L"dragto\\pick2.txt"));
-        });
     add(L"(the picked files and their folders gone, back to the test folder)",
         [=, this] {
             for (const wchar_t* file : {L"pick1.txt", L"sub\\pick2.txt"}) DeleteFileW(path(file).c_str());
-            for (const wchar_t* folder : {L"picked", L"pickmoved", L"dragto"}) deleteTree(path(folder));
+            for (const wchar_t* folder : {L"picked", L"pickmoved"}) deleteTree(path(folder));
             clearPicked();
             open(dir, Nav::New);
             SetFocus(list_.hwnd());
         },
-        [=, this] {
-            return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")) && !exists(path(L"dragto"));
-        });
+        [=, this] { return at(dir) && !exists(path(L"picked")) && !exists(path(L"pickmoved")); });
     // In the list, as the user types there. The steps before end with Windows' copy engine, whose progress window can
     // give the focus to the window's frame as it closes, after the step that put it in the list: twice the keys went
     // nowhere then ("typed elsewhere"). The note says where the focus was, and the item the filter left focused.
@@ -2498,7 +2426,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             row0 = rowHeight_;
             col0 = list_.columnWidths()[0];
             GetWindowRect(wnd_, &at0);
-            dropToPick(path(L"file1.txt"));   // so the status bar has that part
+            pickFile(path(L"file1.txt"));   // so the status bar has that part
             RECT bigger{at0.left, at0.top, at0.left + (at0.right - at0.left) * 4 / 3, at0.top + (at0.bottom - at0.top) * 4 / 3};
             dpiChange(dpi0 * 4 / 3, bigger);
         },

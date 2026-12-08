@@ -191,17 +191,6 @@ Com<IDropTarget> newTextDrop(std::function<void(const std::wstring&)> take);
 // The shell IDs of the items a data object carries (a drag's, or the selection's), as Windows reads them, and their
 // parsing names (their paths, where they have one) in 'names'.
 std::vector<Pidl> itemIds(IDataObject* data, std::vector<std::wstring>& names);
-// Picks the files dragged onto the status bar: 'take' gets the drag's data. A link where the drag allows one, else a
-// copy, never a move: picking keeps only where they are. A drag that 'refuse' says no to (their own) is refused.
-Com<IDropTarget> newPickDrop(std::function<void(IDataObject*)> take, std::function<bool()> refuse);
-// The items, from wherever each is, as one data object: what a drag of them carries.
-Com<IDataObject> itemsObject(const std::vector<PCIDLIST_ABSOLUTE>& ids);
-// Whether a drop of 'data' that returned 'effect' was taken: Cancel in Windows' menu (Copy here, Move here...) is a
-// drop too, and takes nothing, while a move on one disk returns no effect but says in the data that it moved them.
-bool dropTaken(IDataObject* data, DWORD effect);
-// Drags items out of the window, from wherever each is: true when they were dropped somewhere and taken, not when Esc
-// ended the drag or nothing under the mouse took them.
-bool dragItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids);
 // Moves or copies them into the folder 'dir' with Windows' copy engine: its progress, questions about names taken, and
 // undo. True when none of it was given up (Cancel or Skip).
 bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::wstring& dir, bool move);

@@ -280,16 +280,13 @@ private:
         std::wstring name;   // its parsing name: its path, where it has one
     };
     std::vector<PickedItem> picked_;
-    Com<IDropTarget> pickDrop_;     // files dropped on the status bar are picked
-    bool pickedOut_ = false;        // they are being dragged out: none of them is picked again
     bool putting_ = false;          // a Move or Copy of them is on its way: no second one meanwhile
     void pick(IDataObject* data);
     void putPicked(bool move, const std::wstring& dir);   // Move or Copy picked items here, 'dir' shown as it was chosen
     void clearPicked();
     void showPicked();              // "3 items picked" at the status bar's right end, or no such part
-    void pickedMenu(POINT screenPt);   // a click on that: what is picked, and what can be done with it
-    // What that menu chose, done with what it listed and the folder shown as it opened.
-    void pickedChoice(UINT id, const std::vector<std::wstring>& listed, const std::wstring& dir);
+    void pickedMenu(POINT screenPt);   // a click on that: what can be done with them
+    void pickedChoice(UINT id, const std::wstring& dir);   // what that menu chose, into the folder shown as it opened
     int dropTab_ = -1;              // tab highlighted during a drag
     std::vector<std::wstring> tabTexts_;   // the names the tab bar shows (showTabs), and at what width
     int tabWidth_ = 0;

@@ -109,10 +109,10 @@ another letter.
   logs where it is stuck (often inside another program's shell extension), and
   then goes on.
 - It gathers files from several folders. Right-click files and choose Pick, in
-  as many folders as you like, or drop them onto the status bar; its right end
-  then says "3 items picked". Go to the target folder once and drag that text
-  into it, or right-click its empty space: Move picked items here. Picking
-  copies nothing; it only remembers where the files are.
+  as many folders as you like; the status bar's right end then says "3 items
+  picked". Go to the target folder once and click that text, or right-click
+  its empty space: Move picked items here. Picking copies nothing; it only
+  remembers where the files are.
 - It leaves nothing behind. Everything it writes is next to the exe, except a
   crash log. So it runs from a flash drive, and puts nothing in the registry or
   in AppData.
