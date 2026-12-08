@@ -1815,6 +1815,7 @@ void App::deleteSelection(bool permanently) {
     // Delete meanwhile acts on nothing (4.6). The reply selects that item once the folder is read again. Closing the
     // window doesn't stop it (4.9, holdProcess).
     list_.select({}, v.focus);
+    ++deletesStarted_;
     inBackground([wnd = wnd_, dir, items, permanently, visit = list_.visit(), v = std::move(v),
                   hold = holdProcess()]() mutable {
         bool ok = deleteItems(wnd, dir, items, permanently);

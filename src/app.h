@@ -388,6 +388,7 @@ private:
     int propertiesAsked_ = 0;   // Alt+Enters that got as far as asking Windows for the properties (self-test)
     int linksDone_ = 0;   // replies about shortcuts opened with other items, done with (self-test)
     int newFoldersDone_ = 0;   // New folder's replies, done with (self-test)
+    int deletesStarted_ = 0;   // Delete's workers started (self-test)
     int bookmarksDone_ = 0;   // Bookmark this folder's replies, done with (self-test)
     int tabSavesDone_ = 0;    // Ctrl+S's replies, done with (self-test)
     int tabReadsDone_ = 0;    // Ctrl+O's replies, done with (self-test)

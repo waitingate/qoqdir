@@ -6012,7 +6012,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             for (const std::wstring& typed : {name + L" ", name + L".", name + L" .", L'"' + name + L'"'})
                 *strayRan = runCommand(wnd_, typed, dir) || *strayRan;
         },
-        [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
+        [=, this] { return !*strayRan && fileText(said).empty(); });
     // A shortcut to that program is a document, and one that opens with no window to show.
     add(L"a document's name of two words, typed with a space after it, still opens (5.3)",
         [=, this] {
@@ -6092,8 +6092,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         SendMessageW(notes_, EM_SETSEL, 0, 0);
         selfTestKey(VK_RETURN, true);
     };
-    auto quiet = [=, this] { return GetTickCount64() - selfTest_->startTick >= 1500 && fileText(said).empty(); };
-    // A line refused before it could run: no command was started for it. Known at once, where quiet() waits to see.
+    // Its read back, and nothing started: a line that names a file asks once that read is in, and "Not opened" is
+    // said exactly when nothing is opened.
+    auto quiet = [=, this] { return idle() && fileText(said).empty(); };
+    // A line refused before it could run: no command was started for it. Known at once, without a read to wait for.
     auto turnedAway = [=, this] { return commands_ == *commandsBefore && fileText(said).empty(); };
     // Asked once: that question, about that line.
     auto askedOf = [=](const std::wstring& question, const std::wstring& line) {
@@ -6153,7 +6155,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(notes_, EM_SETSEL, 0, 0);
             onKey({WM_KEYDOWN, VK_RETURN, notes_, true, false, false, true});   // a repeat, as Windows sends one
         },
-        [=, this] { return GetTickCount64() - selfTest_->startTick >= 1000 && at(dir) && asked->empty(); });
+        [=, this] { return at(dir) && asked->empty(); });
     add(L"a line that is a file's path asks before the file is opened, and with a no it is not (5.12)",
         [=, this] { noteLine(path(kProbe), 0); },
         [=, this] { return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened"; });
@@ -6337,7 +6339,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             DeleteFileW(said.c_str());
             *strayRan = runCommand(wnd_, L"bad.exe probe.lnk", dir);
         },
-        [=, this] { return GetTickCount64() - selfTest_->startTick >= 2000 && !*strayRan && fileText(said).empty(); });
+        [=, this] { return !*strayRan && fileText(said).empty(); });
     removeListed(L"(remove that program)", L"bad.exe");
     removeListed(L"(and that shortcut)", L"bad.exe probe.lnk");
     // A command runs in the folder shown, and with none shown in the home folder, as Ctrl+` opens there: Windows would
@@ -6505,16 +6507,20 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { goTo(L"data."); },
         [=, this] { return idle() && samePath(tab().path, endsNamed + L"\\data.") && listed(L"in_data_period.txt"); });
     add(L"(back to that folder)", [=, this] { open(ends, Nav::New); }, [=, this] { return at(ends); });
+    // A name Windows can't take is turned away before a worker starts (deleteSelection) or anything is renamed
+    // (WM_APP_RENAME): once the status bar says why, nothing follows, so these steps need not wait to see.
+    auto deletesThen = std::make_shared<int>(0);
     add(L"Delete on a file whose name ends in a period leaves both it and the file without the period, and the status "
         L"bar says why (5.4)",
         [=, this] {
             setMessage(L"");
             focusRow(L"report.");
+            *deletesThen = deletesStarted_;
             selfTestKey(VK_DELETE);
         },
         [=, this] {
             bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
-            return GetTickCount64() - selfTest_->startTick >= 1500 && both &&
+            return deletesStarted_ == *deletesThen && both &&
                    message() == L"Windows can't take a name that ends in a period or a blank";
         });
     // Rename and Cut go through Windows too, which would act on "report", or fail halfway.
@@ -6527,7 +6533,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             bool both = exists(ends + L"\\report") && exists(endsNamed + L"\\report.");
-            return GetTickCount64() - selfTest_->startTick >= 1500 && both && !exists(ends + L"\\renamed") &&
+            return both && !exists(ends + L"\\renamed") &&
                    !list_.renaming() && message() == L"Windows can't take a name that ends in a period or a blank";
         });
     add(L"...and Ctrl+X on it cuts nothing (5.4)",
@@ -6558,22 +6564,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             setMessage(L"");
             focusRow(L"CON");
+            *deletesThen = deletesStarted_;
             selfTestKey(VK_DELETE);
         },
         [=, this] {
             selfTest_->note = message();
-            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") && deviceSaid(L"CON");
+            return deletesStarted_ == *deletesThen && exists(endsNamed + L"\\CON") && deviceSaid(L"CON");
         });
     add(L"...and Delete on it with another file deletes neither (5.4)",
         [=, this] {
             setMessage(L"");
             SetFocus(list_.hwnd());
             list_.select({L"CON", L"report"}, L"report");
+            *deletesThen = deletesStarted_;
             selfTestKey(VK_DELETE);
         },
         [=, this] {
             selfTest_->note = message();
-            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") &&
+            return deletesStarted_ == *deletesThen && exists(endsNamed + L"\\CON") &&
                    exists(ends + L"\\report") && deviceSaid(L"CON");
         });
     add(L"...and a new name typed for CON, with Enter, renames nothing (5.4)",
@@ -6585,8 +6593,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             selfTest_->note = message();
-            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(endsNamed + L"\\CON") &&
-                   !exists(ends + L"\\console") && !list_.renaming() && deviceSaid(L"CON");
+            return exists(endsNamed + L"\\CON") && !exists(ends + L"\\console") && !list_.renaming() &&
+                   deviceSaid(L"CON");
         });
     add(L"...and Ctrl+X on com1 cuts nothing (5.4)",
         [=, this] {
@@ -7376,14 +7384,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return at(path(L"trail ")) && listed(L"inside.txt") && stall < 100;
         });
     add(L"(back)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
+    auto blankDeletes = std::make_shared<int>(0);   // turned away before a worker starts, as for a period
     add(L"Delete on a file whose name ends in a blank leaves it, and the status bar says why (5.4)",
         [=, this] {
             setMessage(L"");
             focusRow(L"end ");
+            *blankDeletes = deletesStarted_;
             selfTestKey(VK_DELETE);
         },
         [=, this] {
-            return GetTickCount64() - selfTest_->startTick >= 1500 && exists(L"\\\\?\\" + path(L"end ")) &&
+            return deletesStarted_ == *blankDeletes && exists(L"\\\\?\\" + path(L"end ")) &&
                    message() == L"Windows can't take a name that ends in a period or a blank";
         });
     add(L"(remove them)",
