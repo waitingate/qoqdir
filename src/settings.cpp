@@ -109,7 +109,7 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     for (int i = 0; i < 4; ++i) {
         // Below zero or wider than any screen, a width is a damaged file's (5.11): the list would take -1 as an
         // order to fit the column to its text, and has none yet.
-        int width = iniNumber(L"Column" + std::to_wstring(i), defaults[i]);
+        int width = iniNumber(L"Column" + digits(i), defaults[i]);
         widths.push_back(scale(width >= 0 && width <= 10000 ? width : defaults[i], dpi_));
     }
     list_.setColumnWidths(widths);
@@ -136,7 +136,7 @@ void App::saveSettings() {
     // Only what differs from the file as it is now, which another window may have written since this one started.
     std::map<std::wstring, std::wstring> onDisk = readIniSection(ini_);
     auto number = [&](const std::wstring& key, int value) {
-        std::wstring text = std::to_wstring(value);
+        std::wstring text = digits(value);
         auto found = onDisk.find(toLower(key));
         if (found == onDisk.end() || found->second != text)
             WritePrivateProfileStringW(L"Window", key.c_str(), text.c_str(), ini_.c_str());
@@ -165,5 +165,5 @@ void App::saveSettings() {
     number(L"SortAscending", list_.sortAscending() ? 1 : 0);
     std::vector<int> widths = list_.columnWidths();
     for (size_t i = 0; i < widths.size(); ++i)
-        number(L"Column" + std::to_wstring(i), unscale(widths[i], dpi_));
+        number(L"Column" + digits(i), unscale(widths[i], dpi_));
 }

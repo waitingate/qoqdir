@@ -105,6 +105,16 @@ int main(int argc, char** argv) {
     if (argc > 1 && strcmp(argv[1], "--parent") == 0) {   // the parent-process test below: started by this program
         return parentProcessName() == toLower(leafName(exePath())) ? 0 : 5;
     }
+    // digits: what std::to_wstring writes, for every kind of whole number the program gives it.
+    CHECK_EQ(digits(0), std::to_wstring(0));
+    CHECK_EQ(digits(-7), std::to_wstring(-7));
+    CHECK_EQ(digits(INT_MIN), std::to_wstring(INT_MIN));
+    CHECK_EQ(digits(INT_MAX), std::to_wstring(INT_MAX));
+    CHECK_EQ(digits(size_t(0)), std::to_wstring(size_t(0)));
+    CHECK_EQ(digits(SIZE_MAX), std::to_wstring(SIZE_MAX));
+    CHECK_EQ(digits(DWORD(4294967295u)), std::to_wstring(DWORD(4294967295u)));
+    CHECK_EQ(digits(LLONG_MIN), std::to_wstring(LLONG_MIN));
+
     // parentPath
     CHECK_EQ(parentPath(L"C:\\Users\\me"), L"C:\\Users");
     CHECK_EQ(parentPath(L"C:\\Users"), L"C:\\");

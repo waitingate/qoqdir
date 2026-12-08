@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <type_traits>
 
 #include <shellapi.h>
 
@@ -180,6 +181,19 @@ int rowAfterDeleting(const std::vector<int>& rows, int count);
 // What the shell says about a path (or an extension probe with SHGFI_USEFILEATTRIBUTES): none when it fails.
 std::optional<SHFILEINFOW> fileInfo(const std::wstring& path, DWORD attrs, UINT flags);
 std::string toUtf8(const std::wstring& text);
+// A whole number in plain digits, as std::to_wstring writes it: without the printf that pulls in, 12 KB of the exe.
+template <class N>
+std::wstring digits(N n) {
+    static_assert(std::is_integral_v<N>);
+    wchar_t text[24], *end = text + 24, *at = end;
+    auto u = static_cast<std::make_unsigned_t<N>>(n);
+    if constexpr (std::is_signed_v<N>)
+        if (n < 0) u = static_cast<std::make_unsigned_t<N>>(0) - u;
+    do *--at = wchar_t(L'0' + u % 10); while (u /= 10);
+    if constexpr (std::is_signed_v<N>)
+        if (n < 0) *--at = L'-';
+    return std::wstring(at, end);
+}
 std::wstring toLower(std::wstring s);
 std::wstring extensionOf(const std::wstring& name);  // lower case with the dot, "" if none
 bool isShortcut(const std::wstring& name);           // .lnk or .url

@@ -45,7 +45,7 @@ void App::clearPicked() {
 
 void App::showPicked() {
     layout();   // which gives the status bar its right end, or takes it away
-    std::wstring count = std::to_wstring(picked_.size()) + (picked_.size() == 1 ? L" item picked" : L" items picked");
+    std::wstring count = digits(picked_.size()) + (picked_.size() == 1 ? L" item picked" : L" items picked");
     if (!picked_.empty()) SendMessageW(status_, SB_SETTEXTW, 2, reinterpret_cast<LPARAM>(count.c_str()));
 }
 

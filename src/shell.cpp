@@ -754,7 +754,7 @@ bool saveFolderShortcuts(const std::wstring& dir, const std::vector<std::wstring
     std::vector<std::wstring> lnks;
     bool ok = true;
     for (size_t i = 0; i < folders.size() && ok; ++i) {
-        lnks.push_back(joinPath(dir, std::to_wstring(i + 1) + L" " + shortcutName(folders[i])));
+        lnks.push_back(joinPath(dir, digits(i + 1) + L" " + shortcutName(folders[i])));
         ok = writeFolderShortcut(lnks.back() + L".new", folders[i]);
     }
     // An old shortcut that can't go (read-only) is found before any goes: the save then writes nothing, rather than
@@ -780,7 +780,7 @@ bool bookmarkFolder(const std::wstring& dir, const std::wstring& folder) {
     std::wstring base = shortcutName(folder);   // "<name>.lnk"
     std::wstring stem = base.substr(0, base.size() - 4);
     for (int n = 1; n <= 99; ++n) {
-        std::wstring lnk = joinPath(dir, n == 1 ? base : stem + L" (" + std::to_wstring(n) + L").lnk");
+        std::wstring lnk = joinPath(dir, n == 1 ? base : stem + L" (" + digits(n) + L").lnk");
         // The name is taken before the shortcut is written, which can wait on the folder's server for 10 s and more:
         // a bookmark of another folder with that name meanwhile, from this window or another, takes the next one
         // instead of being written over.

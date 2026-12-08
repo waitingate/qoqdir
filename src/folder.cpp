@@ -826,7 +826,7 @@ std::wstring errorText(DWORD error) {
     FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, error, 0, buf, 512, nullptr);
     std::wstring s = buf;
     while (!s.empty() && (s.back() == L'\n' || s.back() == L'\r' || s.back() == L' ')) s.pop_back();
-    return s.empty() ? L"Error " + std::to_wstring(error) : s;
+    return s.empty() ? L"Error " + digits(error) : s;
 }
 
 std::map<std::wstring, std::wstring> parseIniSection(std::wstring_view text) {

@@ -1295,7 +1295,7 @@ bool App::onKey(const Key& key) {
             std::vector<Item> items = list_.selectedItems();
             if (items.empty() || refused(list_.dir(), items) || !reaches(list_.dir())) return true;
             if (copyToClipboard(wnd_, list_.dir(), items, k == 'X')) {
-                setMessage(std::to_wstring(items.size()) + (k == 'X' ? L" item(s) cut" : L" item(s) copied"));
+                setMessage(digits(items.size()) + (k == 'X' ? L" item(s) cut" : L" item(s) copied"));
             } else {
                 warn(L"Can't put the items on the clipboard");
             }
@@ -1656,7 +1656,7 @@ void App::activate(bool inNewTab) {
         (folder ? dirs : files).push_back(path);
     }
     size_t opened = files.size() + links.size();
-    std::wstring many = L"Open " + std::to_wstring(opened) + L" files?";
+    std::wstring many = L"Open " + digits(opened) + L" files?";
     auto box = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
     int asked = tab().id;   // a reply that comes while it asks (Ctrl+O's saved tabs) may show another tab
     if (opened > kManyAtOnce && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
@@ -1855,7 +1855,7 @@ void App::newFolder() {
                 error = e;
                 break;
             }
-            name = L"New folder (" + std::to_wstring(i) + L")";
+            name = L"New folder (" + digits(i) + L")";
         }
         post(wnd, WM_APP_NEWFOLDER, error, std::make_unique<FolderMade>(FolderMade{visit, std::move(name)}));
     });
@@ -1870,7 +1870,7 @@ void App::copyPaths() {
     if (paths.empty()) return;
     std::wstring text;
     for (const std::wstring& p : paths) text += (text.empty() ? L"\"" : L"\r\n\"") + p + L"\"";
-    if (copyText(wnd_, text)) setMessage(std::to_wstring(paths.size()) + L" path(s) copied");
+    if (copyText(wnd_, text)) setMessage(digits(paths.size()) + L" path(s) copied");
     else warn(L"Can't put the paths on the clipboard");
 }
 
@@ -1885,10 +1885,10 @@ void App::showStatus() {
         bytes += list_.at(row).size;
         ++files;
     }
-    std::wstring s = std::to_wstring(list_.count()) + (list_.count() == 1 ? L" item" : L" items");
-    if (list_.count() != list_.total()) s += L" (of " + std::to_wstring(list_.total()) + L")";
+    std::wstring s = digits(list_.count()) + (list_.count() == 1 ? L" item" : L" items");
+    if (list_.count() != list_.total()) s += L" (of " + digits(list_.total()) + L")";
     if (!rows.empty()) {
-        s += L"     " + std::to_wstring(rows.size()) + L" selected";
+        s += L"     " + digits(rows.size()) + L" selected";
         if (files) s += L"  " + byteSize(bytes);
     }
     SendMessageW(status_, SB_SETTEXTW, 0, reinterpret_cast<LPARAM>(s.c_str()));

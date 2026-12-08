@@ -170,7 +170,7 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole,
     }
     bool many = runs > kManyAtOnce;
     if (!askNotes_ && whole.empty() && !many) return true;
-    std::wstring times = std::to_wstring(runs);
+    std::wstring times = digits(runs);
     std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
                             : runs > 1     ? L"Run this line " + times + L" times, once for each selected item?"
                             : file         ? L"Open this file from the notes?"

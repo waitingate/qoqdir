@@ -153,7 +153,7 @@ void App::showNotesBar() {
     for (int i = 0; i <= count; ++i) {
         int mark = i == count ? 0 : noteMark(i == notePage_ ? shown : notePages_[size_t(i)].text);
         // Blanks after the number make the tab wide enough for the dot: the control sizes each tab by its text.
-        std::wstring name = i == count ? L"+" : std::to_wstring(i + 1) + (mark ? L"    " : L"");
+        std::wstring name = i == count ? L"+" : digits(i + 1) + (mark ? L"    " : L"");
         wchar_t was[16] = {};
         TCITEMW item{};
         item.mask = TCIF_TEXT | TCIF_PARAM;
