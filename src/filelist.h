@@ -110,6 +110,12 @@ private:
     SortKey key_ = SortKey::Name;
     bool asc_ = true;
     COLORREF lineColor_ = CLR_NONE;   // the line under each row (setLineColor)
+    // Where a row's icon and its four cells' texts are, from its top left, for all rows of one paint, and the place of
+    // the first row it drew: asked of the list for each row (LVM_GETSUBITEMRECT, 14 us a call), they were a third of
+    // drawing a page. firstRow_ -1: still to ask.
+    RECT cells_[5]{};
+    RECT firstBounds_{};
+    int firstRow_ = -1;
     HGDIOBJ kernFont_ = nullptr;      // the font the rows were last drawn in, and the pairs it kerns (first << 16 | second)
     std::vector<uint32_t> kerns_;
     int overRow_ = -1;                         // the row a drag is over (dropFolder), or -1

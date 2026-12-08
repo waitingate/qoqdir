@@ -378,16 +378,27 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
     UINT state = cd.nmcd.uItemState;
     bool marked = ListView_GetItemState(lv_, row, LVIS_SELECTED) || row == litRow(), hot = state & CDIS_HOT;
     bool focused = GetFocus() == lv_;
-    RECT bounds{};
-    ListView_GetItemRect(lv_, row, &bounds, LVIR_BOUNDS);
+    if (firstRow_ < 0) {   // the first row of a paint: its place and its cells', asked of the list once (cells_)
+        firstRow_ = row;
+        ListView_GetItemRect(lv_, row, &firstBounds_, LVIR_BOUNDS);
+        ListView_GetSubItemRect(lv_, row, 0, LVIR_ICON, &cells_[0]);
+        for (int col = 0; col < kColumnCount; ++col) ListView_GetSubItemRect(lv_, row, col, LVIR_LABEL, &cells_[col + 1]);
+        for (RECT& cell : cells_) OffsetRect(&cell, -firstBounds_.left, -firstBounds_.top);
+    }
+    RECT bounds = firstBounds_;   // rows are one height apart
+    OffsetRect(&bounds, 0, (row - firstRow_) * (firstBounds_.bottom - firstBounds_.top));
     int look = marked ? (hot ? LISS_HOTSELECTED : focused ? LISS_SELECTED : LISS_SELECTEDNOTFOCUS) : hot ? LISS_HOT : 0;
     bool plain = look && !drawThemePart(lv_, L"ListView", dc, LVP_LISTITEM, look, bounds);   // none: high contrast
     // There Windows' classic colours: the highlight while the list has the focus, else the buttons' (a selection kept
     // in sight, LVS_SHOWSELALWAYS).
     int fill = focused ? COLOR_HIGHLIGHT : COLOR_BTNFACE;
     if (plain && marked) FillRect(dc, &bounds, GetSysColorBrush(fill));
-    RECT icon{};
-    ListView_GetSubItemRect(lv_, row, 0, LVIR_ICON, &icon);
+    auto cellAt = [&](int i) {
+        RECT r = cells_[i];
+        OffsetRect(&r, bounds.left, bounds.top);
+        return r;
+    };
+    RECT icon = cellAt(0);
     int cx = 0, cy = 0;
     ImageList_GetIconSize(systemImageList(), &cx, &cy);
     ImageList_Draw(systemImageList(), iconOf(it), dc, icon.left + (icon.right - icon.left - cx) / 2,
@@ -401,8 +412,7 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
     UINT dpi = GetDpiForWindow(lv_);
     int border = 2 * GetSystemMetricsForDpi(SM_CXBORDER, dpi), edge = 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi);
     for (int col = 0; col < kColumnCount; ++col) {
-        RECT r{};
-        ListView_GetSubItemRect(lv_, row, col, LVIR_LABEL, &r);
+        RECT r = cellAt(col + 1);
         r.left += col ? edge + border : border;
         r.right -= col ? edge + 2 * border : edge;
         if (r.right <= r.left) continue;   // a column too narrow for any text, as Windows draws it
@@ -519,7 +529,10 @@ bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
     case NM_CUSTOMDRAW: {   // each row drawn here, all of it (drawRow)
         auto* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(nm);
         *result = CDRF_DODEFAULT;
-        if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) *result = CDRF_NOTIFYITEMDRAW;
+        if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) {
+            *result = CDRF_NOTIFYITEMDRAW;
+            firstRow_ = -1;   // the rows and columns may have moved since the last paint
+        }
         if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && !windowsDraws && int(cd->nmcd.dwItemSpec) < count()) {
             drawRow(*cd);
             *result = CDRF_SKIPDEFAULT;
