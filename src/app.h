@@ -46,20 +46,13 @@ enum : UINT {
     WM_APP_LOADED = WM_APP + 1, WM_APP_CLOSETAB, WM_APP_RENAME, WM_APP_ICONS, WM_APP_TREE,
     WM_APP_MIDDLECLICK, WM_APP_TABS_SAVED, WM_APP_TABS_READ, WM_APP_PRESSTAB, WM_APP_DRAGTAB, WM_APP_TREE_ICONS,
     WM_APP_BOOKMARKS, WM_APP_NEWWINDOW, WM_APP_BOOKMARKED, WM_APP_DELETED, WM_APP_COMMAND, WM_APP_TERMINAL,
-    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_REACHED, WM_APP_PICKED, WM_APP_PUT, WM_APP_NOTESRAN,
-    WM_APP_CHANGED
+    WM_APP_WANTICONS, WM_APP_LINKS, WM_APP_NEWFOLDER, WM_APP_REACHED, WM_APP_PICKED, WM_APP_PUT, WM_APP_CHANGED
 };
 
 struct CommandDone {   // a typed command's reply from its worker (goToTyped)
     UINT seq;
     Ran ran;
     std::wstring text;   // as typed
-};
-
-struct NotesRan {   // Run all lines' reply from its worker (runNoteLines)
-    std::vector<std::pair<std::wstring, bool>> places;   // the lines' places found, in turn: a folder (true) or a file
-    size_t lines = 0, failed = 0;
-    std::wstring failure;   // the first line's that did not run, for the status bar
 };
 
 struct PutDone {   // Move or Copy picked items here, its reply from its worker (putPicked)
@@ -251,15 +244,13 @@ private:
     bool readNotes();   // from their file: whether it could be read
     void saveNotes();   // to it, if they changed (5.12)
     void openNoteLine();   // Ctrl+Enter in the notes: the caret's line, as if typed in the address bar
-    void runNoteLines();   // Run all lines on their menu: each in turn, nothing waiting, the tab staying (5.12)
-    void notesRan(const NotesRan& ran);   // ...its places opened once its worker found them
     void sortNotes(bool descending);   // the menu's Sort A to Z or Z to A: the selected lines, or all
     std::wstring notesText() const;   // every note, the one shown as the box has it now, as the file keeps them
     void showNote(int note);          // another note in the box (5.12): past the last, a new one
     void showNotesBar();              // the strip over them: a number for each, "+" last, the one shown chosen
     // Asks before a line of the notes runs or opens that; `whole`: what a code makes it work on all of, `runs`: how many
-    // times it runs, `lines`: how many lines `what` holds, one under another (Run all lines, 5.12).
-    bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {}, size_t runs = 1, size_t lines = 1);
+    // times it runs (5.12).
+    bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {}, size_t runs = 1);
 
     // Self-test (selftest.cpp)
     struct SelfTest;

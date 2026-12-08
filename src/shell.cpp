@@ -1247,9 +1247,8 @@ public:
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(*menu, MF_STRING, EM_SETSEL, L"Select All");
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
-        UINT run = GetWindowTextLengthW(notes_) ? MF_STRING : MF_GRAYED;   // notes only read run too, as with Ctrl+Enter
+        UINT run = GetWindowTextLengthW(notes_) ? MF_STRING : MF_GRAYED;   // notes only read run it too (Ctrl+Enter)
         AppendMenuW(*menu, run, kRunNoteLine, L"Run this line\tCtrl+Enter");
-        AppendMenuW(*menu, run, kRunNoteLines, L"Run all lines");
         AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
         UINT sort = readOnly() || !GetWindowTextLengthW(notes_) ? MF_GRAYED : MF_STRING;
         AppendMenuW(*menu, sort, kSortNotes, L"Sort A to Z");

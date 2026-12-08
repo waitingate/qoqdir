@@ -6350,59 +6350,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             RemoveDirectoryW(linked.c_str());   // again, while a tab that showed it still held it
             return tabs_.size() == 1 && at(dir) && !exists(linked) && !exists(linked + L".lnk");
         });
-    // Run this line and Run all lines on the notes' menu (5.12), sent as the menu sends them: the self-test opens none.
-    auto menuDoes = [=, this](WORD id) { SendMessageW(wnd_, WM_COMMAND, id, 0); };
+    // Run this line on the notes' menu (5.12), sent as the menu sends it: the self-test opens no menu.
     add(L"Run this line on the notes' menu does what Ctrl+Enter does: here it goes to the folder on the caret's line "
         L"(5.12)",
         [=, this] {
             notesHold(L"x\r\n" + path(L"sub"), 1);
             SendMessageW(notes_, EM_SETSEL, 2, 2);
-            menuDoes(kRunNoteLine);
+            SendMessageW(wnd_, WM_COMMAND, kRunNoteLine, 0);
         },
         [=, this] { return idle() && at(path(L"sub")) && asked->empty(); });
     add(L"(back)", [=, this] { goBack(); }, [=, this] { return idle() && at(dir); });
-    // Blank lines, and one of a blank and quotes, go nowhere, as with Ctrl+Enter.
-    const std::wstring three = L"sub\r\n\r\n" + probe + L" one\r\n \"\" \r\n" + probe + L" two";
-    const std::wstring threeShown = path(L"sub") + L"\n" + probe + L" one\n" + probe + L" two";
-    add(L"Run all lines on the notes' menu asks once, each line shown as it runs, and with a no runs none (5.12)",
-        [=, this] {
-            writeFile(runs, "");
-            notesHold(three, 0);
-            menuDoes(kRunNoteLines);
-        },
-        [=, this] {
-            return quiet() && askedOf(L"Run these 3 lines from the notes?", threeShown) && message() == L"Not run" &&
-                   tabs_.size() == 1 && fileText(runs).empty();
-        });
-    add(L"...and with a yes the commands start in turn, the folder opens in a background tab, and the tab stays (5.12)",
-        [=, this] {
-            writeFile(runs, "");
-            notesHold(three, 1);
-            menuDoes(kRunNoteLines);
-        },
-        [=, this] {
-            return asked->size() == 1 && message() == L"Ran 3 lines" && tabs_.size() == 2 &&
-                   samePath(tabs_[1].path, path(L"sub")) && active_ == 0 && at(dir) && rowsEnd({L" one", L" two"});
-        }, 20000);
-    add(L"(close that tab)", [=, this] { closeOtherTabs(0); }, [=, this] { return tabs_.size() == 1 && at(dir); });
-    add(L"a line of a program that can't be found is named, and the other still runs (5.12)",
-        [=, this] {
-            writeFile(runs, "");
-            notesHold(L"qqnosuchprogram x\r\n" + probe + L" three", 1);
-            menuDoes(kRunNoteLines);
-        },
-        [=, this] { return message() == L"Ran 1 of 2 lines. Can't find \"qqnosuchprogram x\"" && rowsEnd({L" three"}); },
-        20000);
-    add(L"a line too long for the question stops them all before any runs (5.12)",
-        [=, this] {
-            writeFile(runs, "");
-            notesHold(probe + L" four\r\n" + probe + L" " + std::wstring(500, L'x'), 1);
-            menuDoes(kRunNoteLines);
-        },
-        [=, this] {
-            return quiet() && asked->empty() && fileText(runs).empty() &&
-                   message() == L"Too long to run from the notes: line 2";
-        });
     add(L"(the PATH as it was, and the notes empty)",
         [=, this] {
             SetEnvironmentVariableW(L"PATH", pathBefore->c_str());

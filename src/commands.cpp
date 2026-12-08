@@ -154,123 +154,20 @@ void App::openNoteLine() {
     goToTyped(true);
 }
 
-// Why a line of the notes may not run, or nothing: the question shows it whole and as it is, and asked or not, what
-// the notes show must be what runs (5.12).
-std::wstring whyNotRun(const std::wstring& what) {
-    if (what.size() > 500) return L"Too long to run from the notes";
-    if (hasUnseen(what)) return L"A character in it does not show: not run from the notes";
-    return {};
-}
-
-// Run all lines on the notes' menu (5.12): every line Ctrl+Enter would take, top to bottom, but the tab stays and none
-// waits for the one before; a folder opens in a background tab. All are checked and asked about first, then a worker
-// looks for the places and starts the commands in turn: a dead share or a slow PATH can't hold the window (4.1).
-void App::runNoteLines() {
-    if (loading() && !list_.shows(tab().path)) {   // a subfolder's name would pass for a program's (goToTyped)
-        warn(L"Not run: the folder is still being read");
-        return;
-    }
-    std::wstring dir = terminalFolder();
-    if (refused(dir)) return;
-    struct Line {
-        std::wstring typed;     // as in the notes
-        std::wstring shown{};   // as it runs, in the question
-        bool place = false;     // a folder or file to look for, at `path`
-        std::wstring path{};
-        Filled fill{};          // a command's
-        bool found = true;      // a relative name where no folder is shown names nothing
-    };
-    std::vector<Line> lines;
-    size_t number = 0, size = 0;
-    std::wstring text = windowText(notes_);
-    std::erase(text, L'\n');   // lines end in one character, as the box counts them
-    for (size_t at = 0, end = 0; at <= text.size(); at = end + 1) {
-        end = std::min(text.find(L'\r', at), text.size());
-        ++number;
-        Line l{text.substr(at, end - at)};
-        if (l.typed.find_first_not_of(L" \t\"") == std::wstring::npos) continue;   // goes nowhere, as with Ctrl+Enter
-        auto stop = [&](const std::wstring& why) { warn(why + L": line " + std::to_wstring(number)); };
-        // As goToTyped takes a line: a path here or anywhere is a place, anything else a command.
-        std::wstring typed = expandVars(l.typed);
-        l.path = normalizePath(typed);
-        bool relative = isRelativePath(l.path);
-        if (l.path == L"..") l.path = parentPath(tab().path);
-        else if (!tab().path.empty() && (list_.opensHere(l.path) || relative))
-            l.path = normalizePath(asNamed(joinPath(tab().path, l.path)));
-        l.place = l.path.empty() || isAbsolutePath(l.path);
-        if (l.place) {
-            l.shown = locationText(l.path);
-        } else {
-            l.found = !(relative && tab().path.empty());
-            l.fill = fillCodes(typed, list_.dir(), list_.selectedNames(), knownFolder(FOLDERID_Profile));
-            if (!l.fill.error.empty()) return stop(l.fill.error);
-            l.shown = l.fill.runs[0];
-        }
-        if (std::wstring why = whyNotRun(l.shown); !why.empty()) return stop(why);
-        if (l.fill.runs.size() > 1) l.shown += L"   (the first of " + std::to_wstring(l.fill.runs.size()) + L")";
-        size += l.shown.size() + 1;
-        lines.push_back(std::move(l));
-    }
-    if (lines.empty()) return;
-    if (lines.size() > 30 || size > 3000) {   // more than a question can show
-        warn(L"Too many lines to run at once from the notes");
-        return;
-    }
-    std::wstring shown;
-    for (const Line& l : lines) shown += (shown.empty() ? L"" : L"\n") + l.shown;
-    if (!mayRun(false, shown, {}, 1, lines.size())) return;
-    for (const Line& l : lines)   // one that works on all of a drive or runs over 15 times asks as well, as typed
-        if (!l.place && (l.fill.runs.size() > kManyAtOnce || !l.fill.whole.empty()) &&
-            !mayRun(false, l.fill.runs[0], l.fill.whole, l.fill.runs.size()))
-            return;
-    inBackground([wnd = wnd_, todo = std::move(lines), dir, hold = holdProcess()] {
-        auto ran = std::make_unique<NotesRan>();
-        ran->lines = todo.size();
-        auto fail = [&](const std::wstring& why) {
-            if (!ran->failed++) ran->failure = why;
-        };
-        for (const Line& l : todo) {
-            if (l.place) {
-                DWORD attrs = l.path.empty() ? DWORD(FILE_ATTRIBUTE_DIRECTORY) : GetFileAttributesW(l.path.c_str());
-                if (attrs == INVALID_FILE_ATTRIBUTES) fail(L"Can't find \"" + l.typed + L"\"");
-                else ran->places.emplace_back(l.path, (attrs & FILE_ATTRIBUTE_DIRECTORY) != 0);
-                continue;
-            }
-            Ran how = l.found ? Ran::yes : Ran::no;
-            for (size_t i = 0; i < l.fill.runs.size() && how == Ran::yes; ++i)
-                how = l.fill.used ? runFilled(wnd, l.fill.runs[i], dir, l.fill.plain)
-                      : runCommand(wnd, l.fill.runs[i], dir) ? Ran::yes : Ran::no;
-            if (how == Ran::shell) fail(L"Not run: a shell gets only plain names from a code");
-            else if (how == Ran::no) fail(L"Can't find \"" + l.typed + L"\"");
-        }
-        post(wnd, WM_APP_NOTESRAN, 0, std::move(ran));
-    });
-}
-
-void App::notesRan(const NotesRan& ran) {
-    for (const auto& [place, folder] : ran.places) {
-        if (folder) newTab(place, false);
-        else if (isShortcut(place)) openShortcut(place, true);   // one to a folder: a background tab as well
-        else if (!refused(place)) openFile(wnd_, place);
-    }
-    auto count = [](size_t n) { return std::to_wstring(n) + (n == 1 ? L" line" : L" lines"); };
-    if (!ran.failed) setMessage(L"Ran " + count(ran.lines));
-    else warn(L"Ran " + std::to_wstring(ran.lines - ran.failed) + L" of " + count(ran.lines) + L". " + ran.failure);
-}
-
 // The question before a line of the notes runs or opens a file (the user didn't type it: any program can write their
 // file), and before any line that works on all of a drive or runs more than 15 times (5.12). Whether to go on.
-bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs, size_t lines) {
-    // Several lines were each looked at already (runNoteLines).
-    if (std::wstring why = lines > 1 ? std::wstring() : whyNotRun(what); !why.empty()) {
-        warn(why);
+bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs) {
+    // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
+    // when it doesn't ask: the notes show the line too, and what they show must be what runs.
+    if (what.size() > 500 || hasUnseen(what)) {
+        warn(what.size() > 500 ? L"Too long to run from the notes"
+                               : L"A character in it does not show: not run from the notes");
         return false;
     }
     bool many = runs > kManyAtOnce;
     if (!askNotes_ && whole.empty() && !many) return true;
     std::wstring times = std::to_wstring(runs);
-    std::wstring question = lines > 1       ? L"Run these " + std::to_wstring(lines) + L" lines from the notes?"
-                            : !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
+    std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
                             : runs > 1     ? L"Run this line " + times + L" times, once for each selected item?"
                             : file         ? L"Open this file from the notes?"
                                            : L"Run this line from the notes?";
