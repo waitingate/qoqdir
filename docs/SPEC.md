@@ -1066,6 +1066,12 @@ code 0 only if every step passed. It must:
   A paste that brings in anything but the test's own file fails, and nothing in
   the test folder is deleted: the next run first moves the folder aside, whole
   (its name plus " kept"), and doesn't start while it can't;
+- time the window as the longest it goes between two of its 50 ms ticks, less
+  what the whole process waited for the CPU meanwhile (a thread of its own that
+  wakes every few ms tells; on a quiet PC that is nothing), and make what
+  Windows can hold up first, such as a copy of a program that a virus scanner
+  reads, on a thread of its own before the step that is timed: a busy PC is
+  not the window's doing;
 - leave nothing behind but the test folder and log in `%TEMP%` (two small files
   and an empty folder in the Recycle Bin from the delete tests are fine). It may
   replace the clipboard.
@@ -1494,9 +1500,9 @@ result:
     byte-range lock, are listed with their sizes, the program's own icon read
     ends, and F5 reads them again; the window waits no longer than 100 ms.
 75. A file another thread writes every 10 ms for 3 s while its folder is shown
-    has the folder read 3 to 12 times meanwhile; the selection stays, the window
-    waits no longer than 100 ms, and the size shown at the end is the one on
-    disk.
+    has the folder read 3 times or more meanwhile, at most once each 400 ms of
+    the writing (12 on a quiet PC); the selection stays, the window waits no
+    longer than 100 ms, and the size shown at the end is the one on disk.
 76. 100,000 files played into a tab on an empty folder, as a read hands them in,
     are taken in within 0.2 s; a filter finds every match and a sort of all
     selected keeps them selected, each within 1 s. The folder's own creation

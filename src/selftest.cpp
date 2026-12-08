@@ -186,6 +186,27 @@ double nowMs() {
     return double(c.QuadPart) * 1000.0 / double(f.QuadPart);
 }
 
+// The longest a thread that wakes every few ms went without running since the last call, beyond its own sleep: time
+// the whole process waited for the CPU on a busy PC, which a step that times the window must not count as the
+// window's. On a quiet PC it is nothing. The first call starts that thread (the window's thread calls it).
+double starvedMs() {
+    static std::atomic<long long> longestUs{0};
+    static bool started = false;
+    if (!started) {
+        started = true;
+        std::thread([] {
+            for (double last = nowMs();;) {
+                Sleep(5);
+                double now = nowMs();
+                long long gap = static_cast<long long>((now - last) * 1000), seen = longestUs.load();
+                while (gap > seen && !longestUs.compare_exchange_weak(seen, gap)) {}
+                last = now;
+            }
+        }).detach();
+    }
+    return std::max(0.0, double(longestUs.exchange(0)) / 1000 - 20);   // its sleep, which the clock rounds up to 16 ms
+}
+
 // A file with these bytes, last written at that time: a copy or a move must keep both.
 void writeDated(const std::wstring& p, const std::string& bytes, FILETIME written) {
     writeFile(p, bytes);
@@ -587,16 +608,25 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto oneTabHome = [=, this] { return tabs_.size() == 1 && at(dir); };   // back to the test folder's own tab
     static double t0 = 0, keyMs = 0;   // keyMs: how long a key press kept the window busy
     static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
+    static double starvedMost = 0;                 // ...and the most of a wait the whole process waited for the CPU
     // The window's longest wait since waitsFrom: the longest it went between two of the self-test's ticks, less the
-    // tick's own 50 ms (SPEC 4.1: well under 100 ms).
+    // tick's own 50 ms (SPEC 4.1: well under 100 ms), and less what the whole process waited for the CPU meanwhile.
     auto waitsFrom = [] {
         lastTick = nowMs();
-        longestWait = 0;
+        longestWait = starvedMost = 0;
+        starvedMs();
     };
     auto waitedMs = [] {
-        longestWait = std::max(longestWait, nowMs() - lastTick);
-        lastTick = nowMs();
+        double now = nowMs(), starved = starvedMs();
+        starvedMost = std::max(starvedMost, starved);
+        longestWait = std::max(longestWait, now - lastTick - starved);
+        lastTick = now;
         return int(longestWait) - 50;
+    };
+    auto waitedNote = [](int stall) {   // with the CPU's share when there was one, for a run on a busy PC
+        std::wstring note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+        if (starvedMost >= 1) note += L" (the process waited " + std::to_wstring(int(starvedMost)) + L" ms for the CPU)";
+        return note;
     };
     static int rows = 0;               // list rows before a refresh that must wait
     static DWORD dragEffect = 0;       // what a simulated drag was allowed to do
@@ -1956,7 +1986,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            if (stall >= 100) selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            if (stall >= 100) selfTest_->note = waitedNote(stall);
             if (!idle() || exists(path(L"file10.txt")) || list_.selectedNames() != std::vector<std::wstring>{next} ||
                 !selfTest_->note.empty())
                 return false;
@@ -3404,15 +3434,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *foldersBefore = newFoldersDone_;
             setMessage(L"");
             SetFocus(list_.hwnd());
-            lastTick = nowMs();
-            longestWait = 0;
+            waitsFrom();
             selfTestKey('N', true, true);
         },
         [=, this] {
-            longestWait = std::max(longestWait, nowMs() - lastTick);
-            lastTick = nowMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
-            return GetTickCount64() - selfTest_->startTick >= 1000 && longestWait < 500;
+            int stall = waitedMs();
+            selfTest_->note = waitedNote(stall);
+            return GetTickCount64() - selfTest_->startTick >= 1000 && stall < 450;
         });
     // Its reply changes the status bar and could open a name box: it must be in before any later step.
     add(L"(its reply, once Windows gives up on the share, says why in the status bar)", nullptr,
@@ -3437,15 +3465,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         if (oneFile) list_.select({L"a.txt"}, L"a.txt");
         setMessage(L"");
         SetFocus(list_.hwnd());
-        lastTick = nowMs();
-        longestWait = 0;
+        waitsFrom();
     };
     auto answeredSoon = [=, this](const std::wstring& share) {
-        longestWait = std::max(longestWait, nowMs() - lastTick);
-        lastTick = nowMs();
-        selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
-        return GetTickCount64() - selfTest_->startTick >= 1500 && longestWait < 1500 &&
-               message() == L"Can't reach " + share;
+        int stall = waitedMs();
+        selfTest_->note = waitedNote(stall);
+        return GetTickCount64() - selfTest_->startTick >= 1500 && stall < 1450 && message() == L"Can't reach " + share;
     };
     add(L"Ctrl+V in a network folder that stopped answering asks its server first, 1 s at most (4.1)",
         [=, this] {
@@ -3558,10 +3583,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             UpdateWindow(list_.hwnd());
         },
         [=, this] {
-            longestWait = std::max(longestWait, nowMs() - lastTick);
-            lastTick = nowMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
-            return GetTickCount64() - selfTest_->startTick >= 1500 && longestWait < 500;
+            int stall = waitedMs();
+            selfTest_->note = waitedNote(stall);
+            return GetTickCount64() - selfTest_->startTick >= 1500 && stall < 450;
         });
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
     add(L"a shortcut to a folder that is gone says so here (no Windows dialog)",
@@ -3691,14 +3715,21 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
 
-    // Slow lookups happen on worker threads (so network drives cannot freeze the window).
-    add(L"a program's own icon arrives from the background",
+    // Slow lookups happen on worker threads (so network drives cannot freeze the window). The program is copied in
+    // first, on a thread of its own: a virus scanner can hold a new program's copy for seconds, and that is no part of
+    // what the window does.
+    auto programCopied = std::make_shared<std::atomic<bool>>(false);
+    add(L"(a program, copied in)",
         [=, this] {
-            wchar_t cmd[MAX_PATH] = {};
-            GetSystemDirectoryW(cmd, MAX_PATH);
-            CopyFileW(joinPath(cmd, L"cmd.exe").c_str(), path(L"tool.exe").c_str(), FALSE);
-            refresh();
+            std::thread([programCopied, to = path(L"tool.exe")] {
+                wchar_t cmd[MAX_PATH] = {};
+                GetSystemDirectoryW(cmd, MAX_PATH);
+                CopyFileW(joinPath(cmd, L"cmd.exe").c_str(), to.c_str(), FALSE);
+                *programCopied = true;
+            }).detach();
         },
+        [=] { return programCopied->load(); }, 60000);
+    add(L"a program's own icon arrives from the background", [=, this] { refresh(); },
         [=, this] {
             SHFILEINFOW sfi = fileInfo(path(L"tool.exe"), 0, SHGFI_SYSICONINDEX | SHGFI_SMALLICON).value_or(SHFILEINFOW{});
             for (int row = 0; row < list_.count(); ++row) {
@@ -4340,14 +4371,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"Rename on a tree folder's menu opens the rename box for it in the list",
         [=, this] { renameNode(path(L"sub")); },
         [=, this] { return at(dir) && list_.renaming() && list_.focusedName() == L"sub"; });
+    auto noticesThen = std::make_shared<int>(0);
     add(L"a folder made in Bookmarks shows up in the tree by itself (5.5)",
         [=, this] {
             cancelRename();   // the box from the step before
+            *noticesThen = bookmarkNotices_;
             CreateDirectoryW(path(L"Bookmarks\\two").c_str(), nullptr);
         },
-        [=, this] {   // what the tree shows, for a run where it doesn't come in time
-            selfTest_->note = bookmarkNodes();
-            return selfTest_->note == L"one,two,sub";
+        [=, this] {   // for a run where it doesn't come in time: what the tree shows, and where the change got to
+            std::wstring nodes = bookmarkNodes();
+            selfTest_->note = nodes + L"; " + std::to_wstring(bookmarkNotices_ - *noticesThen) + L" notice(s)" +
+                              (tree_.readingBookmarks() ? L", a read of Bookmarks out" : L"");
+            return nodes == L"one,two,sub";
         });
     add(L"collapsing a node while a child is being read drops the late result",
         [=, this] {
@@ -4628,19 +4663,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"expanding a folder with 10,000 subfolders in the tree keeps the window responsive",   // WinSxS has 20,000
         [=, this] {
             TreeView_Expand(tree_.hwnd(), TreeView_GetChild(tree_.hwnd(), two()), TVE_EXPAND);   // "inner"
-            lastTick = nowMs();
-            longestWait = 0;
+            waitsFrom();
         },
         [=, this] {
-            longestWait = std::max(longestWait, nowMs() - lastTick);
-            lastTick = nowMs();
+            int stall = waitedMs();
             HWND tv = tree_.hwnd();
             int shown = 0;
             for (HTREEITEM c = TreeView_GetChild(tv, TreeView_GetChild(tv, two())); c; c = TreeView_GetNextSibling(tv, c))
                 ++shown;
-            selfTest_->note = std::to_wstring(shown) + L" shown, the window waited up to " +
-                              std::to_wstring(int(longestWait)) + L" ms";
-            return shown == 10000 && longestWait < 500;   // they go in a part at a time (4.7)
+            selfTest_->note = std::to_wstring(shown) + L" shown, " + waitedNote(stall);
+            return shown == 10000 && stall < 450;   // they go in a part at a time (4.7)
         },
         10000);
     // A tree folder is read on a worker (4.1): one on a server that stopped answering takes Windows' timeout. Played by
@@ -4649,18 +4681,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"(no read of Bookmarks out)", nullptr, [=, this] { return !tree_.readingBookmarks(); });
     add(L"a tree folder's read that waits on its server never holds the window (4.1)",
         [=, this] {
-            lastTick = nowMs();
-            longestWait = 0;
+            waitsFrom();
             tree_.startWorker(TreeView_GetRoot(tree_.hwnd()), [](TreeBatch& batch) {
                 Sleep(1500);
                 batch.failed = true;
             });
         },
         [=, this] {
-            longestWait = std::max(longestWait, nowMs() - lastTick);
-            lastTick = nowMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(int(longestWait)) + L" ms";
-            return GetTickCount64() - selfTest_->startTick >= 1500 && !tree_.readingBookmarks() && longestWait < 500;
+            int stall = waitedMs();
+            selfTest_->note = waitedNote(stall);
+            return GetTickCount64() - selfTest_->startTick >= 1500 && !tree_.readingBookmarks() && stall < 450;
         });
     backHome(L"(back to the test folder)");
 
@@ -6689,11 +6719,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
             keyMs = nowMs() - t0;
         },
-        [=, this] {
-            selfTest_->note = L"Enter took " + std::to_wstring(int(keyMs)) + L" ms";
+        [=, this] {   // the reply waits on Windows' answer about the share, which a busy PC can make slow
+            selfTest_->note = L"Enter took " + std::to_wstring(int(keyMs)) + L" ms; " + message();
             return keyMs < 100 && linksDone_ > *fileReplies && statusHas(L"x.txt: ");
         },
-        30000);
+        60000);
     add(L"(the test folder shown again)", [=, this] { showTab(); }, [=, this] { return at(dir) && list_.shows(dir); });
     // A reply that comes while "Open N files?" is up (the saved tabs Ctrl+O read, say) may show another tab: the folder
     // chosen with the files then opens in a background tab, not over the folder of the tab shown (5.4). The files are
@@ -7246,7 +7276,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             int stall = waitedMs();
             long long binned = *dayRecord;
             selfTest_->note = L"the bin's record: " + (binned < 0 ? std::wstring(L"none") : std::to_wstring(binned) + L" bytes") +
-                              L", the window waited up to " + std::to_wstring(stall) + L" ms";
+                              L", " + waitedNote(stall);
             if (!idle() || exists(joinPath(dayC, dayRenamed))) return false;
             if (binned == -3 || binned == -1) {   // again: Windows writes the record as it moves the file
                 *dayRecord = -2;
@@ -7338,7 +7368,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            selfTest_->note = waitedNote(stall);
             return at(path(L"trail ")) && listed(L"inside.txt") && stall < 100;
         });
     add(L"(back)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
@@ -7392,7 +7422,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            selfTest_->note = waitedNote(stall);
             return at(path(L"loop\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
         });
     add(L"...and Enter on it there goes one deeper (4.1)",
@@ -7403,7 +7433,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            selfTest_->note = waitedNote(stall);
             return at(path(L"loop\\again\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
         });
     auto selfBeeps = std::make_shared<int>(0);
@@ -7421,7 +7451,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms; " + message();
+            selfTest_->note = waitedNote(stall) + L"; " + message();
             return idle() && at(dir) && message().starts_with(L"self: ") && beeps_ == *selfBeeps + 1 && stall < 100;
         });
     add(L"(remove them)",
@@ -7487,7 +7517,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms; " + message().substr(0, 70);
+            selfTest_->note = waitedNote(stall) + L"; " + message().substr(0, 70);
             return longEnded(longD, longC, *longBeeps) && stall < 100;
         });
     add(L"(back, and remove that folder)",
@@ -7533,7 +7563,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            selfTest_->note = waitedNote(stall);
             return at(path(L"locked")) && sizesShown(*lockedSize) && list_.ownIconKnown(L"tool.exe") && stall < 100;
         });
     auto readsThen = std::make_shared<int>(0);
@@ -7545,7 +7575,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             int stall = waitedMs();
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
+            selfTest_->note = waitedNote(stall);
             return idle() && loadsDone_ > *readsThen && sizesShown(*lockedSize) && stall < 100;
         });
     add(L"(let them go, back, and remove that folder)",
@@ -7559,8 +7589,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(dir) && !exists(path(L"locked")); });
     // A file another program writes every 10 ms for 3 s while its folder is shown: the folder is read again a few
     // times a second meanwhile (4.5), the selection stays, and the size shown at the end is the one on disk. Windows
-    // gathers the changes into a few notices a second, so a read at every notice can't show here: the burst does.
+    // gathers the changes into a few notices a second, so a read at every notice can't show here: the burst does. A
+    // read waits 400 ms after a change, so a burst of some seconds (longer on a busy PC) has at most one per 400 ms.
     auto churned = std::make_shared<std::atomic<bool>>(false);
+    auto churnMs = std::make_shared<double>(0);   // how long the burst took, set before `churned`
     auto churnReads = std::make_shared<std::pair<int, int>>();   // reads before, and while it was written
     add(L"(a folder with a file in it that another thread will write)",
         [=, this] {
@@ -7577,11 +7609,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             *churned = false;
             *churnReads = {loadsDone_, -1};
             waitsFrom();
-            std::thread([churned, busy = path(L"churn\\busy.log")] {
+            std::thread([churned, churnMs, busy = path(L"churn\\busy.log")] {
+                double began = nowMs();
                 for (size_t i = 1; i <= 300; ++i) {
                     writeFile(busy, std::string(i * 10, 'x'));
                     Sleep(10);
                 }
+                *churnMs = nowMs() - began;
                 *churned = true;
             }).detach();
         },
@@ -7591,11 +7625,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             uint64_t shown = 0;
             for (int row = 0; row < list_.count(); ++row)
                 if (list_.at(row).name == L"busy.log") shown = list_.at(row).size;
-            selfTest_->note = L"the window waited up to " + std::to_wstring(stall) + L" ms, " +
-                              std::to_wstring(churnReads->second) + L" read(s) while written, size shown " +
-                              std::to_wstring(shown);
+            int most = *churned ? int(*churnMs / 400) + 1 : 0;
+            selfTest_->note = waitedNote(stall) + L", " + std::to_wstring(churnReads->second) + L" read(s) in " +
+                              std::to_wstring(int(*churnMs)) + L" ms of writing (" + std::to_wstring(most) +
+                              L" at most), size shown " + std::to_wstring(shown);
             return *churned && idle() && !refreshQueued_ && shown == 3000 && fileText(path(L"churn\\busy.log")).size() == 3000 &&
-                   churnReads->second >= 3 && churnReads->second <= 12 &&
+                   churnReads->second >= 3 && churnReads->second <= most &&
                    list_.selectedNames() == std::vector<std::wstring>{L"keep.txt"} && stall < 100;
         },
         15000);
