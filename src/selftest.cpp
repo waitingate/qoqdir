@@ -301,7 +301,8 @@ std::wstring App::prepareSelfTest() {
     }
     deleteTree(root);
     // What a run that stopped left beside it.
-    for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone", L"-late"})
+    for (const wchar_t* beside : {L"-many", L"-race", L"-icons", L"-stale", L"-named", L"-linked", L"-ends", L"-gone", L"-late",
+                                  L"-big", L"-inner"})
         deleteTree(root + beside);
     // And a drive letter it made for a folder of the test, as subst does: Windows keeps it until the user signs out.
     for (wchar_t d = L'A'; d <= L'Z'; ++d) {
@@ -316,10 +317,22 @@ std::wstring App::prepareSelfTest() {
     for (const wchar_t* name : {L"file1.txt", L"file2.txt", L"file10.txt", L"\u5831\u544A.pdf"})
         writeFile(joinPath(root, name));
     crashLogIn(root);   // a crash or hang from here on is logged in the test's folder
+    // The test's 10,000 files and 10,000 subfolders are made in this wait, beside the test folder, and moved in when
+    // their steps come: made then, they took 6 to 7 s of the run.
+    std::thread files([big = root + L"-big"] {
+        CreateDirectoryW(big.c_str(), nullptr);
+        for (int i = 0; i < 10000; ++i) writeFile(big + L"\\item " + std::to_wstring(i) + L".dat");
+    });
+    std::thread folders([inner = root + L"-inner"] {
+        CreateDirectoryW(inner.c_str(), nullptr);
+        for (int i = 0; i < 10000; ++i) CreateDirectoryW((inner + L"\\" + std::to_wstring(i)).c_str(), nullptr);
+    });
     // A start that takes over 5 s before its window, as clearing a stopped run's 20,000 files and folders can, or a
     // settings file on a stick that has to spin up: every run takes 6 s here, so that its first steps show the window
     // is judged from its message loop on, not called "not responding" for the time before it was made (4.10).
     while (GetTickCount64() - began < 6000) Sleep(50);
+    files.join();
+    folders.join();
     return root;
 }
 
@@ -4589,7 +4602,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return selfTest_->note == L"Only a folder on this PC takes a drop -> "; });
     add(L"(the folder two opened first, as by its arrow)",
         [=, this] {
-            CreateDirectoryW(path(L"Bookmarks\\two\\inner").c_str(), nullptr);
+            // With the 10,000 subfolders a later step expands (made at the start), or empty.
+            if (!MoveFileW((dir + L"-inner").c_str(), path(L"Bookmarks\\two\\inner").c_str()))
+                CreateDirectoryW(path(L"Bookmarks\\two\\inner").c_str(), nullptr);
             TreeView_SelectItem(tree_.hwnd(), two());
             SendMessageW(tree_.hwnd(), WM_KEYDOWN, VK_RIGHT, 0);
         },
@@ -4658,6 +4673,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto innerMade = std::make_shared<std::atomic<bool>>(false);
     add(L"(10,000 subfolders made, off the window's thread)",
         [=, this] {
+            if (isDirectory(path(L"Bookmarks\\two\\inner\\9999"))) {   // made at the start
+                *innerMade = true;
+                return;
+            }
             std::thread([innerMade, inner = path(L"Bookmarks\\two\\inner\\")] {
                 for (int i = 0; i < 10000; ++i) CreateDirectoryW((inner + std::to_wstring(i)).c_str(), nullptr);
                 *innerMade = true;
@@ -5195,6 +5214,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto bigMade = std::make_shared<std::atomic<bool>>(false);
     add(L"(10,000 files made, off the window's thread)",
         [=, this] {
+            if (MoveFileW((dir + L"-big").c_str(), path(L"big").c_str())) {   // made at the start
+                *bigMade = true;
+                return;
+            }
             CreateDirectoryW(path(L"big").c_str(), nullptr);
             std::thread([bigMade, big = path(L"big\\item ")] {
                 for (int i = 0; i < 10000; ++i) writeFile(big + std::to_wstring(i) + L".dat");
