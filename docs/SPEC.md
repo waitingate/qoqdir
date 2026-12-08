@@ -65,114 +65,78 @@ Priorities, in order:
   can't open such folders either).
 
 ### 3.1 Notes from two earlier builds
-
-Qoqdir was first built twice, in C++ and in Rust, with the same features and tests.
-
-- Both met every rule here at the same speed. Exe size: about 730 KB for C++,
-  570 KB for Rust.
-- The Rust version needed about 45% more lines (3,700 against 2,500 without
-  tests), mostly Win32 calls and pointer handling through the `windows` crate.
-- A clean C++ build took under a minute. Rust's first build took about 7 minutes
-  (the `windows` crate), later ones about a minute.
-- Rust turned one real bug (a list row pointing at an item that had just been
-  replaced) into a clean stop with a message, where C++ silently misused memory.
-  Rust's own trap is the other way round: Windows often calls back into the app
-  while it is inside a Windows call, so shared state must never stay borrowed
-  across one.
-- Rust's own `dlltool` failed on the build machine, so the cargo config pointed
-  at MinGW's `dlltool.exe` instead. COM objects in Rust (drop targets) also need
-  the `windows-core` crate. C++ needed only MinGW, static linking and the manifest
-  in a resource file.
-- Two versions doubled every change and every test run, and the second version
-  found only that one bug; the tests and code reviews found the rest. Both were
-  kept level and shipped until 1 December 2026; since then only the C++ version
-  is kept (the Rust one was taken out of the git history too). It must
-  stop loudly on such mistakes, which GCC's library checks
-  (`_GLIBCXX_ASSERTIONS`) and its signed overflow trap make it do.
+Qoqdir was first built twice, in C++ and in Rust, with the same features and tests,
+and both were kept level until 1 December 2026; since then only the C++ version is
+kept (the Rust one was taken out of the git history too). The Rust build turned one
+real bug into a clean stop where C++ misused memory, so the C++ build must stop
+loudly on such mistakes: GCC's library checks (`_GLIBCXX_ASSERTIONS`) and its
+signed overflow trap stay on.
 
 ## 4. Behavior rules
 
 These describe what the user sees. Each must hold in every situation.
 
 ### 4.1 Never freeze
-- The window stays responsive while any folder is read, however slow: a sleeping
-  USB disk, a slow NAS, a network share that doesn't answer at all (Windows can
-  take 20 to 60 s to give up). A key press or click reacts at once (well under
-  100 ms), including Enter on such a path.
-- That goes for every place a path is touched: opening a folder, the address bar
-  (a command typed there too, whose program is looked up on the PATH), expanding
-  the tree, a shortcut to a network folder, icons of files on a slow disk,
-  refreshes, a new folder (made on a worker thread: a share that stopped
-  answering after its folder was read would hold the window for Windows'
-  timeout). Files dragged over a tab, or over the list, whose folder isn't on a
-  drive of this PC's own are let in only once a worker has found that folder's
-  server answering, asked the first time the drag comes over it: until then,
-  and for one that doesn't answer, the drop is refused. The folder's own drop
-  target, which a drag must be answered by at once, is asked for on the window
-  thread.
-- Paste, Copy, Cut, the menus, Properties (Alt+Enter), dragging items out and
-  the end of a rename ask the shell about the folder on the window thread. In a
-  folder not on a drive of this PC's own, its server is asked first, on a
-  worker, for 1 s at most: a late one is named in the status bar ("Can't reach
-  \\server\share") and the command is not done.
-- Yes to "Save these tabs?" (5.7) writes them as the window closes. A tab on a
-  network folder, and the Tabs folder itself, are asked about first, on
-  workers, for 3 s at most (Windows calls a window not responding after 5): one
-  whose server hasn't answered by then keeps the window and is named in the
-  status bar, as a save that fails does. Ctrl+S's save asks the same way before
-  it writes anything, so the close, which waits for a save Ctrl+S still has
-  going, never waits on a server for it; and it waits for such a save 3 s at
-  most (one still writing to a server that stopped meanwhile would hold it),
-  then keeps the window.
-- A file in a folder on the network is opened only once a worker has found it
-  there: its server may have stopped answering since the folder was read.
-- If a load takes more than about a quarter second, the status bar says
-  "Loading…" until the folder arrives or the load is replaced. Then it says what
-  it said before ("Refreshed" after F5), unless the tab moved: a move clears the
-  message.
-- The shell is asked about the file types in a folder (their names and icons) on
-  the loader thread too: a file type's icon handler, a DLL some program
-  installed, can hang, and then it hangs the load, not the window. (Explorer
-  hangs on such a folder.) That holds for the type's icon a file with an icon of
-  its own shows until that comes (5.4): drawing a row asks Windows nothing.
-- Known limit: once a folder has loaded, its modified time is read and its
-  change watch set up on the window thread, and opening a shortcut reads the
-  .lnk file there. A server that stops answering in those moments holds the
-  window for Windows' own timeout (about 20 s); one that was off from the start
-  never does, since the load itself fails on the loader thread. One that stops
-  between a worker's answer and a drop or a save (above) holds it too. The same
-  goes for the notes (5.12), whose file lies next to the exe:
-  it is read on the window thread each time a window that only reads them
-  comes to the front, and written there each time they are saved.
+- The window answers while any folder is read, however slow: a sleeping USB disk,
+  a slow NAS, a share that never answers (Windows can take 20 to 60 s to give
+  up). A key or click reacts at once (well under 100 ms), Enter on such a path
+  too.
+- So wherever a path is touched: opening a folder, the address bar (a typed
+  command's program looked up on the PATH), the tree, a shortcut to a network
+  folder, icons on a slow disk, refreshes, a new folder (made on a worker). Files
+  dragged over a tab or the list whose folder is not on this PC's own drives are
+  let in only once a worker found its server answering, asked the first time
+  the drag comes over it; until then, and for one that never answers, the drop
+  is refused. The folder's drop target, which must answer a drag at once, is
+  asked for on the window thread.
+- Paste, Copy, Cut, the menus, Properties, a drag out and the end of a rename ask
+  the shell about the folder on the window thread: in a folder not on this PC's
+  drives its server is asked first, on a worker, 1 s at most; a late one is
+  named ("Can't reach \\server\share") and the command not done.
+- Yes to "Save these tabs?" (5.7) asks each network tab's server and the Tabs
+  folder's first, on workers, 3 s at most (Windows calls a window not responding
+  after 5): one silent by then keeps the window and is named. Ctrl+S asks the
+  same before writing, so the close, which waits for a Ctrl+S save still going
+  (3 s at most), never waits on a server.
+- A file in a network folder is opened only once a worker found it there.
+- A load over about a quarter second shows "Loading…" until it arrives or is
+  replaced; then what was said before comes back ("Refreshed" after F5), unless
+  the tab moved.
+- File types' names and icons are asked of the shell on the loader thread too: a
+  type's icon handler (another program's DLL) can hang, and then it hangs the
+  load, not the window (Explorer hangs). Drawing a row asks Windows nothing.
+- Known limit: after a load, the folder's time is read and its watch set up on
+  the window thread, and opening a shortcut reads the .lnk there; a server that
+  stops answering just then holds the window for Windows' timeout (about 20 s),
+  as does one that stops between a worker's answer and a drop or save. One off
+  from the start never does: the load fails on the loader thread. The notes'
+  file (5.12), next to the exe, is read on the window thread when a reading
+  window comes to the front, and written there at each save.
 
 ### 4.2 The newest request wins
 - A new navigation (another folder, Back, another tab) replaces any load still
-  running, and the old result is ignored when it arrives. The one exception is
-  a tab switch's own read when a move takes over from it (below).
-- A tab's folder, history and title change only once its new folder has loaded.
-  A failed or slow load never leaves a tab half updated. A move that takes over
-  from a tab switch lets the switch's own read go on: the tab shows what that
-  read finds, own icons included, as soon as it is back, as the switch would
-  have, and the move then goes on from that folder. If the move fails first,
-  the tab is loading until the read is back, with the move's error, and an
-  automatic refresh waits; its folder is not read a second time. A message
-  shown meanwhile stays, so does what the address bar holds (5.3), and a read
-  that comes back with an error shows the tab not available.
-- Refreshes never pile up: refreshing while the folder is still loading starts
-  nothing new, so holding F5 on a slow network folder starts one load. Nor do
-  the moves of a held key: a repeat of Backspace, Alt+Left, Alt+Right, Alt+Up
-  or Alt+Home while the folder it went to still loads does nothing, so a held
-  key goes a folder at a time, each once it is there.
+  running; the old result is ignored when it comes. The one exception: a tab
+  switch's own read when a move takes over from it (below).
+- A tab's folder, history and title change only once its new folder has loaded;
+  a failed or slow load never leaves a tab half updated. A move that takes over
+  from a tab switch lets the switch's read go on: the tab shows what it finds,
+  own icons included, as the switch would have, and the move goes on from that
+  folder. If the move fails first, the tab loads until that read is back, with
+  the move's error, an automatic refresh waiting and the folder read no second
+  time; a message shown meanwhile stays, so does the address bar's text (5.3),
+  and a read back with an error shows the tab not available.
+- Refreshes never pile up: F5 while the folder still loads starts nothing, so a
+  held F5 on a slow share starts one load. A held Backspace, Alt+Left, Alt+Right,
+  Alt+Up or Alt+Home repeats nothing while the folder it went to loads: a folder
+  at a time.
 - An automatic refresh (the folder changed on disk) never cancels a navigation or
-  interrupts a rename. It waits until they are done.
-- A rename box open when a move lands goes with the rows of the folder that
-  leaves, and the name typed so far is dropped, as by Esc: the move closed the
-  box, not the user, so the file keeps its name. So it is when the saved tabs
-  that Ctrl+O reads come in, when a path typed before turns out to be a file
-  to open, when a move fails and the filter it cleared comes back (5.4), and
-  when New folder's reply clears the filter to show the folder it made (5.8):
-  those move the rows. So it is when the window closes, as the question it may
-  ask (5.7) would take the focus and so give the file that name.
+  interrupts a rename; it waits.
+- A rename box open when a move lands goes with the rows that leave, the name
+  typed so far dropped as by Esc (the move closed it, not the user). So when
+  Ctrl+O's saved tabs come in, a typed path turns out to be a file to open, a
+  failed move brings back the filter it cleared (5.4), New folder's reply
+  clears the filter (5.8), and the window closes (its question, 5.7, would take
+  the focus and give the file that name).
 
 ### 4.3 Tabs keep their folder
 - A tab never changes its folder by itself, but for one whose folder has become
@@ -239,28 +203,21 @@ These describe what the user sees. Each must hold in every situation.
 Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine):
 - Open and show the folder: under 1 s.
 - Filter as you type: under 0.1 s per key.
-- Sort by any column: under 0.1 s. Names compare by sort
-  keys made once per name, in exactly the order Explorer uses. A folder is sorted
-  as it is read, off the window's thread, so showing it costs no sort.
-- Copy all 10,000 selected files to the clipboard (Ctrl+C): under 3 s, without
-  freezing longer than that. Starting a drag, Delete or
-  the context menu on 10,000 selected files also takes a few seconds at most.
-- The copy or delete itself runs at Windows' speed (minutes for 10,000 small
-  files), and the window keeps responding meanwhile.
-- The window shows up well under a second after start. The first folder's rows
-  showed 0.32 s after start, 0.1 s of it Windows starting the process: the
-  first read runs while the Bookmarks watch and the address bar's completion
-  are set up, and a folder's own watch waits until its rows are drawn.
-- A folder with 20,000 subfolders (`C:\Windows\WinSxS` has that many) opens in the
-  tree without the window waiting half a second: they go in a part at a time,
-  about 30 ms of work each, with the window answering in between. Where an
-  antivirus hooks every program, each insert costs 120 us, and 10,000 at once
-  kept the window waiting 1.3 s; in parts it waited at most 0.12 s, and all
-  were in after 1.3 to 1.4 s.
-- A folder full of programs costs only the own icons of the rows on screen:
-  `C:\Windows\System32` has about 700, and reading them all took about 2 s of
-  CPU on each open and refresh. The rows scrolled to get theirs a moment later
-  (5.4).
+- Sort by any column: under 0.1 s. Names compare by sort keys made once per name,
+  in Explorer's order; a folder is sorted as it is read, off the window's thread.
+- Copy all 10,000 selected files to the clipboard (Ctrl+C): under 3 s. A drag,
+  Delete or the menu on them: a few seconds at most.
+- The copy or delete itself runs at Windows' speed, the window answering
+  meanwhile.
+- The window shows well under a second after the start (the first folder's rows
+  0.32 s, 0.1 s of it Windows starting the process): the first read runs while
+  the Bookmarks watch and the address bar's completion are set up, and a
+  folder's own watch waits until its rows are drawn.
+- A tree folder with 20,000 subfolders (`C:\Windows\WinSxS`) goes in a part at a
+  time, about 30 ms of work each, so the window never waits half a second (where
+  an antivirus hooks every insert, 10,000 at once held it 1.3 s).
+- A folder full of programs costs only the own icons of the rows on screen
+  (5.4): `C:\Windows\System32`'s 700 took 2 s of CPU read all at once.
 
 ### 4.8 Never lose data
 - Delete goes to the Recycle Bin. Shift+Delete deletes for good, after Windows'
@@ -391,241 +348,181 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   Explorer's own: white as the list, the sort arrow over the column's name.
 
 ### 5.3 Places and paths
-- A location is a folder path (local, `D:\`, or UNC `\\server\share\...`) or
-  This PC. This PC lists the drives with label and icon, and their Type column
-  shows the drive type and "· <free> free of <total>".
-- The address bar shows the full path, or "This PC".
+- A location is a folder path (local, `D:\`, or UNC `\\server\share\...`) or This
+  PC, which lists the drives with label and icon, their Type "<drive type> ·
+  <free> free of <total>". The address bar shows the full path, or "This PC".
 - The address bar accepts:
-  - a folder path: opens it in this tab;
-  - a file path: Windows opens the file, and the tab stays where it is;
-  - `%VARIABLES%`, forward slashes, quotes and spaces around the text, `D:` (for
-    `D:\`) and `D:work` (for `D:\work`: from the drive's root, never from a
-    folder Windows keeps for the drive), "This PC", and `..` inside a path;
-  - `..` (up, like the Up button) or the name of a subfolder of the current
-    folder: opened in this tab. The name of a shortcut (`.lnk`) there is its
-    path, so one to a folder opens that folder in this tab too;
+  - a folder path: opened in this tab; a file path: Windows opens the file, the
+    tab stays;
+  - `%VARIABLES%`, `/`, quotes and blanks round the text, `D:` (`D:\`), `D:work`
+    (`D:\work`, from the root, never a folder Windows keeps for the drive), "This
+    PC", and `..` inside a path;
+  - `..` (up), or a subfolder's name: opened in this tab; a shortcut's name there
+    is its path, so one to a folder opens it here too;
   - a path from the root without a drive (`\Windows`): on the current folder's
-    own drive or share, as in Explorer;
-  - a path with `\\?\` or `\\.\` in front (`\\?\UNC\server\share` for
-    `\\server\share`): the same folder, shown the plain way. One with no
-    plain way stays as it is: a volume's (`\\?\Volume{...}\`), and one with
-    `\\?\` in front and a name that ends in a period or a blank (`data.`, as
-    WSL can make one), which the plain way would make another name. Behind
-    `\\.\` Windows drops that end all the same, so there the plain way is
-    the folder it opens. `.` and `..` in it go by name, never past its root.
-    Up from it is the plain way again where there is one: up from
-    `\\?\C:\data.` is `C:\`, with `data.` selected;
-  - anything else runs as a command, the way the Windows Run box (Win+R) would:
-    `cmd`, `notepad file.txt`, a web address. It runs in the current folder,
-    with its `%VARIABLES%` expanded as the Run box does. On This PC, or while
-    the tab's folder isn't shown (it isn't available), it runs in the home
-    folder, as Ctrl+` opens there: Windows would give it Qoqdir's own working
-    folder, System32. If Windows can't run it, the status bar says
-    `Can't find "<text>"` and it beeps.
-    While a tab switch still reads the tab's folder, the list shows none, and
-    a subfolder's name could not be told from a program's: Enter on anything
-    but a full path or `..` waits until the folder is shown, then goes on as
-    above. Going anywhere meanwhile, or that read failing, drops it, and so
-    does Esc, or going on to something else before the folder is shown: the
-    address bar no longer holding what was typed, or the focus gone from it
-    (from the notes, for a line of the notes). Taken up then, it would take the
-    focus from where the user went, or run what they put aside.
-    One difference: text that starts with a full path is always a path, so
-    `"C:\Tools\app.exe" file.txt` doesn't run (`C:\Tools\app.exe` alone does).
-    A program named without a folder (`cmd`, `code`) is the one on the PATH, as
-    the Run box finds it, never a file of that name in the current folder, where
-    Windows would look first (a stranger's `cmd.exe` in Downloads would run). A
-    document's name (`notes.txt`) still opens the current folder's own. A name
-    has an extension as Windows reads one: none where a blank comes after its
-    period, so `Mr. Smith` is a program's name, never a `Mr. Smith.exe` there.
-    With several words, a first word that names something (a program on the
-    PATH, a document that opens) is that, with the rest as its arguments:
-    `notepad my notes.txt`. Only else is all of the line one name in the
-    current folder, a document of several words (`my notes.txt`, `v1.2
-    notes.txt`), and never one with a `\` or `/` in it: Windows looks in the
-    current folder first and adds `.exe`, so `tool sub\x` would run a `tool
-    sub\x.exe` put in a folder named `tool sub` there. A program on the PATH
-    that does not start (a no to Windows' question for it) ends it there too:
-    `regedit import.reg` opens no file of that whole name. A web address is
-    one, blanks and all (`https://example.com/?q=two words`). A folder in the
-    current folder, or a shortcut there to one, is never a name a command
-    hands Windows, as its first word or all of the line: Windows would open
-    it in Explorer (4.4). So `v1.2 notes.txt` beside a folder `v1.2` opens
-    the document.
-    Blanks around what is typed are no part of it, and nor is one pair of
-    quotes around all of it, as around a path: `"cmd.exe"` is `cmd.exe`, and
-    in quotes all of the line is one name, so `"notepad notes.txt"` opens a
-    document of that name. Windows also reads a name without quotes inside it and without a
-    period after it, so spelled that way (`"cmd" /k`, `cmd.exe.`) a name would
-    get to the folder's file all the same: it is run from nowhere, and counts
-    as not found.
-    A web address that ends as a program's name does (`www.example.com`) is
-    found as no program: Windows gets it with its scheme in front
-    (`http://www.example.com`), as the Run box reads it.
-  - A command's codes for the list's selection (`%f`, `%n`...) are filled
-    in first (5.12).
-  - A path that doesn't work stays selected in the box, so it can be fixed, and
-    so does a command that can't run, unless the focus went elsewhere before
-    Windows answered (a folder on the PATH that doesn't answer makes it late).
-  - Nothing, or only blanks and quotes: Enter goes nowhere, and the path comes
-    back as on Esc.
-- Folder names autocomplete as you type (Windows' own autocomplete).
-- Esc in the address bar puts the current path back and returns to the list.
-- What is typed there stays while folders load: the address bar changes only
-  when the tab goes to another folder, another tab is shown, or Esc is pressed.
+    drive or share, as in Explorer;
+  - a path with `\\?\` or `\\.\` in front: the same folder, shown the plain way,
+    unless it has none (a volume's `\\?\Volume{...}\`, or `\\?\` with a name
+    ending in a period or blank, which the plain way would rename; behind
+    `\\.\` Windows drops that end anyway). `.` and `..` there go by name, never
+    past the root; up from it is the plain way where there is one (up from
+    `\\?\C:\data.` is `C:\`, `data.` selected);
+  - anything else runs as a command, as the Run box (Win+R) would (`cmd`,
+    `notepad file.txt`, a web address), in the current folder, `%VARIABLES%`
+    expanded; on This PC or while the tab's folder isn't shown, in the home
+    folder (Windows would give it System32). Not run: `Can't find "<text>"`
+    and a beep.
+    While a tab switch reads the tab's folder, Enter on anything but a full path
+    or `..` waits until the folder is shown (a subfolder's name can't be told
+    from a program's before), then goes on; it is dropped by going anywhere,
+    the read failing, Esc, or moving on (the address bar no longer holding it,
+    or the focus gone, from the notes for a notes line).
+    Text that starts with a full path is a path: `"C:\Tools\app.exe" file.txt`
+    doesn't run (the path alone does). A program named without a folder (`cmd`,
+    `code`) is the PATH's, as the Run box finds it, never a file of that name in
+    the current folder, where Windows looks first; a document's name
+    (`notes.txt`) still opens the folder's own. An extension is as Windows reads
+    one: none with a blank after the period (`Mr. Smith` is a program's name).
+    With several words, a first word that names something (a PATH program, a
+    document) is that, the rest its arguments (`notepad my notes.txt`); only
+    else is the whole line one name in the folder (`my notes.txt`), and never
+    one with `\` or `/` (Windows would run a `tool sub\x.exe` from a folder
+    `tool sub`). A PATH program that does not start ends it there
+    (`regedit import.reg` opens no file of that name). A web address is one,
+    blanks and all. A folder in the current folder, or a shortcut to one, is
+    never a command's name, first word or whole line: Windows would open it in
+    Explorer (4.4); so `v1.2 notes.txt` beside a folder `v1.2` opens the
+    document. Blanks round the text are none of it, nor one pair of quotes
+    round all of it (`"cmd.exe"` is `cmd.exe`; `"notepad notes.txt"` is one
+    name). A name spelled so Windows would still reach the folder's file
+    (`"cmd" /k`, `cmd.exe.`) is run from nowhere: not found. A web address that
+    ends as a program's name does (`www.example.com`) is no program: Windows
+    gets it as `http://www.example.com`.
+  - A command's codes for the selection (`%f`, `%n`...) are filled in first
+    (5.12).
+  - A path that doesn't work, or a command that can't run, stays selected in the
+    box to be fixed, unless the focus went elsewhere before Windows answered.
+  - Nothing, or only blanks and quotes: Enter goes nowhere; the path comes back
+    as on Esc.
+- Folder names autocomplete as you type (Windows' own). Esc puts the current
+  path back and returns to the list. What is typed stays while folders load:
+  the bar changes only when the tab moves, another tab shows, or on Esc.
 - Ctrl+Backspace deletes the word before the cursor, in the address bar and the
   filter box.
-- Text dragged onto the address bar, from the notes (5.12) or from another
-  program, replaces what it held: its first line only, selected and with the
-  focus, so that Enter goes there or runs it. The drop itself runs nothing,
-  and it is a copy: the text stays where it came from.
-- Ctrl+` opens a terminal in the folder shown: Windows Terminal when it is
-  installed, else cmd. While a tab switch still reads the tab's folder, it opens
-  in that folder. On This PC, or in a tab whose folder isn't available, it
-  opens in the home folder. Like a typed command, it is found and started on a
-  worker (4.1).
+- Text dropped on the address bar, from the notes (5.12) or another program,
+  replaces what it held: its first line, selected and focused, for Enter. The
+  drop runs nothing and copies.
+- Ctrl+` opens a terminal in the folder shown: Windows Terminal if installed,
+  else cmd; during a tab switch's read, in that tab's folder; on This PC or a
+  folder not available, in the home folder. Found and started on a worker
+  (4.1).
 
 ### 5.4 File list
-- Detail view with Name, Date modified, Type and Size (size right aligned, empty
-  for folders). Icons are Windows' own: the type's icon shows at once, and files
-  with their own icon (programs, shortcuts, icon files) get it a moment later
-  without holding up the list. Those icons are read for the rows on screen, a
-  screenful at a time as the list scrolls, as Explorer does (4.7); a refresh
-  keeps the icons it has while it reads them again.
-- Folders always come before files.
+- Detail view: Name, Date modified, Type and Size (right aligned, empty for
+  folders). Windows' own icons: the type's at once; a file's own (programs,
+  shortcuts, icon files) a moment later, read for the rows on screen, a
+  screenful at a time as the list scrolls (4.7); a refresh keeps the icons it
+  has while it reads them again. Folders come before files.
 - A name that ends in a period or a blank (`data.`, as WSL can make one) is
-  listed and opens as itself: Windows reads a plain path without that end
-  (`data`), so such a folder is read with `\\?\` in front (5.3). Typed in the
-  address bar as a subfolder's name, or a name or `.` typed in such a folder,
-  it goes with `\\?\` in front too, as named. Windows'
-  shell takes the name for that other item, or for none, so it is not handed
-  one: Delete, Rename, Copy, Cut, Paste, New folder, Properties, the menus, a
-  drag, opening a file, and a command or terminal started in such a folder do
-  nothing, and the status bar says "Windows can't take a name that ends in a
-  period or a blank". A drop there is refused, and such a folder has no
-  change watch (F5 reads it again) and can't be bookmarked or saved as a tab.
-- A name Windows takes for a device (`CON`, `PRN`, `AUX`, `NUL`, `COM1`,
-  `LPT1`; on older Windows `COM0` too), which WSL or a checkout made on Linux
-  can give a file, has no item in Windows' shell either. The same commands do
-  nothing with it, alone or with other items, and the status bar says
-  `Windows can't take "CON", a device's name`. Which names those are, the
-  shell says: a name that could be one is asked about once, in the root of
-  Windows' own drive, where the shell refuses a device's name before it looks
-  for a file (not in the folder shown, whose server may not answer).
-- Click a column header to sort, and click again to reverse. Name and Type start A
-  to Z, Date and Size start with the newest or largest. Numbers in names sort
-  naturally (`file2` before `file10`), ties go by name, and Type sorts by the type
-  text shown in the column. The header shows the sort arrow. What is selected
-  stays selected.
-- Hidden files are hidden unless "show hidden" is on (Ctrl+H; the status bar says
-  "Showing hidden files" or "Hiding hidden files").
-- Filter: typing a character while the list has the focus moves it into the
-  filter box, which filters at once; a word from an input method goes in whole. It
-  matches anywhere in the name, ignoring case; with `*` or `?` it is a wildcard
-  pattern (`*.pdf`: `*` is any run of characters, `?` one), and `;` separates
-  several (`*.jpg; *.png`), the blanks round each no part of it. Matches show
-  from the top, except that a highlighted item that matches stays highlighted
-  and in view. Esc clears the filter, Down moves to the list, and Enter opens
-  the focused item. Going to another folder clears the filter as the move
-  starts, and letters typed while that folder loads filter it; refreshing the
-  same folder keeps it. A folder that fails to open leaves the filter of the
-  folder still shown, also when that move took over from another that was
-  still loading.
-- The two things Explorer users don't expect are said once per run, in the
-  status bar: the first time typing moves to the filter box, "Typing filters the
-  list; Esc shows all again"; the first Backspace that goes up, "Up (Alt+Left
-  goes back)".
-- Rename in place with F2 or the context menu: the focused item when it is
-  selected, else the first selected, never one the keyboard left the focus on
-  without selecting it (Ctrl+Down moves the focus alone). The name is selected
-  without its extension, as in Explorer. Drives can't be renamed here.
+  listed and opens as itself, read with `\\?\` in front (a plain path drops that
+  end); typed as a subfolder's name, or a name or `.` typed in such a folder,
+  it goes with `\\?\` too. Windows' shell takes the name for another item or
+  none, so it is handed none: Delete, Rename, Copy, Cut, Paste, New folder,
+  Properties, the menus, a drag, opening a file, and a command or terminal
+  started in such a folder do nothing, saying "Windows can't take a name that
+  ends in a period or a blank". A drop there is refused; such a folder has no
+  change watch (F5 reads it) and can't be bookmarked or saved as a tab.
+- A device's name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`, `LPT1`; on older Windows
+  `COM0`), which WSL or a Linux checkout can give a file, has no shell item
+  either: the same commands do nothing with it, alone or with others, saying
+  `Windows can't take "CON", a device's name`. Which names those are, the shell
+  says, asked once per name in the root of Windows' own drive (not the folder
+  shown, whose server may not answer).
+- A click on a column header sorts, again reverses: Name and Type A to Z first,
+  Date and Size newest or largest first; numbers by value (`file2` before
+  `file10`), ties by name, Type by the text shown. The header shows the arrow.
+  The selection stays.
+- Hidden files are hidden unless "show hidden" is on (Ctrl+H: "Showing hidden
+  files", "Hiding hidden files").
+- Filter: a character typed in the list goes to the filter box, which filters at
+  once (an input method's word whole): anywhere in the name, case aside; with `*`
+  or `?` a wildcard pattern (`*` any run, `?` one character), `;` between several
+  (`*.jpg; *.png`), blanks round each none of it. Matches show from the top,
+  but a highlighted match stays highlighted and in view. Esc clears it, Down goes
+  to the list, Enter opens the focused item. Moving to another folder clears it
+  as the move starts, and letters typed while that loads filter it; a refresh
+  keeps it. A folder that fails to open leaves the filter of the folder shown,
+  also when that move took over from another still loading.
+- Said once a run in the status bar, as Explorer users don't expect them: the
+  first typing that moves to the filter, "Typing filters the list; Esc shows all
+  again"; the first Backspace that goes up, "Up (Alt+Left goes back)".
+- Rename in place with F2 or the menu: the focused item when selected, else the
+  first selected, never one only focused (Ctrl+Down). The name is selected
+  without its extension. Drives can't be renamed here.
 - Opening (Enter or double-click):
-  - one folder opens in this tab;
-  - one shortcut (`.lnk`) to a folder opens that folder in this tab (Ctrl+Enter:
-    in a new background tab). A shortcut to anything else, and `.url` web links,
-    are opened by Windows. The context menu's Open on a shortcut does the same.
-  - files are opened by Windows; opening more than 15 at once asks first (a
-    held Enter's repeat is no answer, 5.9), and a folder chosen with them
-    opens in a background tab if another tab came up meanwhile (a late
-    reply, such as Ctrl+O's saved tabs). A shortcut among them to a file
-    opens once its file is found, looked for off the window's thread (4.1):
-    one whose file is gone opens nothing and asks nothing, and the status bar
-    says why, as for a shortcut opened alone (4.4);
-  - several folders open in new background tabs, one each;
-  - Ctrl+Enter or Ctrl+double-click opens folders in new background tabs.
-- Middle-click on a folder opens it in a new background tab.
-- The space below the last row is the list's empty space: pressed there and
-  moved, the mouse draws Windows' box, which picks the files it touches, and a
-  click there picks nothing. A row past its name (its date, type or size) is
-  the row to a click, as all of it is, but pressed there and moved, the mouse
-  draws the box too, from where it was pressed, as in Explorer, and the box
-  picks the rows it touches anywhere. Rows meet edge to edge, as in Windows'
-  own list. The header's "Name" stands over the icons, as each other header
-  stands over its column.
-- The status bar shows `N items` (`N items (of M)` when filtered) and, with a
-  selection, `K selected  <total size of the selected files>`.
-- Ctrl+Shift+C copies the full paths of the selection as text, each in quotes,
-  one per line, as Explorer's Copy as path does; with nothing selected, the
-  folder's own path. The status bar says "N path(s) copied".
+  - one folder: in this tab; one shortcut (`.lnk`) to a folder: that folder in
+    this tab (Ctrl+Enter: a background tab); other shortcuts and `.url` links:
+    Windows (the menu's Open alike);
+  - files: Windows; more than 15 at once asks first (a held Enter's repeat is
+    no answer, 5.9); a folder chosen with them opens in a background tab if
+    another tab came up meanwhile. A shortcut among them opens once its file is
+    found, off the window's thread (4.1); one whose file is gone opens and asks
+    nothing, saying why (4.4);
+  - several folders: a background tab each; Ctrl+Enter or Ctrl+double-click:
+    folders in background tabs.
+- Middle-click on a folder opens it in a background tab.
+- Pressed below the last row and moved, the mouse draws Windows' box, which
+  picks the files it touches; a click there picks nothing. A row's date, type or
+  size is the row to a click, but pressed there and moved, the box is drawn
+  from where pressed, picking rows it touches anywhere. Rows meet edge to edge;
+  the header's "Name" stands over the icons, each header over its column.
+- The status bar: `N items` (`N items (of M)` filtered) and, with a selection,
+  `K selected  <total size of the selected files>`.
+- Ctrl+Shift+C copies the selection's full paths, quoted, one a line (as Copy as
+  path); with nothing selected, the folder's path: "N path(s) copied".
 
 ### 5.5 Folder tree
-- Roots, in order:
-  1. Bookmarks, the `Bookmarks` folder next to the exe (5.6);
-  2. the user's Desktop, Downloads, Documents, Pictures, Music and Videos (those
-     that exist, with Windows' names and icons);
-  3. This PC with the drives, expanded at start.
-- Subfolders are read when a node is expanded (never blocking, 4.1) and sorted
-  naturally. Hidden folders aren't shown. A node has an expand arrow until it is
-  known to have no subfolders.
-- Collapsing and expanding a node again shows its subfolders as they are now.
-- F5 (and Ctrl+R and the Refresh button) reads again every folder whose
-  subfolders are shown, every one known to have none, and an empty Bookmarks
-  (which keeps its arrow, 5.6). A folder whose subfolders are the same stays as
-  it is; one whose subfolders changed shows them afresh, and what was open below
-  it closes (an open list changed item by item is slow: Windows repaints it for
-  each).
-- The tree follows the folder shown: when its subfolders (or, under Bookmarks,
-  its shortcuts) change, by Qoqdir or another program, its node is read again as
-  F5 would. The Bookmarks node is followed whatever is shown, so a shortcut
-  dropped on it, or made in its folder by another program, shows at once (a
-  group folder inside Bookmarks is followed while shown, like any other). After
-  a command from a node's menu, the node's parent is read again, so a folder
-  deleted there leaves the tree. Its Delete is done as the list's is (5.8), off
-  the window's thread (4.7), and the parent is read again once it is done. A
-  change that comes while a node is being read gets it read once more after, as
-  that read may have listed the folder before the change.
-- Clicking a node, or moving to it with the keyboard, opens it in this tab, and
-  clicking the selected node opens it again. Middle-click opens a new background
-  tab. Moving the selection with the keyboard opens a folder or a folder
-  shortcut, but not a shortcut to a program or a web page: those open only on a
-  click, Enter, or the menu, so arrowing through Bookmarks starts nothing. A
-  shortcut that says it leads to a folder but leads to a file (a stale one, one
-  saved for a tab that was a file) opens nothing when moved onto that way.
-- Right-click gives Windows' context menu for that folder (Open opens here, Open
-  in new tab or window opens a background tab).
-- Files dropped on a folder in the tree are copied or moved there as dropping on
-  that folder in Explorer would, asking first as 5.8 says; dropped on a bookmark
-  shortcut to a folder that is there, they go to that folder (read from the
-  shortcut alone).
-  The node under the pointer lights up, and a closed folder opens after about
-  0.7 s, so the folders inside it can be reached. Only folders on local drives
-  take drops: not This PC, not a shortcut to a file or a web page, nothing on
-  the network (a server that is off would freeze the drag), and not a folder
-  the files would go back to (4.8). While the drag is over a node that refuses,
-  the status bar says why: "Only a folder on this PC takes a drop", "The files
-  come from there" or "A folder can't go into itself". Over a node that takes
-  the drop, or once the drag is over the list or a tab, that goes. A drag
-  released over the node that refuses leaves it, saying why nothing was
+- Roots, in order: Bookmarks, the `Bookmarks` folder next to the exe (5.6); the
+  user's Desktop, Downloads, Documents, Pictures, Music and Videos (those there,
+  with Windows' names and icons); This PC with the drives, open at start.
+- Subfolders are read when a node opens (never blocking, 4.1), sorted naturally,
+  hidden ones left out. A node has an arrow until known to have none. Closed and
+  opened again, it shows its subfolders as they are now.
+- F5 (Ctrl+R, the Refresh button) reads again every folder whose subfolders are
+  shown, every one known to have none, and an empty Bookmarks (which keeps its
+  arrow, 5.6). One whose subfolders are the same stays; one whose subfolders
+  changed shows them afresh, closing what was open below it.
+- The tree follows the folder shown: when its subfolders (under Bookmarks, its
+  shortcuts) change, by Qoqdir or another program, its node is read again. The
+  Bookmarks node is followed whatever is shown, so a shortcut dropped on it or
+  made there shows at once. After a command from a node's menu, its parent is
+  read again, so a deleted folder leaves the tree; that Delete is done as the
+  list's (5.8), off the window's thread (4.7). A change during a node's read
+  gets it read once more after.
+- A click on a node, or moving to it with the keyboard, opens it in this tab (a
+  click on the selected node opens it again); a middle-click opens a background
+  tab. Moving with the keyboard opens a folder or a folder shortcut, never a
+  shortcut to a program or web page (those only on a click, Enter or the menu),
+  nor one that says folder but leads to a file.
+- Right-click gives Windows' menu for that folder (Open opens here; Open in new
+  tab or window opens a background tab).
+- Files dropped on a tree folder are copied or moved there as Explorer would,
+  asking as 5.8 says; on a bookmark to a folder that is there, into that folder
+  (read from the shortcut alone). The node under the pointer lights up, and a
+  closed folder opens after about 0.7 s. Only folders on local drives take
+  drops: not This PC, a shortcut to a file or web page, anything on the network,
+  or the files' own folder (4.8). Over a node that refuses, the status bar says
+  why ("Only a folder on this PC takes a drop", "The files come from there", "A
+  folder can't go into itself"); over one that takes it, or the list or a tab,
+  that goes; released over the refusing node, it stays, saying why nothing was
   dropped.
 - Backspace in the tree goes up.
-- The splitter sets the tree's width, which is remembered; a drag past the
-  window's edge keeps the width shown, not one past it.
-- Ctrl+B hides the tree and the splitter, and the list takes their place: for
-  a picture of the folder alone, or for good, as it is remembered (5.11).
-  Ctrl+B again shows the tree as wide as it was. The status bar says "Folder
-  tree hidden; Ctrl+B shows it" or "Showing the folder tree". A hidden tree
-  still follows the folder shown; the focus goes from it to the list, and Tab
-  passes over it.
+- The splitter sets the tree's width, remembered; dragged past the window's edge
+  it keeps the width shown.
+- Ctrl+B hides the tree and splitter, the list taking their place, remembered
+  (5.11); again, the tree as wide as before ("Folder tree hidden; Ctrl+B shows
+  it", "Showing the folder tree"). Hidden, it still follows the folder shown,
+  the focus goes from it to the list, and Tab passes over it.
 
 ### 5.6 Bookmarks
 - Bookmarks are ordinary files: `.lnk` shortcuts and `.url` links, and plain
@@ -658,133 +555,99 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   still runs.
 
 ### 5.7 Tabs
-- Any number of tabs. Each has its own folder, Back/Forward history and
-  remembered view (selection, focus, scroll). A tab shows its folder's name,
-  cut with "…" where the tab is too narrow, at the left of the tab; an `&` in
-  the name shows as any other character.
-- New tab (Ctrl+T, "+", or a middle-click on the empty part of the tab bar,
-  5.1) opens Home (5.1), as a new tab in
-  Explorer opens its start page, and switches to it. "Duplicate tab" on a
-  tab's menu opens that tab's folder in another. A double-click on a tab only
-  presses it.
-- Every new tab (Ctrl+T, "+", a middle-click, Ctrl+Enter, "Duplicate tab") goes
-  at the end of the tab bar, so the newest is always the last one.
-- Close a tab with Ctrl+W, a middle-click on it, or its context menu. The last
-  tab can't be closed. A second middle-click at once where a closed last tab
-  was opens no tab, so quick clicks that close tabs from the end open none.
-- Tab context menu: "Duplicate tab", "Close tab   Ctrl+W", "Close other tabs"
-  (disabled when there is only one), then "Bookmark this folder", "Save tabs
-  Ctrl+S" and "Open saved tabs   Ctrl+O".
-- Switch with a click (a tab becomes current as the button goes down), the mouse
-  wheel over the tabs or above them up to the window's top edge, where a
-  maximized window's tabs meet the screen's (up: the tab to the left; it stops
-  at either end), Ctrl+Tab
-  and Ctrl+Shift+Tab (they wrap around), Ctrl+1 to Ctrl+8 (that tab, or the
-  last), Ctrl+9 (the last tab).
-- Move a tab by dragging it along the bar: it moves past another tab once the
-  pointer is beyond that tab's middle, so a slip during a click moves nothing.
-  Ctrl+Shift+PgUp / Ctrl+Shift+PgDn move the current tab one place.
-  A moved tab keeps its folder, history and view (nothing reloads) and stays the
-  current tab. The order is the one Ctrl+S saves.
-- Drop onto a tab: dragging files over a tab shows it as the current one while
-  they are over it (the real current tab keeps its bullet), and dropping copies
-  or moves them into that tab's folder as dropping on that folder in Explorer
-  would, asking first as 5.8 says (Shift, Ctrl and Alt work as usual). Not onto
-  This PC, not onto a tab whose folder hasn't loaded here yet or failed, and not
-  back into the folder the files come from (4.8). A tab on the network takes
-  the drop only once its server has answered in this drag (4.1).
-- Tabs aren't remembered between runs by themselves. Ctrl+S saves them as
-  shortcuts in `Bookmarks\Tabs`, numbered in tab order ("1 logs.lnk"); it replaces
-  the shortcuts there (the status bar says so) and leaves anything else. The new
-  set takes the old one's place only once all of it is written: a save that
-  can't write every tab (a folder's name too long for a file name, a full disk)
-  leaves the set saved before and says "Can't save every tab in
-  Bookmarks\Tabs", and one cut short (a shutdown) leaves it too, perhaps with
-  some of the new shortcuts beside it, named as "1 logs.lnk.new"; the next save
-  removes those first. Ctrl+O
-  opens their folders as tabs after the open ones, skips any already open, and
-  shows the first new one. Renaming the folder keeps a set. Both work on a worker
-  thread, since a folder may be on a server that is off. A save asks each tab's
-  server first, for 3 s at most, as the close does (4.1): one that hasn't
-  answered makes it write nothing and say "Can't save every tab in
-  Bookmarks\Tabs". A held Ctrl+S saves once, at the press. Saves to one Tabs
-  folder take turns, in every window and copy of Qoqdir: a later one waits for
-  the one still writing and then replaces its set, and Ctrl+O reads the set
-  only between saves. A save that finds an old shortcut it can't delete
-  (read-only) writes nothing and keeps the old set.
-- Closing a Qoqdir window with four or more tabs open asks "Save these tabs in
-  Bookmarks\Tabs before closing?": Yes saves them (here and now, after any save
-  Ctrl+S still has going, in this window or another, so this set is all that
-  is left) and closes, No
-  closes, Cancel keeps the window. If Yes can't save them all (a Bookmarks
-  folder that can't be written), the window stays and the status bar says
-  "Can't save every tab in Bookmarks\Tabs"; if a tab's server doesn't answer
-  within 3 s (4.1), it stays and says "Can't reach \\server\share, so the tabs
-  are not saved", and nothing is written. With fewer tabs it closes at once;
-  a shutdown never asks (5.11). A window closed while others stay open asks
-  too: the set in it would be lost all the same. The self-test never shows a
-  box that waits (7.2), so the box is checked by hand, and what follows from
+- Any number of tabs, each with its own folder, Back/Forward history and view
+  (selection, focus, scroll). A tab shows its folder's name at its left, cut
+  with "…" where too narrow; an `&` shows as any other character.
+- A new tab (Ctrl+T, "+", a middle-click on the bar's empty part, 5.1) opens Home
+  (5.1) and is shown; "Duplicate tab" on a tab's menu opens its folder again. A
+  double-click on a tab only presses it. Every new tab goes at the end of the
+  bar.
+- Ctrl+W, a middle-click or the tab's menu closes a tab; the last can't be
+  closed. A second middle-click at once where a closed last tab was opens none.
+- A tab's menu: "Duplicate tab", "Close tab   Ctrl+W", "Close other tabs"
+  (disabled with one tab), "Bookmark this folder", "Save tabs   Ctrl+S", "Open
+  saved tabs   Ctrl+O".
+- Switching: a click (current as the button goes down); the wheel over the tabs
+  or above them up to the window's top edge (up: the tab to the left; it stops
+  at either end); Ctrl+Tab and Ctrl+Shift+Tab (wrapping); Ctrl+1 to Ctrl+8 (that
+  tab, or the last); Ctrl+9 (the last).
+- A tab dragged along the bar passes another once the pointer is beyond its
+  middle (a slip during a click moves nothing); Ctrl+Shift+PgUp/PgDn move the
+  current tab one place. A moved tab keeps its folder, history and view and
+  stays current; the order is the one Ctrl+S saves.
+- Files dragged over a tab show it as current while over it (the real one keeps
+  its bullet); a drop copies or moves into its folder as Explorer would, asking
+  as 5.8 says. Not onto This PC, a tab not loaded here or failed, or the files'
+  own folder (4.8); a network tab only once its server answered in this drag
+  (4.1).
+- Tabs aren't remembered by themselves. Ctrl+S saves them as shortcuts in
+  `Bookmarks\Tabs`, numbered in order ("1 logs.lnk"), replacing the shortcuts
+  there (saying so) and leaving anything else. The new set replaces the old one
+  only once all of it is written: a save that can't write every tab (a name too
+  long, a full disk), or one whose tab's server doesn't answer within 3 s (4.1),
+  writes nothing and says "Can't save every tab in Bookmarks\Tabs"; one cut
+  short (a shutdown) leaves the old set, maybe with new ones named
+  "1 logs.lnk.new", which the next save removes first. Ctrl+O opens their
+  folders as tabs after the open ones, skipping any open, and shows the first
+  new one. Renaming the folder keeps a set. Both work on a worker (a folder may
+  be on a server that is off). A held Ctrl+S saves once. Saves to one Tabs
+  folder take turns in every window and copy: a later one waits for the one
+  writing and then replaces its set; Ctrl+O reads only between saves. A save
+  that can't delete a read-only old shortcut writes nothing.
+- Closing a window with four or more tabs asks "Save these tabs in
+  Bookmarks\Tabs before closing?": Yes saves them here and now (after any
+  Ctrl+S still writing, in any window) and closes; No closes; Cancel keeps it.
+  If Yes can't save them all, the window stays saying "Can't save every tab in
+  Bookmarks\Tabs"; with a tab's server silent for 3 s (4.1), it stays saying
+  "Can't reach \\server\share, so the tabs are not saved", writing nothing.
+  With fewer tabs it closes at once; a shutdown never asks (5.11). A window
+  closed while others stay asks too. The box is checked by hand, what follows
   each answer by the self-test.
 
 ### 5.8 File operations (all done by Windows)
-- Copy, cut and paste: Ctrl+C, Ctrl+X, Ctrl+V. The clipboard works with Explorer
-  both ways. Paste is Windows' own paste (progress, conflicts, undo). The status
-  bar says "N item(s) copied" or "N item(s) cut".
-- Delete goes to the Recycle Bin without a question; Shift+Delete deletes for
-  good after Windows' question. Where there is no Recycle Bin (a network share,
-  some USB sticks), Windows asks before it deletes for good.
-- Rename: F2 (5.4). On a name already taken Windows asks, as in Explorer, whether
-  to use "b (2).txt", and it asks about a changed extension too. The self-test
-  never shows a box that waits (7.2), so those are checked by hand.
-- New folder: Ctrl+Shift+N creates "New folder" (or "New folder (2)" and so on),
-  off the window's thread (4.1), then selects it and starts renaming it (4.6).
-  When it can't, the status bar says why.
-- Context menus: right-click on items gives Windows' full context menu for the
-  selection (Shift+right-click gives the extended menu). Right-click on empty
-  space gives Paste and Paste shortcut (greyed when no files were copied; Paste
-  does what Ctrl+V does), Open in new window (the folder in a second Qoqdir
-  window, a title bar down and right of this one and the same size, maximized
-  if this one is; back at the top left of the screen where it would go off
-  it), Open in Explorer and Search in Explorer (Windows Search scoped to the
-  folder: both for what Qoqdir leaves to Explorer, 6), then the folder's own
-  menu from Windows (New, Properties...). Windows' folder menu has no Paste or
-  Paste shortcut, because Explorer adds them itself, so Qoqdir adds them too. Like Explorer, Ctrl+C marks the files
-  "copy or link"; otherwise Windows refuses Paste shortcut. The Menu key or
-  Shift+F10 opens the menu for the focused item. Owner-drawn and cascading menus
-  (Send to, New, Open with, other programs' entries) must work.
+- Ctrl+C, Ctrl+X, Ctrl+V: the clipboard works with Explorer both ways; paste is
+  Windows' own (progress, conflicts, undo). The status bar says "N item(s)
+  copied" or "N item(s) cut".
+- Delete goes to the Recycle Bin unasked; Shift+Delete deletes for good after
+  Windows' question, as does Delete where there is no Recycle Bin (a share, some
+  USB sticks).
+- Rename: F2 (5.4). Windows asks about a name taken ("b (2).txt") and a changed
+  extension, as in Explorer (checked by hand).
+- New folder: Ctrl+Shift+N makes "New folder" (or "New folder (2)"...) off the
+  window's thread (4.1), then selects and renames it (4.6); when it can't, the
+  status bar says why.
+- Context menus: on items, Windows' full menu for the selection (Shift: the
+  extended one); on empty space, Paste and Paste shortcut (greyed with no files
+  copied; Paste is Ctrl+V), Open in new window (a second Qoqdir window, a title
+  bar down and right, the same size, maximized if this one is, at the screen's
+  top left where it would go off it), Open in Explorer and Search in Explorer
+  (for what Qoqdir leaves to Explorer, 6), then Windows' folder menu (New,
+  Properties...), which lacks the Pastes Explorer adds itself. Ctrl+C marks the
+  files "copy or link", as Explorer does, or Windows refuses Paste shortcut. The
+  Menu key or Shift+F10 opens the focused item's menu. Owner-drawn and cascading
+  menus (Send to, New, Open with, other programs' entries) work.
 - Properties: Alt+Enter.
-- Drag and drop: drag files out of the list to any program or folder (copy,
-  move, link; a drive from This PC copy and link only, as in Explorer), and
-  drop files from anywhere onto the list (the current folder),
-  onto a tab, or onto a folder in the tree (5.5). A right-drag gives Windows'
-  drop menu, and so does a plain drop into Qoqdir that could move files (Copy
-  here, Move here, Create shortcuts here, Cancel), so nothing moves by accident.
-  While that menu is up, the row, folder or tab the files were dropped on stays
-  lit: the menu doesn't name the folder.
-  With Ctrl, Shift or Alt held, a drop copies, moves or makes shortcuts at once,
-  as the key says, and one that can only copy (from a zip folder or a web page)
-  copies at once. Dropped outside Qoqdir, files go as that program decides.
-- A folder in the list takes a drop too: while files are dragged over its row,
-  the row lights up, and the drop goes into that folder, asking first as above.
-  So does a shortcut to a folder on a local drive, for its target, as in the
-  tree (5.5). What a drag carries is read from the drag itself, so wherever it
-  comes from, a folder it carries takes no drop and its row doesn't light up,
-  and over a file or the empty space of the folder the files are in, nothing
-  happens (4.8).
-- Over a file's row, the column header or the empty space, the folder shown
-  takes the drop, as it does over a shortcut whose folder is gone. In a folder
-  on the network no row takes a drop, only the folder shown: each row would be
-  asked about as the pointer crosses it, and a server that stops answering
-  would hold the window (4.1). The folder shown takes it once its server has
-  answered in this drag (4.1).
-- While a drop would ask, the tip under the dragged files says "Copy or move to"
-  the folder, with no icon, not Windows' "Move to" with its arrow: none of
-  Windows' icons says that a menu comes. With Ctrl, Shift or Alt held it is
-  Windows' own again.
-- Undo is Windows' own: Ctrl+Z on the desktop or in an Explorer window takes
-  back Qoqdir's last rename, move, copy or delete too, since Windows keeps one
-  undo list for the session. Windows lets no other program trigger it, so Qoqdir
-  has no undo of its own.
+- Drag and drop: files dragged out of the list to any program or folder (copy,
+  move, link; a This PC drive copy and link only), and dropped from anywhere on
+  the list (the folder shown), a tab, or a tree folder (5.5). A right-drag, and a
+  plain drop into Qoqdir that could move files, give Windows' drop menu (Copy
+  here, Move here, Create shortcuts here, Cancel), so nothing moves by accident;
+  while it is up, what the files were dropped on stays lit. With Ctrl, Shift or
+  Alt, a drop copies, moves or links at once; one that can only copy (a zip
+  folder, a web page) copies at once.
+- A folder's row takes a drop, lit while files are over it, asking as above; so
+  does a shortcut to a local folder, for its target (5.5). What a drag carries is
+  read from the drag, so a folder it carries takes no drop and isn't lit, and
+  over a file or the empty space of the files' own folder nothing happens (4.8).
+- Over a file's row, the header, the empty space or a shortcut whose folder is
+  gone, the folder shown takes the drop. In a network folder no row takes one,
+  only the folder shown, once its server answered in this drag (4.1).
+- While a drop would ask, the drag's tip says "Copy or move to" the folder, with
+  no icon (none of Windows' icons says a menu comes); with Ctrl, Shift or Alt
+  it is Windows' own.
+- Undo is Windows': Ctrl+Z on the desktop or in Explorer takes back Qoqdir's
+  last rename, move, copy or delete (one undo list a session). No other program
+  can trigger it, so Qoqdir has none of its own.
 
 ### 5.9 Keys and mouse
 Anywhere in the window:
@@ -835,8 +698,8 @@ before more than 15 files open (5.4). In the notes, Enter alone types new
 lines as ever.
 
 ### 5.10 Command line
-Options start with `-`, and the folder options take their folder after `=`.
-No console window appears.
+Options start with `-`; the folder options take their folder after `=`. No console
+window appears.
 
 ```
 qoqdir [options] [folder ...]
@@ -848,61 +711,46 @@ qoqdir [options] [folder ...]
   -h, --help, -?     print the command-line help
 ```
 
-- `-t=` and `--tab=` are the safe forms for scripts: all after `=` is the
-  folder, even a name that starts with `-`. `--tab=` arrives whole in cmd,
-  Windows PowerShell 5.1, PowerShell 7 and Git Bash, with PowerShell's variables
-  filled in; Git Bash leaves `~` after `=` as it is (`"$HOME"` works). `-t=`
-  does too when the folder is quoted. Unquoted, PowerShell reads `-t=...` as a
-  switch of its own: a dot ends the switch's name (`-t=my.folder` arrives as two
-  arguments) and a variable in it isn't filled in. Git Bash turns an argument
-  that starts with `/` into a path, so there is no `/t`.
-
-- Each folder opens once, in the given order (the same folder twice, in any
-  letter case or with a trailing backslash, gives one tab). The first is shown.
-- With no folders, Home opens (5.1): the user folder, unless another was
-  chosen. A chosen Home that can't be read as the window starts (a network
-  drive that is off, a folder since deleted) gives way to the user folder, and
-  the status bar says why; it stays Home.
-- A file opens its folder with the file selected, as `explorer /select,` does.
-  That it is a file is found when its tab loads, so a path on a server that is
-  off still never holds the start (4.1); a folder opened in that tab before
-  then is shown instead.
-- `qoqdir .` opens the terminal's current folder, and `D:` means `D:\` (and
-  `D:work` `D:\work`).
-- A folder that can't be opened still gets its tab, in the "not available" state
-  (4.3). That helps with network drives that connect later.
-- `-h`, `--help` and `-?` print the command-line help and exit with 0. An
-  unknown option prints "Unknown option: -x" above the help and exits with 1.
-  The help goes to the output if it was sent somewhere (a file, a pipe, `nul`),
-  else to the terminal it was typed in, else (a shortcut, Run) to a box titled
-  with the version. cmd and PowerShell don't wait for a window program, so they
-  may be waiting for the next command before the help: then the help goes below
-  that line. PowerShell (powershell.exe or pwsh.exe) also gets an Enter, so a
-  fresh input line follows the help: its input line would otherwise be drawn
-  over the help as soon as a key is typed. The Enter is typed only at
-  PowerShell's own prompt (`PS C:\> ` before the cursor), so a script's
-  question (Read-Host, a confirmation) or text typed ahead never gets it. cmd
-  gets none, as it draws nothing
-  over the help, and nor does a `.bat` file, where a `pause` after qoqdir would
-  take it.
-- The command-line help is short, in plain words, at most 72 columns: version,
-  usage, options, examples, notes on quotes and scripts, and the files next to
-  the exe.
-- F1 shows the keys help over the window: the main keys of 5.9 in three groups
-  (navigation, tabs, files), the most helpful first in each, so what Explorer
-  users wouldn't guess (typing to filter, Backspace for up, Alt+drag onto
-  Bookmarks, saving tabs, Ctrl+H) comes before what they know. One action a
-  line, named as in the menus, with its main key; "or" adds a second key only
+- `-t=` and `--tab=` are the safe forms for scripts: all after `=` is the folder,
+  even a name starting with `-`. `--tab=` arrives whole in cmd, Windows
+  PowerShell 5.1, PowerShell 7 and Git Bash (PowerShell's variables filled in;
+  Git Bash leaves `~` after `=`, `"$HOME"` works); `-t=` too when the folder is
+  quoted (unquoted, PowerShell takes `-t=...` as its own switch: a dot splits it,
+  a variable isn't filled in). Git Bash makes a path of an argument starting
+  with `/`, so there is no `/t`.
+- Each folder opens once, in order (the same folder in any letter case or with a
+  trailing backslash is one tab); the first is shown. With none, Home (5.1): the
+  user folder unless another was chosen; a chosen one that can't be read at the
+  start gives way to the user folder, saying why, and stays Home.
+- A file opens its folder with it selected (`explorer /select,`), found to be a
+  file when its tab loads, so a server that is off never holds the start (4.1);
+  a folder opened in that tab before then is shown instead.
+- `qoqdir .` opens the terminal's folder; `D:` is `D:\`, `D:work` `D:\work`.
+- A folder that can't be opened still gets its tab, "not available" (4.3), as
+  network drives may connect later.
+- `-h`, `--help`, `-?` print the help and exit with 0; an unknown option prints
+  "Unknown option: -x" above it and exits with 1. The help goes to the output if
+  it is sent somewhere (a file, a pipe, `nul`), else to the terminal it was
+  typed in, else (a shortcut, Run) to a box titled with the version. In a
+  terminal already waiting for its next command (cmd and PowerShell don't wait
+  for a window program), it goes below that line; PowerShell then gets an Enter
+  for a fresh input line, only at its own prompt (`PS C:\> ` before the cursor),
+  never into a script's question or text typed ahead. cmd and `.bat` files get
+  none.
+- The help is short, plain, at most 72 columns: version, usage, options,
+  examples, notes on quotes and scripts, the files next to the exe.
+- F1 shows the keys help over the window: 5.9's main keys in three groups
+  (navigation, tabs, files), what Explorer users wouldn't guess first (typing to
+  filter, Backspace for up, Alt+drag onto Bookmarks, saving tabs, Ctrl+H). One
+  action a line, named as in the menus, with its main key; a second key only
   when it does what the first can't (Ctrl+F filters from anywhere). Explorer's
-  other keys for the same things work but aren't listed, nor are Enter and
-  Ctrl+C. No tab stops: a message box lines up columns in one font only. It
-  ends with the command line by example and "More detail: type qoqdir --help in
-  a terminal".
-- When the first folder shows at start, the status bar says "F1 shows the
-  keys", unless it says something else by then; a folder that fails to open
-  says why instead.
+  other keys work but aren't listed, nor Enter and Ctrl+C. No tab stops. It ends
+  with the command line by example and "More detail: type qoqdir --help in a
+  terminal".
+- When the first folder shows, the status bar says "F1 shows the keys", unless
+  it says something else; a folder that fails to open says why instead.
 - `--selftest` runs the self-test (7.2) in `qoqdir-test.exe`; the exe users get
-  treats it as an unknown option. It isn't in the help.
+  treats it as unknown. It isn't in the help.
 
 ### 5.11 Settings (`qoqdir.ini`)
 Saved when the window closes or Windows shuts down, and loaded at start:
@@ -939,208 +787,147 @@ in new window starts one, 5.8) opens there instead of at the saved place, when
 that is on a monitor.
 
 ### 5.12 Notes
-- A plain text board under the folder tree: a place to type, and to keep text
-  and paths. It is Windows' rich edit box set to plain text: what is typed or
-  pasted has no fonts, colours or pictures. While empty it shows the word
-  "Notes", as pale as the filter box's funnel (5.1).
-- It is 190 pixels high at 100% scaling to start with, the strip of its notes
-  (below) at the top. Dragging the line between the tree and the notes changes
-  the height, which is remembered (5.11): at least 60 pixels under the strip,
-  and no more than leaves the tree 100.
-- Several notes. A strip of tabs numbers them, with a "+" last, and the box
-  shows one. A note whose first line with text starts with a coloured circle
-  emoji (red, orange, yellow, green, blue, purple, brown, black or white) has
-  a dot of that colour after its number, a light mark to tell notes apart.
-  The dot follows the first line as the note is saved, two seconds after the
-  typing rests, not at each key, so the tabs stand still while it goes on.
-  A click on a tab shows that note, and the
-  mouse wheel over the strip the one before or after; Ctrl+PgUp and
-  Ctrl+PgDn in the notes do the same. "+", or the wheel or Ctrl+PgDn past the
-  last note, shows a new one, empty; while the last note is empty, that one,
-  so no empty note is made or written. A note left empty goes when another is
-  shown, and the ones after it move up; the only note stays. What was typed
-  in a note is saved as another is shown, and Undo starts afresh there: it
-  can't bring one note's text into another. A note shown again has its caret
-  and the lines in view where they were, while the window is open. The note
-  shown is remembered (5.11). There are 1000 notes at most: "+" makes no more.
-- Text can be dragged in from another program, out to one, and from one place
-  in the notes to another. Files and folders dragged in, from the file list or
-  from Explorer, leave their full paths, a line each, where they are dropped:
-  after text in a line, they start a new one.
-  Every drag is a copy: dragged text stays where it was, and files are only
-  read, never moved, whatever key is held or mouse button used (a drop made
-  with the right button opens no menu). Copied files pasted into the notes
-  leave their paths the same way. A path in the notes is text, and dragged out
-  it is text, not the file. Dragged onto the address bar, it is put there to
-  go to or to run (5.3).
-- Ctrl+Enter takes the line the caret is in (with lines selected, the first of
-  them) to the address bar and goes on
-  from there, as if it had been typed (5.3): a folder opens, a command runs.
-  It goes on from the folder shown when it was taken: when another tab came
-  up while it asked, a command runs in that folder all the same, and a
-  shortcut to a folder opens it in a background tab. An
-  empty line, or one of only blanks and quotes, does nothing. The line is not
-  left in the address bar, however it ends (a path that can't be read, a
-  program not found, a no): the folder's path is back there at once, as Enter
-  there would run the line unasked.
-- Before such a line runs a command or opens a file, Qoqdir asks: "Run this
-  line from the notes?" or "Open this file from the notes?", with the line
-  shown whole, in rows of 80 characters (an emoji's two halves stay in one
-  row). The user did not type it just now:
-  any program can write the notes' file, and text comes into the notes by
-  drag and by paste. Run (or Open), which Enter presses, goes on. Cancel or
-  Esc does not, and the status bar says "Not run" (or "Not opened"). A held
-  key's repeat is no answer: the Ctrl+Enter or Enter that asked, held a
-  moment longer than the keyboard's repeat delay, does not answer too. A line of
-  over 500 characters, more than the box shows whole, is not run: "Too long
-  to run from the notes". Nor is one with a character that does not show,
-  which the box could not show as it is: a control character other than a
-  tab, or one that turns the writing round, as U+202E makes `txt.exe` read
-  `exe.txt`, or a filler, joiner, variation selector or tag character that
-  shows as nothing ("A character in it does not show: not run from the
-  notes"). Both limits hold also where the notes don't ask (AskNotes=0).
-  Going to a folder asks nothing. "Don't ask again"
-  in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
-  (5.11), and `AskNotes=1` there brings the question back.
-- Codes. A line run from the notes (Ctrl+Enter), or typed or dropped in the
-  address bar as a command, has these filled in with the file list's
-  selection, in the list's order, folders among them, after its
-  `%VARIABLES%` (5.3):
+- A plain text board under the folder tree, to type in and keep text and paths:
+  Windows' rich edit box set to plain text (no fonts, colours or pictures, typed
+  or pasted). Empty, it shows the word "Notes", as pale as the filter box's
+  funnel (5.1).
+- 190 pixels high at 100% scaling to start with, the strip of its notes at the
+  top. The line between the tree and the notes sets the height, remembered
+  (5.11): at least 60 pixels under the strip, leaving the tree at least 100.
+- Several notes: a strip of tabs numbers them, "+" last, and the box shows one.
+  A note whose first line with text starts with a coloured circle emoji (red,
+  orange, yellow, green, blue, purple, brown, black or white) has a dot of that
+  colour after its number. The dot follows the first line as the note is saved
+  (two seconds after the typing rests), not at each key. A click on a tab shows
+  its note; the wheel over the strip, and Ctrl+PgUp and Ctrl+PgDn in the notes,
+  the one before or after. "+", or the wheel or Ctrl+PgDn past the last, shows a
+  new empty note; while the last is empty, that one, so no empty note is made
+  or written. A note left empty goes when another is shown, the next moving up;
+  the only note stays. A note's text is saved as another is shown, and Undo
+  starts afresh there. A note shown again has its caret and lines in view as
+  they were, while the window is open. The note shown is remembered (5.11). At
+  most 1000 notes: "+" makes no more.
+- Text can be dragged in from another program, out to one, and within the notes.
+  Files and folders dragged in (from the list or Explorer) leave their full
+  paths, a line each, where dropped; after text in a line they start a new one.
+  Every drag is a copy: text stays where it was, files are only read, whatever
+  key or button (a right-button drop opens no menu). Copied files pasted in
+  leave their paths too. A path in the notes is text, and dragged out, text;
+  dropped on the address bar it is there to go to or run (5.3).
+- Ctrl+Enter takes the caret's line (with lines selected, the first) to the
+  address bar and goes on from there as if typed (5.3): a folder opens, a
+  command runs, from the folder shown when it was taken (when another tab came
+  up while it asked, a command still runs there, and a shortcut to a folder
+  opens in a background tab). A line of only blanks and quotes does nothing.
+  The line is not left in the address bar, however it ends: Enter there would
+  run it unasked.
+- Before such a line runs a command or opens a file, Qoqdir asks ("Run this line
+  from the notes?", "Open this file from the notes?"), the line shown whole in
+  rows of 80 characters (an emoji's halves kept together): any program can
+  write the notes' file, and text comes in by drag and paste. Run (or Open),
+  which Enter presses, goes on; Cancel or Esc says "Not run" ("Not opened"). A
+  held key's repeat is no answer. A line over 500 characters is not run ("Too
+  long to run from the notes"), nor one with a character that does not show: a
+  control character but tab, one that turns the writing round (U+202E makes
+  `txt.exe` read `exe.txt`), a filler, joiner, variation selector or tag
+  character ("A character in it does not show: not run from the notes"); both
+  also where the notes don't ask. Going to a folder asks nothing. "Don't ask
+  again" ends the asking (`AskNotes=0`, 5.11; `AskNotes=1` brings it back).
+- Codes. A line run from the notes, or typed or dropped in the address bar as a
+  command, has these filled in with the list's selection (its order, folders
+  among them), after its `%VARIABLES%` (5.3):
   - `%f`: each selected item's full path, the line run once for each;
-  - `%F`: all of their full paths in one run, each a word of its own;
-  - `%n`: each one's name, relative to the folder shown, where the line runs,
-    the line run once for each;
-  - `%N`: all of their names in one run, each a word of its own;
-  - `%b`: each name without its extension, the line run once for each, for
-    an output beside the input (`ffmpeg -i %n %b.mp4`); a name that is all
-    extension (`.gitignore`) stays whole;
+  - `%F`: all their full paths in one run, each a word of its own;
+  - `%n`: each one's name, relative to the folder shown (where the line runs),
+    once for each;
+  - `%N`: all their names in one run, each a word of its own;
+  - `%b`: each name without its extension, once for each (`ffmpeg -i %n
+    %b.mp4`); a name that is all extension (`.gitignore`) stays whole;
   - `%d`: the folder shown;
   - `%%`: a percent sign.
 
-  A code that a letter or a digit follows is none, so that a Windows variable
-  that is not set (`%NVM_HOME%`) stays as typed: `%b_small.mp4` holds one,
-  `%bsmall` none. A line with no code is as typed. A name that starts with
-  `-` gets `.\` in front, so that no program takes it for an option. With
-  nothing selected, a line with a code for the selection runs nothing, and
-  the status bar says so ("%f needs a selected item"). On This PC no code is
-  filled in ("%d needs a folder: This PC is none").
-  - The line's first word is the program, as typed: a code in it stops the
-    line ("The program can't come from a code"). The others are its
-    arguments. A word ends at a blank, or is what one pair of quotes holds. A
-    value stays in the word its code is in: a word with a blank in it gets
-    quotes, with the backslashes it ends in doubled, so that Windows' rules
-    for a command line give it back whole (`"%d"` in `E:\` is `"E:\\"`).
-    `%F` and `%N` stand alone as a word ("%F stands alone, as a word of its
-    own"). Quotes anywhere but round a whole word are refused ("In a line
-    with codes, quotes go round a whole word"), and with them a quote after
-    a backslash: where a word then ends is not the same to every program. A
-    value is not read again: nothing in it is a code, a quote or a blank to
-    split at. `%d\x` in `E:\` is `E:\x`. A line longer than Windows takes
-    runs nothing ("Too long for Windows: %F has too many items").
-  - A shell reads its arguments as commands, so a program that is one gets
-    only plain values: cmd, powershell, pwsh, wt and a `.bat`, `.cmd` or
-    `.ps1` file when every value is letters, digits, blanks and
-    `\ . _ - :`; bash, sh and wsl when it is letters, digits and `. _ - :`.
-    Else nothing runs: "Not run: a shell gets only plain names from a code".
-    The program is known once it is found (5.3), so this comes after any
-    question. No such list is complete: for a program that runs its
-    arguments in a way of its own, the question is the check.
-  - Nor is a value given that holds a character Windows would hand an older
-    program as a plain sign: such a program reads its command line in the
-    system's code page, where a full-width quote becomes a plain one and the
-    word would end there ("An older program would get a character of ... as
-    another"). A letter with no place in that code page does pass, and
-    reaches such a program as "?".
-  - A line that runs more than 15 times asks first, typed too, as Explorer
-    asks before it opens more than 15 files: "Run this line 16 times, once
-    for each selected item?", with the first run shown. A line of the notes
-    that runs more than once asks that in place of its own question. Typed by
-    hand, a line that goes no further (a no, or a line that can't be filled
-    in) stays in the address bar, selected, to be put right, as a path that
-    doesn't work does (5.3). A line of the notes is not left there at all
-    (above).
-  - When a word with a value in it names all of a drive, a share or the home
-    folder, as Windows reads it, from where a value in it starts: `E:\`,
-    `E:`, `E:/*`, `E:\x\..`, `--out=E:\`, `E:.` and `E:*.*` (from E:'s root).
-    A drive is a letter: `3:` is none. The word is also read as an older
-    program gets it, in the system's code page (above), so a full-width `Ｅ`
-    counts as E. The question is then "This line works on all of E:\. Run
-    it?", typed too. It and the one for more than 15 runs are asked after
-    "Don't ask again" too, which they do not offer, and for a whole drive
+  A code that a letter or digit follows is none, so an unset Windows variable
+  (`%NVM_HOME%`) stays as typed: `%b_small.mp4` holds one, `%bsmall` none. A
+  name starting with `-` gets `.\` in front, so no program takes it for an
+  option. With nothing selected a line with a selection code runs nothing ("%f
+  needs a selected item"); on This PC no code is filled in ("%d needs a folder:
+  This PC is none").
+  - The first word is the program, as typed: a code in it stops the line ("The
+    program can't come from a code"). A word ends at a blank or is what one
+    pair of quotes holds; a value stays in its code's word, which gets quotes
+    if it has a blank, the backslashes it ends in doubled (`"%d"` in `E:\` is
+    `"E:\\"`). `%F` and `%N` stand alone ("%F stands alone, as a word of its
+    own"). Quotes elsewhere, or after a backslash, are refused ("In a line with
+    codes, quotes go round a whole word"). A value is not read again. `%d\x` in
+    `E:\` is `E:\x`. A line longer than Windows takes runs nothing ("Too long
+    for Windows: %F has too many items").
+  - A shell runs its arguments as commands, so one gets only plain values: cmd,
+    powershell, pwsh, wt and `.bat`, `.cmd`, `.ps1` files when every value is
+    letters, digits, blanks and `\ . _ - :`; bash, sh and wsl without the `\`
+    and blank. Else nothing runs ("Not run: a shell gets only plain names from a
+    code"), checked once the program is found, after any question. For a
+    program that runs its arguments its own way, the question is the check.
+  - No value is given with a character Windows would hand an older program as a
+    plain sign (in the system's code page a full-width quote becomes a plain
+    one: "An older program would get a character of ... as another"); a letter
+    with no place there passes, arriving as "?".
+  - A line that runs more than 15 times asks first, typed too ("Run this line 16
+    times, once for each selected item?", the first run shown); a notes line
+    that runs more than once asks that instead of its own question. A typed line
+    that goes no further stays in the address bar, selected (5.3).
+  - A word with a value in it that names all of a drive, a share or the home
+    folder, as Windows reads it, from where a value starts (`E:\`, `E:`,
+    `E:/*`, `E:\x\..`, `--out=E:\`, `E:.`, `E:*.*`; `3:` is no drive; also as
+    an older program gets it, so `Ｅ` is E) asks "This line works on all of
+    E:\. Run it?", typed too. That question and the one for over 15 runs come
+    after "Don't ask again" too, which they don't offer; for a whole drive
     Cancel is what Enter presses.
-- The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8, with a
-  page break (U+000C, form feed) between each note and the next: another
-  editor shows them one after another. A page break typed or pasted into a
-  note is saved as a blank, as it would start another note. A byte
-  order mark at its start, which some editors write, is no part of the notes:
-  unseen, it would be the start of their first line. A CR, an LF or both end
-  a line there, and a CR CR LF is two line ends, as other editors show it: a
-  program that sends "\r\n" through a text-mode stream writes it, and the box
-  would drop it, line ends and all. It is saved
-  by itself two seconds after the last change, and when the window closes or
-  Windows shuts down. A file that can't be written any more (its share or
-  stick went and came back) is opened afresh once; a save that still fails
-  says "Can't save the notes". Ctrl+S in
-  the notes saves them at once and says "Notes saved": there it does not save
-  the tabs (5.7), whose saved set a slip of the hand would replace. A window
-  closed while its notes can't be saved stays, once, and says "Can't save the
-  notes: closing again loses what was typed in them".
-- A notes file that is not UTF-8 text, or has a NUL in it (another editor saved
-  it as UTF-16 or in a code page), is shown to read only and never written:
-  read as UTF-8 and saved back, its text would be lost. Given the focus, the
-  notes say "The notes' file is not UTF-8 text: here it can only be read". So
-  is a file of UTF-8 text with characters the box changes as it takes them:
-  U+2028, U+2029 and a vertical tab become line ends, and a bell, U+FFFD and
-  the like (U+FFF9 to U+FFFC, U+FFFE, U+FFFF, U+FDD0) blanks; saved, the
-  change would be the file's. So is a file of more than 1000 notes, of which
-  the first 1000 are shown: the page breaks past the last are characters the
-  notes can't keep (a million notes took 40 seconds to show). There the notes
-  say "The notes' file has characters the notes can't keep: here it can only
-  be read". The
-  file is not kept open then, so the editor can save it as UTF-8, and the
-  notes are taken to write as a second window takes them (below). So it is
-  with a file that opens but can't be read (another program locked it, a stick
-  failed): the box would not hold what the file does, and a save would write
-  over it. Given the focus, the notes say "The notes' file can't be read: here
-  they can't be changed".
-- One window has the notes to write: the first one started. It keeps the file
-  open, so that no second window can write over its text (another program can
-  read the file meanwhile, not write it). A later window shows them to read
-  only: text can be copied and dragged from them, Ctrl+Enter works and each
-  note can be shown, nothing can be typed or dropped, and "+" makes no new
-  note. They are read from the file again each time that
-  window comes to the front, and once more two and a half seconds later, when
-  a change the first window had not saved yet is in the file. Given the focus,
-  or on Ctrl+S or "+", they say "These notes are another Qoqdir window's: here
-  they can only be read". The first window lets the notes go as it closes,
-  before any copy it started is done. The next window takes them over to write when
-  it comes to the front (at once, or two and a half seconds later if the first
-  was still going) or when its notes get the focus, and says "The notes are
-  this window's to write now". A window in a folder
-  that can't be written to shows them the same way if their file is there;
-  without one it has no notes, and Ctrl+M says "No notes here: this folder
-  can't be written to".
-- Ctrl+M hides the notes and shows them again ("Notes hidden; Ctrl+M shows
-  them", "Showing the notes"), and that is remembered (5.11). They lie under
-  the tree and go with it when Ctrl+B hides it; Ctrl+M then brings both back.
-- In the notes, the keys and the right-click menu are an edit box's (Undo, Cut,
-  Copy, Paste, Delete, Select All), and the menu ends with Sort A to Z and Sort
-  Z to A, greyed while the note is empty or the notes can only be read. A sort
-  takes the lines the selection touches, whole (one it only reaches the start
-  of stays out), or with nothing selected all the note's lines, and sorts them
-  as Explorer sorts file names: numbers in them by value (`item2` before
-  `item10`), upper and lower case alike. Blank lines go last, lines of blanks
-  too, and Z to A gives the other order, blank lines still last. Lines that
-  sort alike keep their order. The sort is one step,
-  which Ctrl+Z takes back, and leaves the sorted lines selected; lines already
-  in order are left as they are. Esc goes to the file list, Tab moves the
-  focus on (5.9), Ctrl+PgUp and Ctrl+PgDn show the note before and after
-  (above), and the keys that work anywhere in the window work here too,
-  Ctrl+S apart.
-- What a drag out of the notes does, the menu and the box of the question
-  above are checked by hand: the self-test
-  moves no mouse and opens no menu or box (7.2). There a test answers the
-  question in the user's place.
+- The text is kept in `qoqdir-notes.txt` next to the exe, UTF-8, a page break
+  (U+000C) between notes, so another editor shows them one after another. A page
+  break typed into a note is saved as a blank. A byte order mark at the start is
+  no part of the notes. A CR, an LF or both end a line, and CR CR LF is two (as
+  other editors show it; the box would drop it). Saved two seconds after the
+  last change, and when the window closes or Windows shuts down. A file that
+  can't be written any more is opened afresh once; a save that still fails
+  says "Can't save the notes". Ctrl+S in the notes saves at once and says
+  "Notes saved", and saves no tabs (5.7). A window closed while its notes can't
+  be saved stays, once: "Can't save the notes: closing again loses what was
+  typed in them".
+- Shown only, never written: a notes file that is not UTF-8 text or has a NUL
+  ("The notes' file is not UTF-8 text: here it can only be read"); one with
+  characters the box would change (U+2028, U+2029 and a vertical tab into line
+  ends; a bell, U+FFFD, U+FFF9 to U+FFFC, U+FFFE, U+FFFF, U+FDD0 into blanks),
+  or of more than 1000 notes, its first 1000 shown ("The notes' file has
+  characters the notes can't keep: here it can only be read"); one that opens
+  but can't be read ("The notes' file can't be read: here they can't be
+  changed"). Each said when the notes get the focus. The file is not kept open
+  then, so an editor can fix it; it is taken to write as below.
+- One window has the notes to write, the first started, keeping the file open
+  so no other window writes over it (other programs can read it). A later window
+  shows them to read only: copy, drag out, Ctrl+Enter and showing notes work;
+  typing, dropping and "+" don't. It reads the file again each time it comes to
+  the front, and once more 2.5 s later. Given the focus, or on Ctrl+S or "+":
+  "These notes are another Qoqdir window's: here they can only be read". The
+  first lets them go as it closes, before any copy it started is done; the next
+  window takes them when it comes to the front (or 2.5 s later) or its notes get
+  the focus: "The notes are this window's to write now". A window in a folder it
+  can't write to shows them the same way if their file is there; without one it
+  has no notes ("No notes here: this folder can't be written to").
+- Ctrl+M hides and shows the notes ("Notes hidden; Ctrl+M shows them", "Showing
+  the notes"), remembered (5.11). They go with the tree when Ctrl+B hides it;
+  Ctrl+M brings both back.
+- In the notes the keys and the right-click menu are an edit box's (Undo, Cut,
+  Copy, Paste, Delete, Select All), the menu ending with Sort A to Z and Sort Z
+  to A, greyed while the note is empty or only read. A sort takes the lines the
+  selection touches, whole (not one it only reaches the start of), or all the
+  note's lines, and orders them as Explorer orders file names (`item2` before
+  `item10`, case aside); blank lines last both ways; alike lines keep their
+  order. One step, which Ctrl+Z takes back, the lines left selected. Esc goes to
+  the list, Tab on (5.9), Ctrl+PgUp/PgDn show the note before and after, and the
+  window's keys work here, Ctrl+S apart.
+- A drag out of the notes, the menu and the question's box are checked by hand
+  (7.6): the self-test moves no mouse and opens no menu or box, and answers the
+  question itself.
 
 ### 5.13 Picked items
 - Files and folders from several folders can be picked, and then moved or
@@ -1181,88 +968,66 @@ auto-update, telemetry.
 
 ### 7.1 Unit tests (logic only, no window)
 At least these, with concrete examples:
-- Paths: the parent of a path (including `C:\` to This PC, UNC share roots,
-  and one with `\\?\` in front, the plain way where it has one), joining, leaf
-  names, cleaning up typed input (quotes, spaces, forward slashes, `%VAR%`,
-  `D:`, `D:work` and `C:..` from the root, `..`, trailing backslash, "This
-  PC", `\\?\` in front, a name ending in a period there and behind `\\.\`,
-  `.` and `..` joined to a volume's path, behind `\\.\` too), telling a path
-  from a command, comparing paths ignoring case, and which child of A leads
-  to B (used to select the folder you came from), with `\\?\` in front of one
-  or both. A name that ends in a period or a blank is found anywhere in a path
-  (`C:\data.\x`), and `.` and `..` are none (5.4). So are names some Windows
-  take for a device's (`C:\com1\y`, `aux.log`), but not a share's server or
+- Paths: parent (`C:\` to This PC, share roots, `\\?\` paths the plain way),
+  joining, leaf names, typed input cleaned (quotes, blanks, `/`, `%VAR%`, `D:`,
+  `D:work`, `C:..`, `..`, a trailing backslash, "This PC", `\\?\` in front, a
+  name ending in a period there and behind `\\.\`, `.` and `..` on a volume's
+  path), a path told from a command, paths compared ignoring case, the child of
+  A that leads to B (with `\\?\` on either). Names ending in a period or a
+  blank are found anywhere in a path (`C:\data.\x`; `.` and `..` are none), and
+  so are device names (`C:\com1\y`, `aux.log`), but not a share's server or
   share, nor behind `\\?\` (5.4).
-- Command line: plain folders, `--tab=` and `-t=` (a name that starts with `-`
-  too), duplicates removed (letter case, trailing backslash), `.`, `-h`, `-?`,
-  `--selftest`; unknown options (`-t` without `=` among them) are errors. The
-  `--tab=` a new window gets (5.8) gives its folder back whole through Windows'
-  rules for splitting a command line, `D:\` included.
-- Where a new window goes: a title bar down and right of the old one and the
-  same size, or the top left of the work area where it would leave it (past the
-  right edge, the bottom or the top; on a monitor left of the main one, with
-  its taskbar at the top).
-- Sorting: folders first, natural number order, each column both ways, ties by
-  name, Type by the shown type text.
-- Filtering: substring, ignoring case, wildcards (`*.pdf` must not match
-  `x.pdf.txt`; `a?c` needs one character in the middle, and an emoji, two UTF-16
-  units, is one), an empty filter, letters beyond English (`資*` finds `資料.txt`,
-  `äbc*` finds `ÄBC.txt`), several patterns (`*.jpg; *.png`, blanks round them
-  too), and many stars without a slow-down (`*a*a*a*a*a*a*a*b` on a name of 40
-  a's).
-- Listing a real folder: no `.` or `..`, a missing folder gives an error, This PC
-  lists at least one drive, and a path that is a file is reported as one.
-- Spotting shortcuts by extension (`.lnk`, `.url`, any letter case), and an
-  extension as Windows reads one (none with a blank or a backslash after the
-  period).
-- Drops: a plain drag that could move files is passed on as a right-button drag
-  (Windows then asks); one with Ctrl, Shift or Alt held, one that can only copy,
-  a right-drag and the drop itself (no button down) are passed on as they are.
-  A drop is held back on the folder the files are in, on a folder they carry
-  and on a folder inside it, ignoring case and on network paths too, but not on
-  a folder whose name only starts the same (`sub2` for `sub`).
-- The crash log: a library error that would throw (`std::map::at` with a key
-  that isn't there; the program is built without exceptions) ends it with exit
-  code 3, on its own thread too, and the log line names the exception's type and
-  message, on one line, as the failed check's is. A signed int that overflows ends it too,
-  logged as exception
-  0xC000001D, and so does a vector read past its end, with exit code 3 and the
-  failed check: the build's own checks are in the code that runs.
-- The parent process: a program this one started names it (its exe file name,
-  lower case).
-- PowerShell's own prompt (`PS C:\> `) told from a script's question
-  (`(default is "Y"): `), from other text and from a line typed after it.
-- A command's codes (5.12): a run for each item or one for all, names
-  relative and never an option, `%b` of a name that is all extension, `%%`
-  and a code that a letter follows; a value with a blank in quotes, a
-  backslash before the closing quote doubled, every word back whole through
-  Windows' rules for a command line (from random folders and names too);
-  nothing selected, This PC, `%F` inside a word, a code in the program's
-  word, quotes that are not round a whole word, a line too long for Windows;
-  how plain the values are, and which programs are shells; a word that names
-  a whole drive, share or home folder from where a value in it starts, also
-  as an older program gets it (a full-width `Ｅ` is E under code page 1252);
-  characters an older program would get as another (under code pages 1252,
-  932 and 950); characters that do not show.
-- Several notes (5.12): their text split at its page breaks (none is one note,
-  one at the end an empty note after the rest) and joined back as it was, a
-  page break inside a note joined as a blank; a note's mark, the coloured circle its first line with
-  text starts with (after blank lines too), and none for one elsewhere in the
-  line, another emoji, half of one or a note of blanks.
-- A note's lines sorted (5.12): as file names, numbers in them by value
-  (`file 9` before `file 10`), case aside; blank lines last both ways; alike
-  lines in their order; the lines a selection touches, whole, one whose start
-  it only reaches left out.
-- Random inputs, thousands a run from a fixed seed, each against what Windows
-  itself makes of them: the name sort against StrCmpLogicalW; wildcard filters
-  against PathMatchSpecW, where it reads a pattern the same way (it takes a
-  `.` in `*.*`, a run of stars and a `?` at the end otherwise: here a run of
-  stars is one star and `?` one character); `.` and `..` resolved in a `\\?\`
-  path as GetFullPathNameW resolves them in the plain one; a folder for
-  `--tab=` and the values codes put in a line, back whole through
-  CommandLineToArgvW; and two spellings one name in lower case exactly when
-  Windows' case-blind comparison makes them one (but past U+FFFF, where it
-  doesn't: Deseret's U+10400 and U+10428 are two names to Windows).
+- Command line: folders, `--tab=` and `-t=` (a name starting with `-` too),
+  duplicates dropped (letter case, trailing backslash), `.`, `-h`, `-?`,
+  `--selftest`; unknown options (`-t` without `=`) are errors. A new window's
+  `--tab=` (5.8) gives its folder back whole, `D:\` included.
+- A new window's place: a title bar down and right, the same size, or the work
+  area's top left where it would leave it (past the right edge, the bottom or
+  the top; on a monitor left of the main one with its taskbar at the top).
+- Sorting: folders first, numbers by value, each column both ways, ties by
+  name, Type by the type text shown.
+- Filtering: substring, case aside, wildcards (`*.pdf` misses `x.pdf.txt`; `a?c`
+  needs one character, an emoji counting as one), empty, letters beyond English
+  (`資*`, `äbc*`), several patterns (`*.jpg; *.png`), and `*a*a*a*a*a*a*a*b` on
+  40 a's without a slow-down.
+- Listing a real folder: no `.` or `..`; a missing folder is an error; This PC
+  lists a drive; a path that is a file says so.
+- Shortcuts by extension (`.lnk`, `.url`, any case); an extension as Windows
+  reads one (none with a blank or backslash after the period).
+- Drops: a plain drag that could move is passed on as a right-button drag;
+  with Ctrl, Shift or Alt, copy-only, right-drag or the drop itself, as it is.
+  A drop is held back on the files' own folder, on a folder they carry and
+  inside it (case aside, network paths too), not on `sub2` for `sub`.
+- The crash log: a library error that would throw (`std::map::at` with no such
+  key) ends the program with exit code 3, on its own thread too, the line
+  naming the exception's type and message; a signed overflow ends it as
+  0xC000001D, and a vector read past its end with exit code 3 and the check.
+- The parent process: a program this one started names it (its exe, lower case).
+- PowerShell's prompt (`PS C:\> `) told from a script's question (`(default is
+  "Y"): `), other text and a line typed after it.
+- A command's codes (5.12): a run per item or one for all, names relative and
+  never an option, `%b` of a name that is all extension, `%%`, a code that a
+  letter follows; a value with a blank in quotes, a backslash before a closing
+  quote doubled, every word back whole (random folders and names too); nothing
+  selected, This PC, `%F` inside a word, a code in the program's word, quotes
+  not round a word, a line too long; how plain values are, which programs are
+  shells; a word naming a whole drive, share or home folder from a value's
+  start, also as an older program gets it (`Ｅ` is E under 1252); characters an
+  older program gets as others (code pages 1252, 932, 950); unseen characters.
+- Several notes (5.12): split at page breaks (none: one note; one at the end: an
+  empty note after) and joined back, a page break inside a note as a blank; a
+  note's mark, the coloured circle its first line with text starts with, none
+  elsewhere in the line, another emoji, half of one, or blanks only.
+- Sorting a note's lines (5.12): as file names (`file 9` before `file 10`), case
+  aside, blank lines last both ways, alike lines in order, the lines a
+  selection touches, whole, not one whose start it only reaches.
+- Random inputs, thousands a run from a fixed seed, against Windows' own: the
+  name sort against StrCmpLogicalW; filters against PathMatchSpecW where it
+  reads a pattern alike (it takes a `.` in `*.*`, a run of stars and a final
+  `?` otherwise); `.` and `..` in a `\\?\` path against GetFullPathNameW on the
+  plain one; `--tab=` folders and code values back whole through
+  CommandLineToArgvW; two spellings one name in lower case exactly when Windows'
+  comparison makes them one (not past U+FFFF: U+10400 and U+10428 are two).
 
 ### 7.2 Self-test (`qoqdir-test --selftest`)
 `qoqdir-test.exe` is the same compiled app as `qoqdir.exe` plus the self-test,
@@ -1733,67 +1498,48 @@ result:
     only.
 
 ### 7.3 Command-line checks
-Run on a copy of the exe in a temp folder. A copy that doesn't close when
-asked is ended, which is a failed check, and so is one that ends with an exit
-code other than 0, or logs a crash or a hang (in a temp folder of the checks'
-own, so never in the user's crash log):
-- `--tab=C:\Users\Public -t="c:\users\public"` (the same folder, in both forms)
-  opens one window titled "Public", with one tab. Started with a request for no
-  focus (`STARTF_USESHOWWINDOW` with `SW_SHOWNOACTIVATE`, as the checks start
-  every window), it takes none: the checks never pull the keyboard away from
-  the user.
-  After closing it, `qoqdir.ini` holds no tabs or paths, and a `Bookmarks` folder
-  exists next to the exe.
-- No arguments: the home folder is shown.
-- A file opens its folder: `"%WINDIR%\win.ini"` gives a window titled "Windows".
-- With its output sent to a pipe, `--help` writes the command-line help (the
-  version first, no line over 72 columns) and exits with code 0; `-x` writes the
-  error, then the help, and exits with code 1.
-- Started without a terminal (as from a shortcut), `-x` shows the error and the
-  help in a box titled with the version,
-  and exits with code 1.
-- F1 in the window (a key press posted to the file list, nothing global) shows
-  the keys help, which points to `qoqdir --help`.
-- Its window shows up within 2 s of the start, twice the 1 s it should take
-  (4.7), as the self-test's speed steps allow; not the copy's first start, as a
-  virus scanner reads a new exe first.
-- Printing in a terminal (5.10) is checked by hand; these checks don't type
-  into one.
-- With a damaged `qoqdir.ini` (a window position far off any screen, a column
-  width below zero) it starts with the defaults for those. With a width far
-  over any screen's, at a place only such a width reaches a screen from, the
-  window still opens on a monitor.
-- Started with a place and size (`STARTF_USEPOSITION` and `STARTF_USESIZE`, as
-  Open in new window starts a window), it opens there and not at the place
-  saved in `qoqdir.ini`. Started with no focus over a saved `Maximized=1`, it
+Run on a copy of the exe in a temp folder. A copy that doesn't close when asked
+is ended, and fails, as does one that exits with a code other than 0 or logs a
+crash or a hang (in the checks' own temp folder, never the user's crash log):
+- `--tab=C:\Users\Public -t="c:\users\public"` opens one window, "Public", with
+  one tab. Started with no focus asked (`SW_SHOWNOACTIVATE`, as the checks start
+  every window), it takes none. Closed, `qoqdir.ini` holds no tabs or paths,
+  and `Bookmarks` exists next to the exe.
+- No arguments: the home folder. A file opens its folder: `"%WINDIR%\win.ini"`
+  gives "Windows".
+- Output sent to a pipe: `--help` writes the help (version first, no line over
+  72 columns), exit code 0; `-x` the error then the help, exit code 1. With no
+  terminal (as from a shortcut), `-x` shows both in a box titled with the
+  version, exit code 1. F1 (a key posted to the list) shows the keys help,
+  pointing to `qoqdir --help`. Printing in a terminal is checked by hand.
+- The window shows within 2 s of the start, twice 4.7's 1 s (not the copy's
+  first start, which a virus scanner reads first).
+- A damaged `qoqdir.ini` (a place far off any screen, a column width below
+  zero) gives the defaults for those; a width far over any screen's, at a
+  place only it reaches a screen from, still opens on a monitor.
+- Started with a place and size (as Open in new window starts one), it opens
+  there, not at the saved place. Started with no focus over `Maximized=1`, it
   keeps that as it closes.
-- A window closed with the tree shown saves `TreeShown=1`; with `TreeShown=0`
-  in `qoqdir.ini` it starts with the tree hidden and saves that again. With
-  three notes in their file and `NotesPage=2`, it starts on the second note
-  and keeps `NotesPage=2` as it closes. It
-  saves `AskNotes=1` to start with, and keeps an `AskNotes=0`. A window that
-  closes writes no `AskNotes` over one written while it was open: neither
-  an `AskNotes=0` (another window's "Don't ask again") nor an `AskNotes=1`.
-- The first window has the notes to write (5.12), and a second one started
-  while it is open only to read, showing what their file holds. Brought to
-  the front (by the message a window gets then: nothing takes the focus)
-  before the first has saved a change, the second shows the change once it is
-  saved, and that message has not made it the active window (its own thread
-  is asked at once: later, a click or another window closing could have). The
-  first then closed while the second comes to the front, the second takes the
-  notes over to write without coming to the front again. A notes file saved as UTF-16 is shown to read
-  only, and is still as it was after a change tried by a message and the
-  window's close. Notes changed by a message just before the window closes
-  are saved as it closes, at once, before their save two seconds on.
-- A command typed just before the window closes (posted to the address bar as a
-  key press, once the list shows the folder: before that it would wait for the
-  window's first read, 5.3) is still looked for after it: along a PATH whose
-  first folder is on a server that never answers (one of `192.0.2.100` to
-  `192.0.2.254`, at random: those the self-test doesn't ask), the window goes
-  at once, and the process stays until the lookup is done, then ends with exit
-  code 0 (4.9).
-- From a folder it can't write to (as Program Files is for most users), it runs,
-  closes with no error box and exit code 0, and writes nothing there.
+- Closed with the tree shown it saves `TreeShown=1`; with `TreeShown=0` it
+  starts without the tree and saves that again. With three notes and
+  `NotesPage=2` it starts on the second note and keeps `NotesPage=2`. It saves
+  `AskNotes=1` at first and keeps `AskNotes=0`, and writes neither over one
+  written while it was open.
+- The first window has the notes to write (5.12), a second only to read,
+  showing their file. Brought to the front (by the message a window then gets:
+  nothing takes the focus) before the first saved a change, the second shows
+  it once saved, and is not made the active window by that. The first closed
+  as the second comes to the front, the second takes the notes over without
+  coming to the front again. Notes saved as UTF-16 are only shown, and the file
+  is as it was after a change by a message and the close. A change made just
+  before the close is saved at once as it closes.
+- A command typed just before the window closes (posted once the list shows
+  the folder) is still looked for: along a PATH whose first folder is on a
+  server that never answers (one of `192.0.2.100` to `.254`, at random, none
+  the self-test asks), the window goes at once and the process stays until the
+  lookup is done, then exits with 0 (4.9).
+- From a folder it can't write to (as Program Files), it runs, closes with no
+  error box and exit code 0, and writes nothing there.
 
 ### 7.4 Watching for popups
 While the self-test runs, a script lists every new visible window from any
@@ -1806,147 +1552,106 @@ a run still going after 30 minutes (a step waiting on such a box never ends) is
 ended and fails, so the report still comes.
 
 ### 7.5 Deeper checks
-On every push, GitHub builds Qoqdir and runs 7.1 to 7.4 on the newest Windows of
-its runners, on Windows Server 2022 (from Windows 10's line) and on Windows 11
-on ARM (the x64 exe, as a user there runs it), with the GCC that builds the
-releases, and once more with MSYS2's current GCC (`docs/BUILDING.md`, section 6).
+On every push, GitHub builds Qoqdir and runs 7.1 to 7.4 on its newest Windows, on
+Windows Server 2022 (Windows 10's line) and on Windows 11 on ARM (the x64 exe),
+with the GCC that builds the releases and with MSYS2's current GCC
+(`docs/BUILDING.md`, section 6).
 
-By hand, after a big change and before a release (`docs/BUILDING.md`, section 3,
-has the commands):
-- Coverage: a build with gcov's counters runs the unit tests, the command-line
-  checks and the self-test, and the lines none of them ran are read for a rule
-  a test could check. On 2026-12-03, 90% of the lines of the shipped code ran.
-  The rest were menus, dialogs, the mouse and other programs' windows, which
-  tests may not show (7.2), the crash handlers (they run in copies that end
-  there, which write no counts), and three rules that have tests since (7.2,
-  scenarios 7 and 26).
-- AddressSanitizer: the unit tests and the self-test, built by clang with
-  AddressSanitizer, which stops the program at a read or write outside its
-  memory. On 2026-12-03 it found none. Four checks fail there by design: the
-  unit test that reads past a vector's end on purpose (twice: clang's library
-  has no check for it, and AddressSanitizer reports it instead), the sort of
-  10,000 files (slower than its limit there), and the fault inside a DLL
-  (AddressSanitizer takes it before the crash log can).
-- Repeated runs: the whole check 20 times in a row, the last five with half of
-  the processor's cores kept busy, for a step that fails now and then. On
-  2026-12-03 all 20 passed, at about 3.6 minutes each.
-- Leak run: the self-test with `QOQDIR_SOAK_MINUTES=60` goes on after scenario
-  68 with an hour of its rounds, the filter typed and cleared, and every tenth
-  round through System32, and logs each minute what the process holds. From
-  the fifth minute to the end, handles may grow by 50 at most, GDI and USER
-  objects by 20, and private memory by 16 MB. On 2026-12-03, over some 55,000
-  moves, handles, GDI and USER objects stayed level (649, 123, 54), and
-  private memory went from 14 to 21 MB. Qoqdir's own heap stayed level all
-  the while (about 500 KB, counted in a shorter run), and without the visits
-  to System32 private memory stayed level too. What grew came with that
-  folder, Windows' work for its thousands of icons and types or the heap round
-  its 5,000-item listing, not memory Qoqdir keeps.
-- Release: the zip to publish is the one the release workflow builds on GitHub
-  from the version's tag, with `scripts\release.ps1`, and attests there. Its
-  SHA-256 goes in the release notes and in a file beside it, and Defender finds
-  nothing in it.
-- Breaks on purpose: each rule of section 4, and the parts of 5.8, 5.12 and
-  5.13 that keep data safe, broken in a copy of the code by one small change
-  (a worker's job done on the window thread, a check or a wait left out, a
-  limit raised), and the checks run on each. On 2026-12-04, 99 of 120 breaks
-  were caught. 18 of the other 21 got steps and checks of their own, each seen
-  failing on its break; among them were steps that named a rule but did not
-  check it (a reply that comes as a message, whether its work was done on a
-  worker or not). Three are left: a speed step allows twice its target, so a
-  10,000-file read slowed from 0.1 to 1.6 s passes; subfolders put into the
-  tree all at once take 90 ms here, where no antivirus hooks each insert; and
-  Move or Copy picked items here done on the window thread, whose check would
-  need a box of Windows' own. A break that would open a menu or a box that
-  waits on the desktop was not made: those rules are in 7.6.
-- Daily use and hostile cases (7.2, 70 to 76): copies, moves, a rename and a
-  delete checked on disk, a subst drive, names that end in a blank, device
-  names, junctions, files another program holds, a file written every 10 ms,
-  the clipboard held, 100,000 files and paths over 260 characters. On
-  2026-12-05 each new step was seen failing on a break of the code it guards
-  (26 breaks; 25 caught by their own step). A read at every notice and a wait
-  started again at every notice don't show with real writes, which Windows
-  gathers into a few notices a second: the played burst (10) catches both.
-  Two bugs came to light: Ctrl+V with the clipboard held waited up to 0.7 s
-  and said nothing, and a file named `CON` did nothing on Delete without a
-  word, or went with another item (5.4). Told first by Windows' path rules,
-  device names were then asked of the shell, as GitHub's windows-2022 machine
-  showed the two differ there (its shell refuses `COM0`). With 100,000 files
-  a filter key takes up to 0.3 s and a sort 0.2 s; 4.7's targets are for
-  10,000.
+By hand, after a big change and before a release (`docs/BUILDING.md`, section 3):
+- Coverage: a gcov build runs the unit tests, the command-line checks and the
+  self-test; lines none ran are read for a rule a test could check. 2026-12-03:
+  90% of the shipped code ran; the rest were menus, dialogs, the mouse, other
+  programs' windows (7.2 may not show them) and the crash handlers.
+- AddressSanitizer: the unit tests and the self-test built by clang with it.
+  2026-12-03: nothing found. Four checks fail there by design: the unit test
+  that reads past a vector's end (twice), the sort of 10,000 files (too slow
+  there), and the fault inside a DLL (taken before the crash log).
+- Repeated runs: every check 20 times in a row, the last five with half the
+  cores kept busy. 2026-12-03: all 20 passed.
+- Leak run: the self-test with `QOQDIR_SOAK_MINUTES=60` adds an hour of
+  scenario 68's rounds (with the filter typed and cleared, every tenth round
+  through System32), logging what the process holds each minute. From the
+  fifth minute on, handles may grow by 50 at most, GDI and USER objects by 20,
+  private memory by 16 MB. 2026-12-03: handles and objects level; private
+  memory 14 to 21 MB, all of it Windows' own work for System32, Qoqdir's heap
+  level.
+- Release: the zip is the one the release workflow builds on GitHub from the
+  version's tag (`scripts\release.ps1`) and attests; its SHA-256 goes in the
+  release notes and a file beside it; Defender finds nothing in it.
+- Breaks on purpose: each rule of section 4, and what keeps data safe in 5.8,
+  5.12 and 5.13, broken in a copy by one small change (a worker's job on the
+  window thread, a check or wait left out, a limit raised), every check run on
+  each. 2026-12-04: 99 of 120 caught; 18 of the rest then got checks of their
+  own, each seen failing. Left: a speed step allows twice its target (a read
+  slowed from 0.1 to 1.6 s passes); the tree's inserts all at once (90 ms here,
+  with no antivirus hooking them); picked items' Move or Copy on the window
+  thread (its check would need Windows' box). Breaks that would open a menu or
+  box on the desktop are in 7.6.
+- Daily use and hostile cases (7.2, 70 to 76): each step seen failing on a break
+  of what it guards (2026-12-05: 25 of 26 by their own step). Real writes come
+  as a few notices a second, so the played burst (10) is what catches a read
+  at every notice.
 
 ### 7.6 By hand, before a release
-What no test may do, as it needs the screen, the keyboard and other people.
-Note what goes wrong, with the step:
-1. People: three who use Explorer, one at a time and without help, each doing
-   five tasks in a demo folder: open a folder by typing its path; find a file
-   among hundreds by typing part of its name; copy two files into the folder of
-   another tab; bookmark a folder and open it again from the tree; save the
-   open tabs, close Qoqdir, start it and open them again. Watch where each one
-   stops, guesses or asks, and what they say. A task that two of the three get
-   wrong is a finding.
-2. Narrator (Ctrl+Win+Enter): Tab and Shift+Tab go through the address bar,
-   the filter box, the tree, the notes and the list, and each says what it is.
-   The four buttons and the filter box are read with their keys ("Back
-   (Alt+Left)"), and in the list the focused item's name is read.
-3. High contrast (Left Alt+Left Shift+Print Screen), turned on while Qoqdir
-   runs: the theme's colours replace the gray at once, and the selected row, the
-   focus, the toolbar's icons, the tab bars with their current tabs, and the
-   lines between the panels and under the rows all show. On Windows 11 the
-   tabs leave the title bar for a title bar of the window's own, and come back
-   when the theme goes.
-4. 200% scaling (Settings, System, Display), set while Qoqdir runs, then 100%
-   again: fonts, icons, row heights and column widths follow, with nothing cut
-   off or blurred.
-5. Two monitors at different scaling (100% and 150%): the window dragged from
-   one to the other and back redraws at each one's scale, sharp. Closed on the
-   second and started again, it opens there; with that monitor unplugged, on
-   one that is there.
-6. Picked items (5.13): two files picked in two folders (right-click, Pick)
-   show "2 items picked"; a click on it gives Move here, Copy here and Clear
-   picked items, and Move here puts both into the folder shown and the
-   status bar's right end goes. The folder's empty-space menu has Move, Copy
-   and Clear picked items while some are picked, and none of them after
-   Clear.
-7. The focus back: with the focus in the filter box, another window clicked and
-   then Qoqdir's again, the focus is in the filter box (4.6).
-8. 10,000 files (a copy of a folder of that many): all selected, the right-click
-   menu, a drag and Delete each come within a few seconds (4.7). Shift+Delete
-   on a few asks with Windows' box before it deletes them for good (4.8).
-9. Undo: a file renamed, copied and deleted in Qoqdir; Ctrl+Z in an Explorer
-   window takes each back, the last first (5.8).
-10. A file dragged onto the notes with the right button leaves its path there
-    and opens no menu (5.12).
-11. A file another program holds open (a document open in Word, a video
-    playing): Delete and a new name for it bring Windows' own "File In Use"
-    box; Cancel there leaves the file as it was, and Qoqdir answers all the
-    while (4.1, 4.8).
-12. A file no program is set for (a `README` with no extension): Enter brings
-    Windows' "How do you want to open this?"; while it is up, Qoqdir's window
-    still answers (4.1).
-13. A junction (`mklink /J link folder`) deleted in Qoqdir goes to the Recycle
-    Bin alone: the folder it led to keeps all its files (4.8).
+What no test may do: it needs the screen, the keyboard and people. Note what
+goes wrong, with the step:
+1. People: three who use Explorer, one at a time, unhelped, each doing five tasks
+   in a demo folder: open a folder by typing its path; find a file among hundreds
+   by typing part of its name; copy two files into another tab's folder;
+   bookmark a folder and open it from the tree; save the tabs, close, start and
+   open them again. A task two of the three get wrong is a finding.
+2. Narrator (Ctrl+Win+Enter): Tab and Shift+Tab go through the address bar, the
+   filter box, the tree, the notes and the list, each saying what it is; the
+   buttons and the filter box are read with their keys ("Back (Alt+Left)"); in
+   the list, the focused item's name.
+3. High contrast (Left Alt+Left Shift+Print Screen), turned on while Qoqdir runs:
+   its colours replace the gray at once, and the selected row, the focus, the
+   toolbar's icons, the tab bars and their current tabs, and the lines all show.
+   On Windows 11 the tabs leave the title bar, and come back when it goes.
+4. 200% scaling set while it runs, then 100%: fonts, icons, rows and columns
+   follow, nothing cut off or blurred.
+5. Two monitors at 100% and 150%: dragged across and back, the window redraws
+   sharp at each scale. Closed on the second and started again, it opens there;
+   with that monitor gone, on one that is there.
+6. Picked items (5.13): two files picked in two folders show "2 items picked"; a
+   click on it gives Move here, Copy here and Clear picked items, and Move here
+   puts both into the folder shown and the part goes. The folder's empty-space
+   menu has Move, Copy and Clear picked items only while some are picked.
+7. The focus back: in the filter box, another window clicked and then Qoqdir's,
+   the focus is in the filter box again (4.6).
+8. 10,000 files: all selected, the right-click menu, a drag and Delete each come
+   within a few seconds (4.7). Shift+Delete on a few asks with Windows' box first
+   (4.8).
+9. Undo: a file renamed, copied and deleted in Qoqdir; Ctrl+Z in Explorer takes
+   each back, the last first (5.8).
+10. A file dragged onto the notes with the right button leaves its path and
+    opens no menu (5.12).
+11. A file another program holds (a document open in Word): Delete and a new
+    name bring Windows' "File In Use"; Cancel leaves it, and Qoqdir answers all
+    the while (4.1, 4.8).
+12. A file no program is set for (`README`): Enter brings Windows' "How do you
+    want to open this?"; Qoqdir answers while it is up (4.1).
+13. A junction (`mklink /J`) deleted goes to the Recycle Bin alone: its target
+    keeps all its files (4.8).
 14. The selection box (5.4): pressed below the last row, or on a row's date,
-    type or size, and dragged, Windows' box picks the files it touches, the box
-    starting where it was pressed; Ctrl held adds them to those picked. A click
-    on a row's date, type or size picks that row, Ctrl and Shift as on its
-    name, and a drag from a name still drags the file.
-15. Home (5.1): its right-click menu has "Make this folder Home", greyed on
-    This PC, and "Reset Home to user folder", greyed until another is chosen.
-    A folder with a Chinese name made Home: Qoqdir closed and started again
-    opens it, and `qoqdir.ini`, now UTF-16, keeps its other values. With that
-    folder renamed, the next start opens the user folder and says why.
-16. The notes' right-click menu ends with Sort A to Z and Sort Z to A (5.12),
-    greyed on an empty note and in a second window, whose notes can only be
-    read. On a few lines picked with the mouse, each sorts them and Ctrl+Z
-    takes it back.
-17. The tabs in the title bar (Windows 11, 5.1): a drag on the empty part of
-    the tab row moves the window, a double-click there maximizes it and
-    another restores it, a right-click gives the window's menu, and the top
-    edge and its corners size the window. Windows' caption buttons light up
-    under the mouse, the maximize button shows the snap layouts, and each
-    does its work. Maximized, the tabs are whole at the screen's top, and with
-    the taskbar set to hide it still comes up. On a second monitor of other
-    scaling the row is as tall as the caption buttons there.
+    type or size, and dragged, Windows' box picks what it touches, starting
+    where pressed; Ctrl adds. A click on a date, type or size picks that row,
+    Ctrl and Shift as on a name; a drag from a name drags the file.
+15. Home (5.1): its menu has "Make this folder Home", greyed on This PC, and
+    "Reset Home to user folder", greyed until another is chosen. A folder with a
+    Chinese name made Home opens at the next start, and `qoqdir.ini`, now
+    UTF-16, keeps its other values; that folder renamed, the next start opens
+    the user folder and says why.
+16. The notes' menu ends with Sort A to Z and Sort Z to A (5.12), greyed on an
+    empty note and in a second window; on a few lines picked with the mouse,
+    each sorts them and Ctrl+Z takes it back.
+17. The tabs in the title bar (Windows 11, 5.1): a drag on the row's empty part
+    moves the window, a double-click maximizes and restores it, a right-click
+    gives the window's menu, the top edge and corners size it. The caption
+    buttons light up, maximize shows the snap layouts, and each does its work.
+    Maximized, the tabs are whole at the screen's top and a hidden taskbar still
+    comes up. On a monitor of other scaling the row is as tall as its caption
+    buttons.
 
 ## 8. Build order
 
