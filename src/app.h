@@ -248,8 +248,9 @@ private:
     std::wstring notesText() const;   // every note, the one shown as the box has it now, as the file keeps them
     void showNote(int note);          // another note in the box (5.12): past the last, a new one
     void showNotesBar();              // the strip over them: a number for each, "+" last, the one shown chosen
-    // Asks before a line of the notes runs or opens that; `whole`: what a variable makes it work on all of (5.12).
-    bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {});
+    // Asks before a line of the notes runs or opens that; `whole`: what a code makes it work on all of, `runs`: how many
+    // times it runs (5.12).
+    bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {}, size_t runs = 1);
 
     // Self-test (selftest.cpp)
     struct SelfTest;

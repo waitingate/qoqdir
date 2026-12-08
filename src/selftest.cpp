@@ -322,6 +322,16 @@ bool App::launchProbe() {
         return true;
     }
     writeFile(exe + L".said", toUtf8(folder) + "\n" + unitsInHex(line) + "\n" + toUtf8(line));
+    // And its command line as a row of a file there only while a step wants it: a line with a code can start it several
+    // times at once (5.12), and each start's file would take the place of the last.
+    HANDLE runs = CreateFileW((exe + L".runs").c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (runs != INVALID_HANDLE_VALUE) {
+        std::string row = toUtf8(line) + "\n";
+        DWORD n = 0;
+        WriteFile(runs, row.data(), DWORD(row.size()), &n, nullptr);
+        CloseHandle(runs);
+    }
     return true;
 }
 
@@ -1321,12 +1331,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0) == notePlace->second && strip(1, 0);
         });
     add(L"(the mark gone with the first line)", nullptr, [=, this] { return label(0) == L"1" && !greenDot(); });
-    add(L"a line of one note gets the variables set in another (5.12)",
+    add(L"Ctrl+Enter on a line of a second note goes there as well (5.12)",
         [=, this] {
-            SetWindowTextW(notes_, (L"set on\r\npath here = " + dir + L"\r\nset off").c_str());
-            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
             chooseNote(1);
-            SetWindowTextW(notes_, L"use {here}\\sub");
+            SetWindowTextW(notes_, L"sub");
             SetFocus(notes_);
             selfTestKey(VK_RETURN, true);
         },
@@ -6006,16 +6014,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return quiet() && !askNotes_ && message() == L"A character in it does not show: not run from the notes";
         });
-    // The notes' variables (5.12). The line to run is the notes' first, and the block that sets them comes after it.
-    const std::wstring probe = kProbe, src = path(L"my dir");
-    const std::wstring sets = L"\r\nset on\r\npath top = C:\\\r\npath here = " + dir + L"\r\npath src = " + src +
-                              L"\r\nnumber n = 3\r\nname tool = " + probe + L"\r\nset off";
-    add(L"a line whose variable makes it work on a whole drive asks, also after \"Don't ask again\" (5.12)",
-        [=] { noteLine(L"use " + probe + L" {top}\\*" + sets, 0); },
-        [=, this] {
-            return quiet() && !askNotes_ && askedOf(L"This line works on all of C:\\. Run it?", probe + L" C:\\*") &&
-                   message() == L"Not run";
-        });
     add(L"(the notes ask again, and are empty)",
         [=, this] {
             askNotes_ = true;
@@ -6023,6 +6021,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return at(dir); });
     // A program is named without its folder, and found on the PATH: for these steps the test folder is on it.
+    const std::wstring probe = kProbe;
     auto pathBefore = std::make_shared<std::wstring>();
     add(L"(the test folder on the PATH, where a program is found by its name)",
         [=] {
@@ -6031,73 +6030,99 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SetEnvironmentVariableW(L"PATH", (dir + L";" + *pathBefore).c_str());
         },
         [=] { return commandProgram(probe).has_value(); });
-    add(L"a notes line that starts with \"use\" runs with its variables filled in, a value with a blank in quotes (5.12)",
-        [=] { noteLine(L"use " + probe + L" {src} /n:{n} \"{src}\\a b\"" + sets, 1); },
+    // A command's codes (5.12), filled in with the list's selection: here files with a blank, a "-" and an "&" in their
+    // names, and 16 in all. The probe writes a row for each start while its .runs file is there (launchProbe).
+    const std::wstring runs = path(kProbe) + L".runs";
+    const std::wstring codeA = L"code a.txt", codeB = L"code-b.txt";
+    std::vector<std::wstring> sixteen{codeA, codeB, L"code&c.txt"};
+    for (int i = 4; i <= 16; ++i) sixteen.push_back(L"code " + std::to_wstring(i) + L".txt");
+    auto arg = [](const std::wstring& word) { return word.find(L' ') != word.npos ? L"\"" + word + L"\"" : word; };
+    // Whether the probe's rows end as wanted, one each, in any order: its starts run side by side.
+    auto rowsEnd = [=](std::vector<std::wstring> ends) {
+        std::vector<std::string> got;
+        std::string text = fileText(runs);
+        for (size_t from = 0, end; (end = text.find('\n', from)) != text.npos; from = end + 1)
+            got.push_back(text.substr(from, end - from));
+        for (const std::string& row : got) {
+            auto it = std::find_if(ends.begin(), ends.end(), [&](const std::wstring& e) { return row.ends_with(toUtf8(e)); });
+            if (it == ends.end()) return false;
+            ends.erase(it);
+        }
+        return ends.empty();
+    };
+    add(L"(16 files to give a line)",
         [=, this] {
-            std::wstring args = L"\"" + src + L"\" /n:3 \"" + src + L"\\a b\"";
-            return askedOf(runIt, probe + L" " + args) && fileText(said).ends_with(toUtf8(L" " + args));
+            for (const std::wstring& name : sixteen) writeFile(path(name), "code");
+            refresh();
+        },
+        [=, this] { return idle() && listed(codeA) && listed(L"code 16.txt"); });
+    add(L"a notes line with %f runs once for each of the two selected files, a path with a blank in quotes, after one "
+        L"question that says how many times (5.12)",
+        [=, this] {
+            list_.select({codeA, codeB}, codeA);
+            writeFile(runs, "");
+            noteLine(probe + L" %f", 1);
+        },
+        [=, this] {
+            std::vector<std::wstring> names = list_.selectedNames();   // in the list's order
+            std::wstring first = names.empty() ? L"" : probe + L" " + arg(path(names[0]));
+            return names.size() == 2 &&
+                   askedOf(L"Run this line 2 times, once for each selected item?", first + L"\n(the first of 2)") &&
+                   rowsEnd({L" " + arg(path(codeA)), L" " + arg(path(codeB))});
         }, 20000);
-    add(L"...and without \"use\" a line that holds a variable does not run: the status bar asks for the word (5.12)",
-        [=] { noteLine(probe + L" {n}" + sets, 1); },
+    add(L"typed in the address bar, %N --x runs once with the selected names, in the folder shown, and asks nothing (5.12)",
         [=, this] {
-            return quiet() && asked->empty() && message() == L"Put \"use\" in front to fill in {n}" &&
-                   windowText(address_) == locationText(tab().path);
-        });
-    add(L"a wrong line in the block stops every line that uses a variable, and the status bar says which (5.12)",
-        [=] { noteLine(L"use " + probe + L" {n}\r\nset on\r\nnumber n = 3x\r\nset off", 1); },
-        [=, this] { return quiet() && asked->empty() && message() == L"Not a number: 3x"; });
-    add(L"a value that is more than a plain word is not given to a shell (5.12)",
-        [=] { noteLine(L"use cmd /c rem {src}" + sets, 1); },
+            notesHold(L"", 0);
+            writeFile(runs, "");
+            goTo(probe + L" %N --x");
+        },
         [=, this] {
-            return commandsDone_ == commands_ && asked->size() == 1 &&
-                   message() == L"Not run: a shell gets a variable only as one plain word";
-        });
-    // With a no, what was typed stays in the address bar, selected, to be put right (5.3).
+            std::wstring names;
+            for (const std::wstring& name : list_.selectedNames()) names += L" " + arg(name);
+            return asked->empty() && rowsEnd({names + L" --x"}) && fileText(said).starts_with(toUtf8(dir) + "\n");
+        }, 20000);
+    // With a no, or a line that can't be filled in, what was typed stays in the address bar, selected, to be put right
+    // (5.3).
     auto typedStays = [this](const std::wstring& typed) {
         DWORD from = 1, to = 0;
         SendMessageW(address_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
         return windowText(address_) == typed && GetFocus() == address_ && from == 0 && to == typed.size();
     };
-    add(L"typed in the address bar, a line with variables asks as a line of the notes does (5.12)",
+    add(L"a line that would run more than 15 times asks first, typed too, and with a no runs nothing (5.12)",
         [=, this] {
-            notesHold(sets, 0);
-            goTo(L"use " + probe + L" {n}");
+            list_.select(sixteen, codeA);
+            notesHold(L"", 0);
+            goTo(probe + L" %n");
         },
         [=, this] {
-            return quiet() && askedOf(runIt, probe + L" 3") && message() == L"Not run" &&
-                   typedStays(L"use " + probe + L" {n}");
+            return quiet() && asked->size() == 1 && asked->at(0).starts_with(L"Run this line 16 times, once for each") &&
+                   message() == L"Not run" && typedStays(probe + L" %n");
         });
-    add(L"...and so does a file's path made with one, before the file is opened (5.12)",
+    add(L"with nothing selected, a line with %b runs nothing, and the status bar says why (5.12)",
         [=, this] {
-            notesHold(sets, 0);
-            goTo(L"use {here}\\{tool}");
+            list_.select({}, L"");
+            notesHold(L"", 1);
+            goTo(probe + L" %b.mp4");
         },
         [=, this] {
-            return quiet() && askedOf(openIt, path(kProbe)) && message() == L"Not opened" &&
-                   typedStays(L"use {here}\\{tool}");
+            return quiet() && asked->empty() && message() == L"%b needs a selected item" && typedStays(probe + L" %b.mp4");
         });
-    add(L"a variable in a line's first word makes the line a path, never a command: a program's name there is not run "
-        L"(5.12)",
-        [=] { noteLine(L"use {tool}" + sets, 1); },
-        [=, this] { return quiet() && asked->empty() && message() == L"Can't find \"" + probe + L"\""; });
-    add(L"...and a folder's path opens, with nothing asked (5.12)", [=] { noteLine(L"use {here}\\sub" + sets, 1); },
-        [=, this] { return at(path(L"sub")) && asked->empty(); });
-    backHome(L"(back to the test folder)");
-    add(L"Ctrl+Enter on a line of the block that sets the variables runs nothing: the status bar says how many are set "
-        L"(5.12)",
-        [=] { noteLine(sets.substr(2), 1); },
+    add(L"a shell is not given a name that is more than plain words (5.12)",
         [=, this] {
-            return quiet() && asked->empty() && message() == L"5 variables set" &&
-                   windowText(address_) == locationText(tab().path);
-        });
-    add(L"...or what is wrong in the block, on any of its lines (5.12)",
-        [=, this] {
-            notesHold(L"set on\r\nnumber n = 3x\r\nname m = x\r\nset off", 1);
-            SetFocus(notes_);
-            SendMessageW(notes_, EM_SETSEL, 22, 22);   // in the block's third line
-            selfTestKey(VK_RETURN, true);
+            list_.select({L"code&c.txt"}, L"code&c.txt");
+            noteLine(L"cmd /c rem %n", 1);
         },
-        [=, this] { return quiet() && asked->empty() && message() == L"Not a number: 3x"; });
+        [=, this] {
+            return commandsDone_ == commands_ && asked->size() == 1 &&
+                   message() == L"Not run: a shell gets only plain names from a code";
+        });
+    add(L"(those files gone)",
+        [=, this] {
+            for (const std::wstring& name : sixteen) DeleteFileW(path(name).c_str());
+            DeleteFileW(runs.c_str());
+            refresh();
+        },
+        [=, this] { return idle() && !listed(codeA) && !listed(L"code 16.txt") && !exists(runs); });
     // A typed line whose later word holds a folder: Windows would take all of it as a file's name in the folder shown,
     // and add .exe ("qoqdir-probe.exe sub\qoqdir-probe" is "<folder>\qoqdir-probe.exe sub\qoqdir-probe.exe").
     const std::wstring decoyDir = path(probe + L" sub"), decoy = joinPath(decoyDir, kProbe);
@@ -7114,9 +7139,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (!substLetter->empty()) open(*substLetter + L"\\", Nav::New);
         },
         [=, this] { return !substLetter->empty() && at(*substLetter + L"\\") && listed(L"kept.txt"); });
+    // A code that makes a line work on all of a drive (5.12): asked about, typed too, whatever "Don't ask again" said.
+    // The question comes before the program is looked for, so it needs none.
+    auto rootAsked = std::make_shared<std::vector<std::wstring>>();
+    add(L"a typed line whose %d makes it work on all of a drive asks first, and with a no runs nothing (5.12)",
+        [=, this] {
+            askNotes_ = false;
+            answers_ = [=](const std::wstring& what) {
+                rootAsked->push_back(what);
+                return 0;
+            };
+            goTo(L"no-such-tool %d\\*");
+        },
+        [=, this] {
+            std::wstring root = *substLetter + L"\\";
+            return *rootAsked == std::vector<std::wstring>{L"This line works on all of " + root + L". Run it?\n" +
+                                                           L"no-such-tool " + root + L"*"} &&
+                   message() == L"Not run";
+        });
     add(L"a subst drive removed while shown leaves the tab on it, not available, and the folder behind it as it was "
         L"(4.3, 4.5)",
         [=, this] {
+            askNotes_ = true;
+            answers_ = nullptr;
             DefineDosDeviceW(DDD_REMOVE_DEFINITION | DDD_NO_BROADCAST_SYSTEM, substLetter->c_str(), nullptr);
             volumeChange(DBT_DEVICEREMOVECOMPLETE);   // what subst /d tells every window
         },

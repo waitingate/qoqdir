@@ -62,24 +62,23 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args);
 std::wstring tabArgument(const std::wstring& folder);
 std::vector<std::wstring> commandLineWords(const std::wstring& line);   // as Windows splits it (CommandLineToArgvW)
 
-// ---------------------------------------------------------------- the notes' variables
+// ---------------------------------------------------------------- a command's codes
 
-// The notes set variables between a line "set on" and a line "set off", a line each: "path proj = D:\my work",
-// "number tries = 3", "name host = server01". A line that starts with the word "use" has each {name} in it filled in
-// with its value (5.12). What that makes of a line, typed or the notes' own:
+// A command typed in the address bar or run from the notes has codes for the list's selection filled in (5.12): %f each
+// selected item's path, %F all of them, %n each one's name, %N all names, %b each name without its extension, %d the
+// folder shown (`dir`), %% a percent sign. What that makes of the line:
 struct Filled {
-    std::wstring text;    // the line to go on with: as it came, or with the values in
-    std::wstring error{};   // why it can't go on, for the status bar
-    bool used = false;      // values went in
-    bool path = false;      // ...the first word's among them: the line is a path then, never a command
-    int plain = 2;          // the least plain of them: 2 letters, digits and . _ - : alone, 1 with \ too, 0 more
-    std::wstring whole{};   // the drive, share or home folder that a word with a value in it names all of
+    std::vector<std::wstring> runs;   // the lines to run: one for each selected item with %f, %n or %b; else the one
+    std::wstring error{};             // why it can't run, for the status bar
+    bool used = false;                // codes went in
+    int plain = 2;                    // the least plain of the values: 2 letters, digits and . _ - : alone, 1 with \ and
+                                      // blanks too, 0 more
+    std::wstring whole{};             // the drive, share or home folder that a word with a value in it names all of
 };
-// `codePage`: the one an older program reads its command line in, the system's (fitsCodePage).
-Filled fillIn(const std::wstring& line, std::wstring_view notes, const std::wstring& home, UINT codePage = CP_ACP);
-// What Ctrl+Enter on a line of that block says, a line that is nothing to go to or to run: how many variables are set
-// ("4 variables set"), or what is wrong in the block (`wrong`). None for a line that is not the block's.
-std::optional<std::wstring> setsLine(std::wstring_view notes, std::wstring_view line, bool& wrong);
+// `names`: the selected items' names in `dir`. `codePage`: the one an older program reads its command line in, the
+// system's (fitsCodePage).
+Filled fillCodes(const std::wstring& line, const std::wstring& dir, const std::vector<std::wstring>& names,
+                 const std::wstring& home, UINT codePage = CP_ACP);
 // How much of a shell a program is, which reads its arguments as commands: 0 none, 1 one that takes a "\" as it is (cmd,
 // PowerShell, Windows Terminal, a .bat, .cmd or .ps1 file), 2 one that does not (bash, sh, wsl). A value less plain
 // than that is not for it (Filled::plain).

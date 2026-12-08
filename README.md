@@ -276,50 +276,43 @@ in, or written into the file by another program. So:
 - A line that the box can't show as it is never runs: one of over 500
   characters, or one with a character that does not show.
 
-### Variables in the notes
+### Codes for the selected files
 
-Set a path or a number once, and use it in many lines. Variables are set in one
-block, in any note, one per line, between a line `set on` and a line `set off`:
+A command run from the notes, or typed in the address bar, can take the files
+selected in the list:
 
-    set on
-    path proj = D:\my work
-    path backup = E:\backup
-    number tries = 3
-    name host = server01
-    set off
+| Code | Becomes |
+|---|---|
+| `%f` | each selected file's full path: the line runs once for each |
+| `%F` | all of their full paths, in one run |
+| `%n` | each one's name, relative to the folder shown (where it runs): once for each |
+| `%N` | all of their names, in one run |
+| `%b` | each name without its extension: once for each |
+| `%d` | the folder shown |
+| `%%` | a percent sign |
 
-In a line that starts with the word `use`, every `{name}` is filled in:
+    ffmpeg -i %n %b.mp4
+    7z a backup.7z %F
 
-    use {proj}\src
-    use robocopy {proj} {backup} /MIR /R:{tries}
-    use ping -n {tries} {host}
+With `a.mkv` and `b.mkv` selected, the first line runs twice: `ffmpeg -i a.mkv
+a.mp4`, then `ffmpeg -i b.mkv b.mp4`. The second makes one archive of all of
+them.
 
-Ctrl+Enter on the first line opens `D:\my work\src`. On the second it runs
-`robocopy "D:\my work" E:\backup /MIR /R:3`. Typed in the address bar, such a
-line does the same. The rules are strict, so that a value is never more than it
-says:
-
-- A `number` is digits, with one period at most. A `name` is letters, digits
-  and `_ - .`. A `path` is a full path as Windows writes it: `D:\my work`,
-  `\\server\share\dir`, `E:\`. No value is empty or holds a quote.
-- If one line of the block is wrong, a name is set twice, or `set off` is
-  missing, no variable is set. The status bar says what is wrong when a line
-  asks for a variable. Ctrl+Enter on a line of the block checks the block: it
-  says "4 variables set", or what is wrong.
-- In a `use` line every `{name}` must be set. If one isn't, the line stops and
-  says which. A line without `use` that holds a set variable stops too, and asks
-  for the word.
-- A value stays one word of the command: a word with a blank in it gets quotes.
-  Quotes of your own go round a whole word, `"{proj}\my file.txt"`.
-- A variable never names the program. When the first word holds one, the line
-  is a path: it opens a folder or a file, and runs no command.
+- A path or name with a blank in it gets quotes. Quotes of your own go round a
+  whole word.
+- With nothing selected, the line doesn't run, and the status bar says why.
+- A line that would run more than 15 times asks first, as Explorer does before
+  it opens more than 15 files.
+- A code never names the program: the first word is the program, as typed.
 - A shell reads its arguments as commands. So cmd, PowerShell, Windows Terminal
-  and `.bat`, `.cmd` and `.ps1` files get a value only when it is letters,
-  digits and `\ . _ - :`, and bash, sh and wsl only without the `\`.
-- The question before a line runs shows the line with the values in. When a
-  value makes the command work on a whole drive, a whole share or your whole
-  home folder (`use robocopy {proj} {usb} /MIR`, with `usb` set to `E:\`),
-  Qoqdir asks even after "Don't ask again", and Enter there means no.
+  and `.bat`, `.cmd` and `.ps1` files get only names of letters, digits, blanks
+  and `\ . _ - :`, and bash, sh and wsl only without the `\` and the blank.
+- When a code makes the command work on a whole drive, a whole share or your
+  whole home folder (`robocopy D:\backup %d /MIR` with `E:\` shown), Qoqdir
+  asks even after "Don't ask again", and Enter there means no.
+- A code with a letter or digit right after it is not one, so `%b_small.mp4`
+  works and `%bsmall` doesn't, and an unset Windows variable such as
+  `%NVM_HOME%` stays as you typed it.
 
 ## Keys
 

@@ -458,8 +458,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
     A web address that ends as a program's name does (`www.example.com`) is
     found as no program: Windows gets it with its scheme in front
     (`http://www.example.com`), as the Run box reads it.
-  - A line that starts with `use` and holds a `{name}` has the notes'
-    variables filled in first (5.12).
+  - A command's codes for the list's selection (`%f`, `%n`...) are filled
+    in first (5.12).
   - A path that doesn't work stays selected in the box, so it can be fixed, and
     so does a command that can't run, unless the focus went elsewhere before
     Windows answered (a folder on the PATH that doesn't answer makes it late).
@@ -998,90 +998,72 @@ that is on a monitor.
   Going to a folder asks nothing. "Don't ask again"
   in the box ends the asking: it is kept as `AskNotes=0` in `qoqdir.ini`
   (5.11), and `AskNotes=1` there brings the question back.
-- Variables. The notes set them in one block, in any note (all of them are
-  read as one text, the page break between two ending a line): the lines
-  between a line `set on` and the next line `set off` (each alone on its
-  line, blanks around it aside), a line each as `kind name = value`, with
-  empty lines allowed between them. A name is English letters, digits and
-  `_`, told apart by letter case, and set once. The kind says what the value
-  may be:
-  - `number`: digits, with one period among them at most (`3`, `1.25`);
-  - `name`: letters and digits of any language and `_ - .`, the first neither
-    `-` nor a period (`server01`);
-  - `path`: a full path as Windows itself writes it, on a drive or a share
-    (`D:\my work`, `\\server\share\dir`, `E:\`): no `..`, no `/`, and none of
-    the characters that no file's name has (`" < > | ? *`, a second `:`); no
-    device either (`\\.\pipe\x`), and no server without a share. A
-    backslash at its end is dropped, and the drive's letter is a capital.
+- Codes. A line run from the notes (Ctrl+Enter), or typed or dropped in the
+  address bar as a command, has these filled in with the file list's
+  selection, in the list's order, folders among them, after its
+  `%VARIABLES%` (5.3):
+  - `%f`: each selected item's full path, the line run once for each;
+  - `%F`: all of their full paths in one run, each a word of its own;
+  - `%n`: each one's name, relative to the folder shown, where the line runs,
+    the line run once for each;
+  - `%N`: all of their names in one run, each a word of its own;
+  - `%b`: each name without its extension, the line run once for each, for
+    an output beside the input (`ffmpeg -i %n %b.mp4`); a name that is all
+    extension (`.gitignore`) stays whole;
+  - `%d`: the folder shown;
+  - `%%`: a percent sign.
 
-  No value is empty, holds a quote, or starts with the `-` or `/` that makes
-  an option of a word. Nor does one hold a character that Windows would hand
-  an older program as a plain sign: such a program reads its command line in
-  the system's code page, where a full-width quote becomes a plain one and the
-  word would end there. A letter with no place in that code page does pass,
-  and reaches such a program as "?": refused, Chinese folder names could be
-  no values on a PC set to a Western code page.
-  One line that is none of these, a name set twice, a `set on` with no
-  `set off` or a second `set on`, and no variable is set at all: a value
-  never comes from half a block. The status bar says what is wrong when a
-  line asks for a variable: "Not a setting: nubmer tries = 3", "Not a number:
-  3x" (or "name", "path"), "Set twice: proj", "\"set on\" has no \"set off\""
-  (said before any other: the lines after the block are no settings), "The
-  notes have a second \"set on\"".
-  A line of the block itself, `set on` and `set off` among them, is nothing to
-  go to or to run, and nor is one of a later block: Ctrl+Enter on it asks
-  nothing, and the status bar says how the block stands, "4 variables set" or
-  what is wrong in it.
-- A line that starts with the word `use` and has a `{name}` in it has each
-  `{name}` filled in with its value: a line of the notes (Ctrl+Enter), and
-  one typed or dropped in the address bar alike, after its `%VARIABLES%`
-  (5.3). A `{name}` is a name between braces; other braces are text, and so
-  is a line with `use` but no `{name}`. Every one has to be set: "{porj} is
-  not set". A line without `use` is as typed, but with the `{name}` of a set
-  variable in it it stops, as the word was forgotten: "Put "use" in front to
-  fill in {proj}". While the block is wrong, every line with a `{name}` in it
-  stops, and says what is wrong there.
-  - A variable in the line's first word makes the line a path: the values go
-    in as they are, and it opens the folder or the file, or says "Can't
-    find". It is never run as a command, so a program's name never comes from
-    a variable. The first word is taken as the words below are, so one in
-    quotes is all they hold (`use "my {x}" y`).
-  - Else the line is a command. Its first word is the program, as typed, and
-    the others are its arguments. A word ends at a blank, or is what one pair
-    of quotes holds. A value stays in the word its `{name}` is in: a word with
-    a blank in it gets quotes, with the backslashes it ends in doubled, so
-    that Windows' rules for a command line give it back whole (`"{usb}"` of
-    `E:\` is `"E:\\"`). Quotes anywhere but round a whole word are refused
-    ("In a "use" line, quotes go round a whole word"), and with them a quote
-    after a backslash: where a word then ends is not the same to every
-    program. A value is not read again: nothing in it is a `{name}`, a quote
-    or a blank to split at. `{usb}\x` of `E:\` is `E:\x`.
-  - A shell reads its arguments as commands, so a program that is one gets a
-    value only as one plain word: cmd, powershell, pwsh, wt and a `.bat`,
-    `.cmd` or `.ps1` file when every value is letters, digits and
-    `\ . _ - :`; bash, sh and wsl when it is that without the `\`. Else
-    nothing runs: "Not run: a shell gets a variable only as one plain word".
-    The program is known once it is found (5.3), so this comes after the
-    question. No such list is complete: for a program that runs its arguments
-    in a way of its own, the question is the check.
-  - Such a line asks as a line of the notes does, typed in the address bar
-    too: its values were not typed just now either. The question shows the
-    line with the values in. Typed by hand, a line that goes no further (a
-    no, or a line that can't be filled in or shown) stays in the address
-    bar, selected, to be put right, as a path that doesn't work does (5.3).
-    A line of the notes is not left there at all (above).
-  - When a word of the command with a value in it names all of a drive, a
-    share or the home folder, as Windows reads it, from its start or from
-    where a value in it starts (the two slashes before a server's name with
-    it, but not the `//` of a web address's `http://`): `E:\`, `E:`, `E:/*`,
-    `E:\x\..`, `--out=E:\`, `E:.` and `E:*.*` (from E:'s root), and with `d`
-    set to `E` and `host` to a server, `-o{d}:\` and `--to=//{host}/share`. A
-    drive is a letter: `3:` is none. The word is also read as an older
+  A code that a letter or a digit follows is none, so that a Windows variable
+  that is not set (`%NVM_HOME%`) stays as typed: `%b_small.mp4` holds one,
+  `%bsmall` none. A line with no code is as typed. A name that starts with
+  `-` gets `.\` in front, so that no program takes it for an option. With
+  nothing selected, a line with a code for the selection runs nothing, and
+  the status bar says so ("%f needs a selected item"). On This PC no code is
+  filled in ("%d needs a folder: This PC is none").
+  - The line's first word is the program, as typed: a code in it stops the
+    line ("The program can't come from a code"). The others are its
+    arguments. A word ends at a blank, or is what one pair of quotes holds. A
+    value stays in the word its code is in: a word with a blank in it gets
+    quotes, with the backslashes it ends in doubled, so that Windows' rules
+    for a command line give it back whole (`"%d"` in `E:\` is `"E:\\"`).
+    `%F` and `%N` stand alone as a word ("%F stands alone, as a word of its
+    own"). Quotes anywhere but round a whole word are refused ("In a line
+    with codes, quotes go round a whole word"), and with them a quote after
+    a backslash: where a word then ends is not the same to every program. A
+    value is not read again: nothing in it is a code, a quote or a blank to
+    split at. `%d\x` in `E:\` is `E:\x`. A line longer than Windows takes
+    runs nothing ("Too long for Windows: %F has too many items").
+  - A shell reads its arguments as commands, so a program that is one gets
+    only plain values: cmd, powershell, pwsh, wt and a `.bat`, `.cmd` or
+    `.ps1` file when every value is letters, digits, blanks and
+    `\ . _ - :`; bash, sh and wsl when it is letters, digits and `. _ - :`.
+    Else nothing runs: "Not run: a shell gets only plain names from a code".
+    The program is known once it is found (5.3), so this comes after any
+    question. No such list is complete: for a program that runs its
+    arguments in a way of its own, the question is the check.
+  - Nor is a value given that holds a character Windows would hand an older
+    program as a plain sign: such a program reads its command line in the
+    system's code page, where a full-width quote becomes a plain one and the
+    word would end there ("An older program would get a character of ... as
+    another"). A letter with no place in that code page does pass, and
+    reaches such a program as "?".
+  - A line that runs more than 15 times asks first, typed too, as Explorer
+    asks before it opens more than 15 files: "Run this line 16 times, once
+    for each selected item?", with the first run shown. A line of the notes
+    that runs more than once asks that in place of its own question. Typed by
+    hand, a line that goes no further (a no, or a line that can't be filled
+    in) stays in the address bar, selected, to be put right, as a path that
+    doesn't work does (5.3). A line of the notes is not left there at all
+    (above).
+  - When a word with a value in it names all of a drive, a share or the home
+    folder, as Windows reads it, from where a value in it starts: `E:\`,
+    `E:`, `E:/*`, `E:\x\..`, `--out=E:\`, `E:.` and `E:*.*` (from E:'s root).
+    A drive is a letter: `3:` is none. The word is also read as an older
     program gets it, in the system's code page (above), so a full-width `Ｅ`
-    counts as E: with `d` set to `Ｅ`, `{d}:\` is all of E:\. The question
-    is then "This line works on all of E:\. Run it?". It is asked after
-    "Don't ask again" too, which that box does not offer, and there Cancel
-    is what Enter presses.
+    counts as E. The question is then "This line works on all of E:\. Run
+    it?", typed too. It and the one for more than 15 runs are asked after
+    "Don't ask again" too, which they do not offer, and for a whole drive
+    Cancel is what Enter presses.
 - The text is kept in `qoqdir-notes.txt` next to the exe, as UTF-8, with a
   page break (U+000C, form feed) between each note and the next: another
   editor shows them one after another. A page break typed or pasted into a
@@ -1246,23 +1228,21 @@ At least these, with concrete examples:
   lower case).
 - PowerShell's own prompt (`PS C:\> `) told from a script's question
   (`(default is "Y"): `), from other text and from a line typed after it.
-- The notes' variables (5.12): the block's lines, each way it can be wrong,
-  what each kind may hold, and what a line of the block says of it; a `use`
-  line as a command (a value with a
-  blank in quotes, a backslash before the closing quote doubled, every word
-  back whole through Windows' rules for a command line) and as a path (a first
-  word in quotes too); a name
-  that is not set; quotes that are not round a whole word; a line without
-  `use`; how plain the values are, and which programs are shells; a word that
-  names a whole drive, share or home folder, from its start or from where a
-  value in it starts, with forward slashes too, and as an older program gets
-  it (a full-width `Ｅ` is E under code page 1252); characters an older
-  program would get as another (under code pages 1252, 932 and 950);
-  characters that do not show.
+- A command's codes (5.12): a run for each item or one for all, names
+  relative and never an option, `%b` of a name that is all extension, `%%`
+  and a code that a letter follows; a value with a blank in quotes, a
+  backslash before the closing quote doubled, every word back whole through
+  Windows' rules for a command line (from random folders and names too);
+  nothing selected, This PC, `%F` inside a word, a code in the program's
+  word, quotes that are not round a whole word, a line too long for Windows;
+  how plain the values are, and which programs are shells; a word that names
+  a whole drive, share or home folder from where a value in it starts, also
+  as an older program gets it (a full-width `Ｅ` is E under code page 1252);
+  characters an older program would get as another (under code pages 1252,
+  932 and 950); characters that do not show.
 - Several notes (5.12): their text split at its page breaks (none is one note,
   one at the end an empty note after the rest) and joined back as it was, a
-  page break inside a note joined as a blank; the variables' block in a later
-  note than the line; a note's mark, the coloured circle its first line with
+  page break inside a note joined as a blank; a note's mark, the coloured circle its first line with
   text starts with (after blank lines too), and none for one elsewhere in the
   line, another emoji, half of one or a note of blanks.
 - A note's lines sorted (5.12): as file names, numbers in them by value
@@ -1275,7 +1255,7 @@ At least these, with concrete examples:
   `.` in `*.*`, a run of stars and a `?` at the end otherwise: here a run of
   stars is one star and `?` one character); `.` and `..` resolved in a `\\?\`
   path as GetFullPathNameW resolves them in the plain one; a folder for
-  `--tab=` and the values of a `use` line, back whole through
+  `--tab=` and the values codes put in a line, back whole through
   CommandLineToArgvW; and two spellings one name in lower case exactly when
   Windows' case-blind comparison makes them one (but past U+FFFF, where it
   doesn't: Deseret's U+10400 and U+10428 are two names to Windows).
@@ -1684,7 +1664,7 @@ result:
     gives it a green dot after its number (the strip drawn into a bitmap). A
     note shown again has its caret and first line in view as they were, and
     the dot is gone with that first line. A
-    line of one note gets the variables set in another. Picked items (5.13):
+    line of a second note goes there as well. Picked items (5.13):
     files picked as Pick picks them, one of them twice, make two picked,
     counted at the status bar's right end as "2 items picked", and the files
     stay where they are. A Move or Copy of them that Windows' copy engine gave
@@ -1780,7 +1760,7 @@ result:
     around them, one named `v1.2 probe.lnk`, also beside a folder `v1.2`, and
     a `file:///` address of the shortcut with the blank in it. Such a folder,
     or a shortcut to it, is not handed to Windows by its name, alone or with
-    arguments, nor as a `use` line's program. Ctrl+Enter on a notes line that
+    arguments, nor as the program of a line with codes. Ctrl+Enter on a notes line that
     names the shortcut asks first (a test answers): with a no nothing runs and
     the status bar says so, and a rename box opened in the list meanwhile
     closes without its new name; with a yes it runs. A line of over 500
@@ -1789,9 +1769,7 @@ result:
     nowhere. A line that is
     the program's path asks before the file is opened; a yes with "Don't ask
     again" opens it, and the next line runs unasked, but not one with a
-    character that does not show. A `use` line whose
-    variable makes it work on all of `C:\` asks all the same, and with a no
-    nothing runs. With the test folder on the PATH, the copy's name typed
+    character that does not show. With the test folder on the PATH, the copy's name typed
     with a later word that holds a folder runs the copy with that word, not a
     copy put in a folder named after the line's first words, and with a word
     that holds a lone surrogate, that word as typed; a program on the PATH
@@ -1800,16 +1778,14 @@ result:
     another tab comes up while a notes line asks (a test's answer shows it),
     the line goes on from where it was taken: one that runs the copy runs it
     in the test folder, and one that names a shortcut to a folder opens that
-    folder in a background tab. A `use` line runs the copy
-    with its variables filled in, the value with a blank in quotes, as the
-    question showed it. Without `use` it does not run, a wrong line in the
-    block stops it, and with a value that has a blank in it cmd is not
-    started. Typed in the address bar, a `use` line asks as well, for a
-    command and for a file's path, and with a no it stays there, selected. A variable that holds the copy's name,
-    alone in a line, runs nothing, and a line that makes a folder's path
-    opens it unasked. Ctrl+Enter on a line of the block asks nothing and
-    says how many variables are set, or, on any line of a block with a wrong
-    line in it, what is wrong. A copy that faults inside a DLL, in its window
+    folder in a background tab. Codes, with 16 files made (a blank, a `-` and
+    an `&` in their names): a notes line with `%f` and two of them selected
+    runs the copy once with each path, after one question that says 2 times;
+    typed, `%N --x` runs it once with both names, in the folder shown, and
+    asks nothing; a line that would run 16 times asks, typed too, and with a
+    no runs nothing and stays in the address bar, selected; with nothing
+    selected, `%b` runs nothing and says why; cmd is not given the name with
+    the `&`. A copy that faults inside a DLL, in its window
     procedure, leaves a line in its crash log naming exception 0xC0000005
     outside the exe. A DLL loaded by name is never taken from beside the exe.
     Open in Explorer and Search in Explorer, whose windows are
@@ -1854,7 +1830,9 @@ result:
     the one in 7 (the mark beside the test folder). Picked items moved or
     copied (5.13) keep their bytes and times too.
 71. A drive letter for a folder of the test, made as subst makes one (without
-    telling every window, for a few seconds), is shown in a tab; removed, and
+    telling every window, for a few seconds), is shown in a tab, where a
+    typed line whose `%d` makes it work on all of that drive asks, after
+    "Don't ask again" too, and with a no runs nothing; removed, and
     the drive notice played as subst /d sends it, the tab stays on it, not
     available, and the folder behind it keeps its file.
 72. A folder whose name ends in a blank opens from the list as itself, and

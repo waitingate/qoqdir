@@ -66,6 +66,8 @@ template <typename F> F dwm(const char* name) {
 }
 constexpr DWORD kCaptionColor = 35;               // DWMWA_CAPTION_COLOR, Windows 11's, not in MinGW's header
 constexpr COLORREF kDefaultCaption = 0xFFFFFFFF;  // DWMWA_COLOR_DEFAULT: the caption Windows gives
+// More files opened at once, or a line run more times, than this asks first, as Explorer asks before it opens more.
+constexpr size_t kManyAtOnce = 15;
 
 // Draws with `paint` into a bitmap first, then all at once, so it never shows half drawn; every pixel opaque. In the
 // title bar (5.1) Windows lays the window over its frame by each pixel's alpha, which GDI leaves at 0: what GDI drew
@@ -1070,7 +1072,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (c->seq != commands_) return 0;   // one typed since decides what the address bar shows
         bool untouched = windowText(address_) == c->text;
         if (c->ran != Ran::yes) {
-            warn(c->ran == Ran::shell ? L"Not run: a shell gets a variable only as one plain word"
+            warn(c->ran == Ran::shell ? L"Not run: a shell gets only plain names from a code"
                                       : L"Can't find \"" + c->text + L"\"");
             // Left selected, like a bad path, so it can be corrected (5.3), unless the user went on meanwhile: a folder
             // on the PATH that doesn't answer makes the reply late.
@@ -2031,17 +2033,6 @@ void App::goToTyped(bool notes) {
     auto stop = [&] {
         if (!notes) focusEdit(address_);
     };
-    // A line that starts with "use" has the notes' variables filled in (5.12). Their values were not typed just now
-    // either: it asks as a line of the notes does.
-    Filled fill{typed};
-    if (typed.find(L'{') != std::wstring::npos)
-        fill = fillIn(typed, notes_ ? notesText() : L"", knownFolder(FOLDERID_Profile));
-    if (!fill.error.empty()) {
-        warn(fill.error);
-        return stop();
-    }
-    bool asks = notes || fill.used;
-    typed = fill.text;
     std::wstring path = normalizePath(typed);
     // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4). So does a
     // shortcut's name, as its path would: only a .lnk's, as a program's name is the PATH's alone (5.3).
@@ -2059,29 +2050,39 @@ void App::goToTyped(bool notes) {
         path = normalizePath(asNamed(joinPath(tab().path, path)));
     if (path.empty() || isAbsolutePath(path)) {
         // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
-        open(path, Nav::New, {}, Origin::addressBar(asks, notes));
+        open(path, Nav::New, {}, Origin::addressBar(notes, notes));
         focusList();
         return;
     }
     // A command ("cmd", a web address...), run in the folder shown: a dead tab folder would hold up its start.
-    // On This PC a relative place has no folder (Windows would open its own start folder in Explorer). And a line
-    // whose first word a variable filled in is a path or nothing (5.12).
-    if ((relative && tab().path.empty()) || fill.path) {
-        warn(L"Can't find \"" + (fill.path ? typed : text) + L"\"");
+    // On This PC a relative place has no folder (Windows would open its own start folder in Explorer).
+    if (relative && tab().path.empty()) {
+        warn(L"Can't find \"" + text + L"\"");
         return stop();   // left selected, like a bad path, so it can be corrected (5.3)
+    }
+    // Its codes filled in with the list's selection (5.12): what is shown is what they take.
+    Filled fill = fillCodes(typed, list_.dir(), list_.selectedNames(), knownFolder(FOLDERID_Profile));
+    if (!fill.error.empty()) {
+        warn(fill.error);
+        return stop();
     }
     // Where it runs, taken before the question: a reply that comes while it asks (Ctrl+O's saved tabs) may show another
     // tab. With no folder shown (This PC, a tab not available) the home folder, as for Ctrl+`: Windows would give the
     // program Qoqdir's own working folder, System32 (5.3).
     std::wstring dir = terminalFolder();
     if (refused(dir)) return stop();   // the program would start in another folder (5.4)
-    if (asks && !mayRun(false, typed, fill.whole)) return stop();   // not typed just now: not without a yes (5.12)
+    // A line of the notes was not typed just now: not without a yes. Nor one that runs more than 15 times, or works on
+    // all of a drive (5.12).
+    bool asks = notes || fill.runs.size() > kManyAtOnce || !fill.whole.empty();
+    if (asks && !mayRun(false, fill.runs[0], fill.whole, fill.runs.size())) return stop();
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
     // puts the path back and goes to the list (WM_APP_COMMAND). A close meanwhile doesn't stop it (holdProcess, 4.9).
-    inBackground([wnd = wnd_, seq = ++commands_, typed, text, dir, used = fill.used, plain = fill.plain,
-                  hold = holdProcess()] {
-        Ran ran = used ? runFilled(wnd, typed, dir, plain) : runCommand(wnd, typed, dir) ? Ran::yes : Ran::no;
+    inBackground([wnd = wnd_, seq = ++commands_, runs = std::move(fill.runs), text, dir, used = fill.used,
+                  plain = fill.plain, hold = holdProcess()] {
+        Ran ran = Ran::yes;   // each in turn, until one does not start
+        for (size_t i = 0; i < runs.size() && ran == Ran::yes; ++i)
+            ran = used ? runFilled(wnd, runs[i], dir, plain) : runCommand(wnd, runs[i], dir) ? Ran::yes : Ran::no;
         post(wnd, WM_APP_COMMAND, 0, std::make_unique<CommandDone>(CommandDone{seq, ran, text}));
     });
 }
@@ -2115,7 +2116,7 @@ void App::activate(bool inNewTab) {
     std::wstring many = L"Open " + std::to_wstring(opened) + L" files?";
     auto box = [&] { return MessageBoxW(wnd_, many.c_str(), kAppName, MB_OKCANCEL | MB_ICONQUESTION); };
     int asked = tab().id;   // a reply that comes while it asks (Ctrl+O's saved tabs) may show another tab
-    if (opened > 15 && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
+    if (opened > kManyAtOnce && (answers_ ? answers_(many) : ignoringHeldEnter(box)) != IDOK) return;
     for (const auto& f : files) {
         if (refused(f)) continue;
         if (onLocalDrive(f)) openFile(wnd_, f);
@@ -2958,11 +2959,6 @@ void App::openNoteLine() {
     size_t start = at ? text.rfind(L'\r', at - 1) + 1 : 0;   // after the line end before the caret (none: 0)
     std::wstring line = text.substr(start, text.find(L'\r', at) - start);
     if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
-    // A line of the block that sets the variables is nothing to go to or to run: there the status bar says how the
-    // block stands. It may be in any note.
-    bool wrong = false;
-    if (std::optional<std::wstring> stands = setsLine(notesText(), line, wrong))
-        return wrong ? warn(*stands) : setMessage(*stands);
     SetWindowTextW(address_, line.c_str());
     goToTyped(true);
 }
@@ -2983,9 +2979,10 @@ void App::sortNotes(bool descending) {
 // A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can
 // write the notes' file, and text comes into them by drag and by paste. So it is shown, whole, and goes on only on a
 // yes: Enter says yes, Esc no. "Don't ask again" ends the asking (AskNotes in qoqdir.ini, 5.11). Whether to go on:
-// the status bar says when not. With `whole`, a variable makes the line work on all of that drive, share or home
-// folder: asked whatever the setting, and there Enter says no.
-bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole) {
+// the status bar says when not. With `whole`, a code makes the line work on all of that drive, share or home folder:
+// asked whatever the setting, and there Enter says no. A line that runs once for each of more than 15 selected items is
+// asked about whatever the setting too, as Explorer asks before it opens more than 15; `what` is the first run.
+bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs) {
     // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
     // when it doesn't ask: the notes show the line too, and what they show must be what runs.
     if (what.size() > 500 || hasUnseen(what)) {
@@ -2993,15 +2990,19 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
                                : L"A character in it does not show: not run from the notes");
         return false;
     }
-    if (!askNotes_ && whole.empty()) return true;
+    bool many = runs > kManyAtOnce;
+    if (!askNotes_ && whole.empty() && !many) return true;
+    std::wstring times = std::to_wstring(runs);
     std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
+                            : runs > 1     ? L"Run this line " + times + L" times, once for each selected item?"
                             : file         ? L"Open this file from the notes?"
                                            : L"Run this line from the notes?";
+    std::wstring shown = runs > 1 ? what + L"\n(the first of " + times + L")" : what;
     int answer = 0;
     if (answers_) {
-        answer = answers_(question + L"\n" + what);
+        answer = answers_(question + L"\n" + shown);
     } else {
-        std::wstring rows = inRows(what, 80);   // a long path would run off the box's edge
+        std::wstring rows = inRows(shown, 80);   // a long path would run off the box's edge
         TASKDIALOG_BUTTON yes{IDOK, file ? L"Open" : L"Run"};
         TASKDIALOGCONFIG ask{};
         ask.cbSize = sizeof ask;
@@ -3015,7 +3016,7 @@ bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole)
         ask.pButtons = &yes;
         ask.cButtons = 1;
         ask.nDefaultButton = whole.empty() ? IDOK : IDCANCEL;
-        if (whole.empty()) ask.pszVerificationText = L"Don't ask again";
+        if (whole.empty() && !many) ask.pszVerificationText = L"Don't ask again";   // a question of the notes' own
         int button = 0;
         BOOL never = FALSE;
         ignoringHeldEnter([&] { return TaskDialogIndirect(&ask, &button, nullptr, &never); });

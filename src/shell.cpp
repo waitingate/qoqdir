@@ -573,7 +573,7 @@ bool runCommand(HWND owner, const std::wstring& typed, const std::wstring& workD
 }
 
 Ran runFilled(HWND owner, const std::wstring& line, const std::wstring& workDir, int plain) {
-    size_t space = line.find(L' ');   // fillIn puts one between the words
+    size_t space = line.find(L' ');   // fillCodes puts one between the words
     std::optional<std::wstring> program = commandProgram(line.substr(0, space));
     if (!program || namesFolder(workDir, *program)) return Ran::no;   // as in runCommand (4.4, 5.3)
     if (plain < shellOf(*program)) return Ran::shell;

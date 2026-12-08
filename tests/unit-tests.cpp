@@ -553,159 +553,92 @@ int main(int argc, char** argv) {
         CHECK(dropBack(L"\\\\srv\\share\\d\\e", {L"\\\\srv\\share\\d"}) == DropBack::itself);
     }
 
-    // The notes' variables (5.12): set in a block, filled in where a line starts with "use".
+    // A command's codes (5.12): filled in with the selection in the folder shown.
     {
-        const std::wstring home = L"C:\\Users\\me";
-        const std::wstring notes = L"some text\r\n  set on  \r\npath proj = D:\\my work\r\npath usb = e:\\\r\n\r\n"
-                                   L"number tries = 3\r\n\tname host=server01\r\nname d = E\r\npath me = C:\\Users\\me\\\r\n"
-                                   L"set off\r\npath later = D:\\x\r\n";
-        auto fill = [&](const wchar_t* line) { return fillIn(line, notes, home); };
-        // A command: the first word is the program, and a value stays in the word its mark is in.
-        Filled f = fill(L" use robocopy {proj} E:\\backup /MIR /R:{tries} ");
-        CHECK_EQ(f.text, L"robocopy \"D:\\my work\" E:\\backup /MIR /R:3");
-        CHECK(f.error.empty() && f.used && !f.path && f.plain == 0 && f.whole.empty());
-        CHECK_EQ(fill(L"use tool --out={proj}\\a {host}:{tries}").text, L"tool \"--out=D:\\my work\\a\" server01:3");
-        // Quotes typed round a word stay one pair round it, and a backslash before the closing one is doubled: it would
-        // make the quote a part of the word.
-        CHECK_EQ(fill(L"use tool \"{proj}\\a b\" \"{usb}\" {usb} \"\"").text, L"tool \"D:\\my work\\a b\" \"E:\\\\\" E:\\ \"\"");
-        CHECK_EQ(fill(L"use tool \"C:\\dir\\\" {tries}").text, L"tool \"C:\\dir\\\\\" 3");
-        CHECK_EQ(fill(L"use tool {usb}\\x {usb}\\\\x").text, L"tool E:\\x E:\\\\x");   // E:\ and \x: one backslash
-        CHECK_EQ(fillIn(L"use tool {my_dir}", L"set on\r\npath my_dir = D:\\x\r\nset off", home).text, L"tool D:\\x");
-        // The block in a later note: the page break before it ends a line (5.12).
-        CHECK_EQ(fillIn(L"use tool {a}", L"milk\fset on\r\npath a = D:\\x\r\nset off", home).text, L"tool D:\\x");
-        // Windows' own rules give each word back whole.
-        f = fill(L"use tool \"{proj}\\a b\" {usb} \"{usb}\" {proj}\\ /x:{tries}");
-        std::vector<std::wstring> whole{L"tool", L"D:\\my work\\a b", L"E:\\", L"E:\\", L"D:\\my work\\", L"/x:3"};
-        CHECK(commandLineWords(f.text) == whole);
-        // Quotes anywhere else are refused, and a quote after a backslash, which does not end a word.
-        const wchar_t* quotes = L"In a \"use\" line, quotes go round a whole word";
-        CHECK_EQ(fill(L"use tool /D:\"{proj}\"").error, quotes);
-        CHECK_EQ(fill(L"use tool \"a\\\"b\" {tries}").error, quotes);
-        CHECK_EQ(fill(L"use tool \"a\\\" {tries}\"").error, quotes);
-        CHECK_EQ(fill(L"use tool {tries} \"open").error, quotes);
-        CHECK_EQ(fill(L"use tool \"a\"\"b\" {tries}").error, quotes);
-        CHECK_EQ(fill(L"use tool /D:\"{proj}\"").text, L"use tool /D:\"{proj}\"");   // and the line stays as typed
-        // A variable in the first word: a path, with the values in as they are, and never a command.
-        f = fill(L"use {proj}\\sub dir\\a {tries}.txt");
-        CHECK_EQ(f.text, L"D:\\my work\\sub dir\\a 3.txt");
-        CHECK(f.used && f.path && f.error.empty() && f.whole.empty());
-        CHECK_EQ(fill(L"use \\\\{host}\\share").text, L"\\\\server01\\share");
-        CHECK(fill(L"use \"{proj}\\a.exe\" {usb}").path && fill(L"use {usb}").whole.empty());
-        // A first word in quotes is all they hold, a blank in it and all.
-        f = fill(L"use \"my {tries}\" {usb}");
-        CHECK(f.path && f.error.empty() && f.whole.empty());
-        // Every {name} in a "use" line has to be set, and the names are told apart by letter case.
-        CHECK_EQ(fill(L"use tool {tries} {porj}").error, L"{porj} is not set");
-        CHECK_EQ(fill(L"use tool {Proj}").error, L"{Proj} is not set");
-        CHECK_EQ(fill(L"use tool {later}").error, L"{later} is not set");   // set after the block: not set
-        CHECK_EQ(fillIn(L"use tool {a}", L"", home).error, L"{a} is not set");
-        // Braces that hold no name are text, and so is a line with no variable in it, "use" and all.
-        CHECK_EQ(fill(L"use tool {} {a b} {a-b} { {tries}").text, L"tool {} {a b} {a-b} { 3");
-        CHECK_EQ(fill(L"use cases").text, L"use cases");
-        CHECK(!fill(L"use cases").used && !fill(L"used {tries}").used);
-        // Without "use" a line is as typed, unless it holds a variable that is set: the word was forgotten.
-        f = fill(L"git log @{upstream}");
-        CHECK(f.text == L"git log @{upstream}" && f.error.empty() && !f.used);
-        CHECK_EQ(fill(L"robocopy {proj} E:\\x").error, L"Put \"use\" in front to fill in {proj}");
-        CHECK_EQ(fill(L"Use tool {tries}").error, L"Put \"use\" in front to fill in {tries}");
+        const std::wstring home = L"C:\\Users\\me", dir = L"D:\\my work";
+        const std::vector<std::wstring> three{L"a b.txt", L"c.mp4", L"-x"};
+        // The runs a line makes, | between them, or what is wrong.
+        auto runs = [&](const std::wstring& line, const std::wstring& in = L"D:\\my work",
+                        const std::vector<std::wstring>& names = {L"a b.txt", L"c.mp4", L"-x"}) {
+            Filled f = fillCodes(line, in, names, home);
+            std::wstring all;
+            for (const std::wstring& run : f.runs) all += (all.empty() ? L"" : L"|") + run;
+            return f.error.empty() ? all : L"error: " + f.error;
+        };
+        // A line with no code is as typed, blanks and all.
+        CHECK_EQ(runs(L" git  log "), L" git  log ");
+        CHECK(!fillCodes(L"git log", dir, three, home).used && fillCodes(L"tool %d", dir, {}, home).used);
+        // %f, %n and %b: a run for each selected item, in the list's order. A name is relative to the folder shown,
+        // never an option, and a word with a blank gets quotes.
+        CHECK_EQ(runs(L"ffmpeg -i %f %d\\out.mp4"),
+                 L"ffmpeg -i \"D:\\my work\\a b.txt\" \"D:\\my work\\out.mp4\"|"
+                 L"ffmpeg -i \"D:\\my work\\c.mp4\" \"D:\\my work\\out.mp4\"|"
+                 L"ffmpeg -i \"D:\\my work\\-x\" \"D:\\my work\\out.mp4\"");
+        CHECK_EQ(runs(L"ffmpeg -i %n %b.mkv"),
+                 L"ffmpeg -i \"a b.txt\" \"a b.mkv\"|ffmpeg -i c.mp4 c.mkv|ffmpeg -i .\\-x .\\-x.mkv");
+        // %F and %N: one run, each item a word of its own.
+        CHECK_EQ(runs(L"7z a backup.7z %F"),
+                 L"7z a backup.7z \"D:\\my work\\a b.txt\" \"D:\\my work\\c.mp4\" \"D:\\my work\\-x\"");
+        CHECK_EQ(runs(L"tool %N --all"), L"tool \"a b.txt\" c.mp4 .\\-x --all");
+        CHECK(commandLineWords(fillCodes(L"tool %F", dir, three, home).runs[0]) ==
+              (std::vector<std::wstring>{L"tool", L"D:\\my work\\a b.txt", L"D:\\my work\\c.mp4", L"D:\\my work\\-x"}));
+        // %d needs no selection; %% is a percent sign; a code that a letter or digit follows is none, so that a
+        // Windows variable that is not set stays as it is.
+        CHECK_EQ(runs(L"tool %d", dir, {}), L"tool \"D:\\my work\"");
+        CHECK_EQ(runs(L"tool 50%% %%f"), L"tool 50% %f");
+        CHECK_EQ(runs(L"tool %NVM_HOME%\\x %fx %b2 100%"), L"tool %NVM_HOME%\\x %fx %b2 100%");
+        CHECK_EQ(runs(L"tool %b_small.mp4 %n."), L"tool \"a b_small.mp4\" \"a b.txt.\"|tool c_small.mp4 c.mp4.|"
+                                                 L"tool .\\-x_small.mp4 .\\-x.");
+        // %b keeps a name that is all extension, and takes only the last one.
+        CHECK_EQ(runs(L"tool %b", dir, {L".gitignore", L"a.tar.gz", L"folder"}), L"tool .gitignore|tool a.tar|tool folder");
+        // Quotes typed round a word stay one pair round it, the backslashes it ends in doubled; a value that ends in
+        // a backslash takes the one typed after it.
+        CHECK_EQ(runs(L"tool \"%d\" %d %d\\x \"\"", L"E:\\", {}), L"tool \"E:\\\\\" E:\\ E:\\x \"\"");
+        // What can't be filled in: nothing selected, no folder, %F or %N inside a word, a code in the program's word,
+        // quotes not round a whole word. The line is then as typed.
+        CHECK_EQ(runs(L"tool %d %f", dir, {}), L"error: %f needs a selected item");
+        CHECK_EQ(runs(L"tool %N", dir, {}), L"error: %N needs a selected item");
+        CHECK_EQ(runs(L"tool %d", L""), L"error: %d needs a folder: This PC is none");
+        CHECK_EQ(runs(L"tool 50%%", L"", {}), L"tool 50%");
+        CHECK_EQ(runs(L"tool x%F"), L"error: %F stands alone, as a word of its own");
+        CHECK_EQ(runs(L"tool \"%N\""), L"error: %N stands alone, as a word of its own");
+        CHECK_EQ(runs(L"%f"), L"error: The program can't come from a code");
+        CHECK_EQ(runs(L"%d\\tool.exe x"), L"error: The program can't come from a code");
+        CHECK_EQ(runs(L"tool /D:\"%d\""), L"error: In a line with codes, quotes go round a whole word");
+        CHECK_EQ(runs(L"tool \"a\\\" %d\""), L"error: In a line with codes, quotes go round a whole word");
+        CHECK_EQ(runs(L"tool %d \"open"), L"error: In a line with codes, quotes go round a whole word");
+        Filled wrong = fillCodes(L"tool x%F", dir, three, home);
+        CHECK(!wrong.used && wrong.runs == std::vector<std::wstring>{L"tool x%F"});
         // How plain the values are that went in: the least of them counts.
-        CHECK(fill(L"use tool {tries} {host}").plain == 2 && fill(L"use tool {usb} {tries}").plain == 1 &&
-              fill(L"use tool {usb} {proj}").plain == 0);
-        // A word that names a whole drive, share or home folder, whatever stands round the value.
-        CHECK_EQ(fill(L"use del {usb}\\*").whole, L"E:\\");
-        CHECK_EQ(fill(L"use robocopy {proj} {usb} /MIR").whole, L"E:\\");
-        CHECK_EQ(fill(L"use tool --out={usb}\\*.txt").whole, L"E:\\");
-        CHECK_EQ(fill(L"use tool \"{proj}\\..\\..\"").whole, L"D:\\");
-        CHECK_EQ(fill(L"use tool {usb}\\...").whole, L"E:\\");   // read as Windows reads it: periods at the end are no name
-        CHECK_EQ(fill(L"use format {d}:").whole, L"E:\\");
-        CHECK_EQ(fill(L"use tool {me}\\*").whole, L"C:\\Users\\me");
-        CHECK_EQ(fill(L"use tool \\\\{host}\\share").whole, L"\\\\server01\\share");
-        // ...also where a value is a drive's letter or a server's name after something else in the word, and written
-        // with forward slashes.
-        CHECK_EQ(fill(L"use tool --out={d}:\\").whole, L"E:\\");
-        CHECK_EQ(fill(L"use 7z x a.zip -o{d}:\\").whole, L"E:\\");
-        CHECK_EQ(fill(L"use tool --out={d}:").whole, L"E:\\");
-        CHECK_EQ(fill(L"use del {d}:/*").whole, L"E:\\");
-        CHECK_EQ(fill(L"use tool --to=\\\\{host}\\share").whole, L"\\\\server01\\share");
-        CHECK_EQ(fill(L"use robocopy //{host}/share D:\\x /MIR").whole, L"\\\\server01\\share");
-        CHECK(fill(L"use scp a.txt {host}:").whole.empty() && fill(L"use tool {usb}\\\\x").whole.empty() &&
-              fill(L"use tool /R:{tries}").whole.empty());
-        // A web address's "//" starts no share, a drive's letter is no digit, and "E:." and "E:*.*" are of E:'s root.
-        CHECK(fill(L"use tool \\\\{host}").whole.empty());   // a server alone is no share
-        CHECK(fill(L"use curl http://{host}/status").whole.empty() && fill(L"use tool \\\\{host}\\*").whole.empty() &&
-              fill(L"use tool --keep={tries}:").whole.empty() && fill(L"use del {tries}:\\*").whole.empty());
-        CHECK_EQ(fill(L"use tool file:///{me}").whole, L"C:\\Users\\me");
-        CHECK_EQ(fill(L"use robocopy D:\\empty {d}:. /MIR").whole, L"E:\\");
-        CHECK_EQ(fill(L"use cmd /c del /q {d}:*.*").whole, L"E:\\");
-        CHECK(fill(L"use robocopy {proj} {usb}\\backup /MIR").whole.empty() && fill(L"use tool {me}\\Documents").whole.empty() &&
-              fill(L"use tool {tries} E:\\").whole.empty());   // E:\ typed in the line itself is there to be seen
-        // And as an older program gets the word: under the western code page a full-width E is E there.
-        {
-            const std::wstring wide = L"set on\r\nname d = \uFF25\r\nname e = \uFF45\r\nname u = \uFF4D\uFF45\r\n"
-                                      L"path p = \uFF25:\\\r\nset off";
-            auto older = [&](const wchar_t* line) { return fillIn(line, wide, home, 1252).whole; };
-            CHECK_EQ(older(L"use tool {d}:\\"), L"E:\\");
-            CHECK_EQ(older(L"use format {e}:"), L"E:\\");
-            CHECK_EQ(older(L"use tool -o{e}:\\"), L"E:\\");
-            CHECK_EQ(older(L"use tool {p}"), L"E:\\");
-            CHECK_EQ(older(L"use tool C:\\Users\\{u}"), L"C:\\Users\\me");
-        }
-        // The block: one wrong line, and no variable is set. Lines that can mean one say what is wrong.
-        auto block = [&](const wchar_t* lines) {
-            return fillIn(L"use tool {a}", L"set on\r\n" + std::wstring(lines) + L"\r\nset off", home);
+        CHECK(fillCodes(L"tool %b", L"D:\\w", {L"ab_1.txt"}, home).plain == 2 &&
+              fillCodes(L"tool %f", L"D:\\w", {L"ab_1.txt"}, home).plain == 1 &&
+              fillCodes(L"tool %n", L"D:\\w", {L"a b"}, home).plain == 1 &&
+              fillCodes(L"tool %n %b", L"D:\\w", {L"a&b.txt"}, home).plain == 0 &&
+              fillCodes(L"tool %n", L"D:\\w", {L"100%.txt"}, home).plain == 0 &&
+              fillCodes(L"tool 50%% x", L"D:\\w", {}, home).plain == 2);
+        // A word that names a whole drive, share or home folder, from where a value in it starts.
+        auto whole = [&](const wchar_t* line, const wchar_t* in, std::vector<std::wstring> names = {}, UINT cp = CP_ACP) {
+            return fillCodes(line, in, names, home, cp).whole;
         };
-        CHECK_EQ(block(L"number a = 3").text, L"tool 3");
-        CHECK_EQ(block(L"number a = 3\r\nnubmer b = 4").error, L"Not a setting: nubmer b = 4");
-        CHECK_EQ(block(L"number a b = 3").error, L"Not a setting: number a b = 3");
-        CHECK_EQ(block(L"number a").error, L"Not a setting: number a");
-        CHECK_EQ(block(L"number=3").error, L"Not a setting: number=3");
-        CHECK_EQ(block(L"number a-b = 3").error, L"Not a setting: number a-b = 3");
-        CHECK_EQ(block(L"number a = 3\r\nname a = x").error, L"Set twice: a");
-        CHECK_EQ(block(L"number a = 3\r\nset on").error, L"The notes have a second \"set on\"");
-        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nnumber a = 3", home).error, L"\"set on\" has no \"set off\"");
-        // That before what the notes' lines after it would be as settings.
-        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nnumber a = 3\r\nsome text", home).error,
-                 L"\"set on\" has no \"set off\"");
-        CHECK_EQ(fillIn(L"use tool {a}", L"set on\r\nset off\r\nset on\r\nnumber a = 3\r\nset off", home).error,
-                 L"The notes have a second \"set on\"");
-        CHECK_EQ(fillIn(L"use tool {a}", L"Set on\r\nnumber a = 3\r\nset off", home).error, L"{a} is not set");   // not "set on"
-        CHECK_EQ(fillIn(L"git log @{upstream}", L"set on\r\nnumber a = 3x\r\nset off", home).error, L"Not a number: 3x");
-        CHECK(fillIn(L"git log upstream", L"set on\r\nnumber a = 3x\r\nset off", home).error.empty());
-        // What each kind of variable may hold.
-        for (const wchar_t* ok : {L"number a = 0", L"number a = 1.25", L"name a = server01", L"name a = _a-b.c",
-                                  L"name a = \u5831\u544A", L"path a = D:\\", L"path a = d:\\my work\\",
-                                  L"path a = \\\\nas\\share\\x",
-                                  L"path a = D:\\a (b) & c's, [d] {e} =f; %g%!"})
-            CHECK(block(ok).error.empty());
-        for (const wchar_t* bad : {L"number a =", L"number a = .5", L"number a = 5.", L"number a = 1.2.3", L"number a = -1",
-                                   L"number a = 1e3", L"name a = a b", L"name a = -x", L"name a = ..", L"name a = a/b",
-                                   L"name a = a\"b", L"path a = work\\x", L"path a = D:", L"path a = D:\\a\\..\\b",
-                                   L"path a = D:\\a\\.", L"path a = D:/a", L"path a = D:\\a\"b", L"path a = \"D:\\a\"",
-                                   L"path a = D:\\a*", L"path a = D:\\a:b", L"path a = D:\\a\\\\", L"path a = D:\\a.",
-                                   L"path a = \\\\?\\D:\\a", L"path a = D:\\a\tb", L"path a = \\\\.\\PhysicalDrive0",
-                                   L"path a = \\\\.\\pipe\\x", L"path a = \\\\x", L"path a = \\\\\\"})
-            CHECK(!block(bad).error.empty());
-        CHECK_EQ(block(L"path a = d:\\my work\\").text, L"tool \"D:\\my work\"");   // kept as Windows writes it
-        CHECK_EQ(block(L"number a = 3x").error, L"Not a number: 3x");
-        CHECK_EQ(block(L"name a = a b").error, L"Not a name: a b");
-        CHECK_EQ(block(L"path a = work").error, L"Not a path: work");
-        // Ctrl+Enter on a line of the block says how the block stands. Other lines are none of its business.
-        auto stands = [&](const std::wstring& text, const wchar_t* line) {
-            bool wrong = false;
-            std::optional<std::wstring> says = setsLine(text, line, wrong);
-            return says ? (wrong ? L"wrong: " : L"") + *says : L"(not the block's)";
-        };
-        CHECK_EQ(stands(notes, L"set on"), L"6 variables set");
-        CHECK_EQ(stands(notes, L"  path usb = e:\\ "), L"6 variables set");
-        CHECK_EQ(stands(notes, L"set off"), L"6 variables set");
-        CHECK_EQ(stands(notes, L"path later = D:\\x"), L"(not the block's)");
-        CHECK_EQ(stands(notes, L"some text"), L"(not the block's)");
-        CHECK_EQ(stands(L"set on\rnumber a = 3\rset off", L"number a = 3"), L"1 variable set");   // lines as the box ends them
-        CHECK_EQ(stands(L"set on\r\nnumber a = 3x\r\nname b = x\r\nset off", L"name b = x"), L"wrong: Not a number: 3x");
-        CHECK_EQ(stands(L"set on\r\nnumber a = 3", L"set on"), L"wrong: \"set on\" has no \"set off\"");
-        CHECK_EQ(stands(L"just text\r\nset off", L"set off"), L"0 variables set");
-        CHECK_EQ(stands(L"set on\r\nnumber a = 3\r\nset off\r\nset on\r\nnumber b = 4\r\nset off", L"number b = 4"),
-                 L"wrong: The notes have a second \"set on\"");   // a later block's line is the blocks' too
+        CHECK_EQ(whole(L"del %d\\*", L"E:\\"), L"E:\\");
+        CHECK_EQ(whole(L"robocopy D:\\x %d /MIR", L"E:\\"), L"E:\\");
+        CHECK_EQ(whole(L"tool --out=%d", L"E:\\"), L"E:\\");
+        CHECK_EQ(whole(L"tool %d\\..", L"E:\\x"), L"E:\\");
+        CHECK_EQ(whole(L"tool %d", L"\\\\srv\\share"), L"\\\\srv\\share");
+        CHECK_EQ(whole(L"tool %f", L"C:\\Users", {L"me"}), home);
+        CHECK_EQ(whole(L"tool %F", L"C:\\Users", {L"you", L"me"}), home);
+        CHECK(whole(L"tool %d\\backup", L"E:\\").empty() && whole(L"tool %d", L"D:\\my work").empty() &&
+              whole(L"tool E:\\ %d", L"D:\\w").empty() && whole(L"tool %N", L"C:\\", {L"Users"}).empty());
+        // ...also as an older program gets the word: under the western code page a full-width E is E there.
+        CHECK_EQ(whole(L"format %n:", L"D:\\w", {L"\uFF25"}, 1252), L"E:\\");
+        // A name with a character that an older program would get as a plain sign is not given to one.
+        CHECK_EQ(fillCodes(L"tool %n", L"D:\\w", {L"a\uFF02b"}, home, 1252).error,
+                 L"An older program would get a character of a\uFF02b as another");
+        CHECK(fillCodes(L"tool %n", L"D:\\w", {L"a\uFF02b", L"\u5831"}, home, 950).error.empty());
+        // A run for each of many items; and %F of more than Windows takes.
+        CHECK(fillCodes(L"tool %f", dir, std::vector<std::wstring>(20, L"x"), home).runs.size() == 20);
+        CHECK_EQ(fillCodes(L"tool %F", dir, std::vector<std::wstring>(2000, std::wstring(20, L'x')), home).error,
+                 L"Too long for Windows: %F has too many items");
 
         // Which programs read their arguments as commands, and how much of a value they take.
         CHECK(shellOf(L"C:\\Windows\\System32\\cmd.exe") == 1 && shellOf(L"CMD") == 1 && shellOf(L"pwsh.EXE") == 1 &&
@@ -851,7 +784,7 @@ int main(int argc, char** argv) {
             if (got != want || normalizePath(got) != got) resolved = tail + L" -> " + got + L" / " + want;
         }
         CHECK_EQ(resolved, L"");
-        // Command lines: a folder for --tab= (Open in new window, 5.8) and the values a "use" line puts in its words come
+        // Command lines: a folder for --tab= (Open in new window, 5.8) and the values codes put in a line's words come
         // back whole from CommandLineToArgvW (commandLineWords), blanks and the backslashes they end in included.
         std::wstring split;
         for (int round = 0; round < 1000 && split.empty(); ++round) {
@@ -860,10 +793,11 @@ int main(int argc, char** argv) {
                 split = folder;
             std::wstring path = rng() % 4 ? L"C:" + any({L"\\a", L"\\b c", L"\\報", L"\\x1"}, 4) : L"C:\\";
             std::wstring name = L"n" + any({L"a", L"1", L"_", L"-", L"."}, 5);
-            Filled f = fillIn(L"use prog.exe {p} \"x {p} y\" a{n}b --o={p}",
-                              L"set on\r\npath p = " + path + L"\r\nname n = " + name + L"\r\nset off", L"C:\\Users\\me", CP_UTF8);
-            std::vector<std::wstring> want = {L"prog.exe", path, L"x " + path + L" y", L"a" + name + L"b", L"--o=" + path};
-            if (split.empty() && (!f.error.empty() || commandLineWords(f.text) != want)) split = f.error.empty() ? f.text : f.error;
+            Filled f = fillCodes(L"prog.exe %f \"x %n y\" a%n_b --o=%d", path, {name}, L"C:\\Users\\me", CP_UTF8);
+            std::wstring run = f.runs.at(0);
+            std::vector<std::wstring> want = {L"prog.exe", joinPath(path, name), L"x " + name + L" y", L"a" + name + L"_b",
+                                              L"--o=" + path};
+            if (split.empty() && (!f.error.empty() || commandLineWords(run) != want)) split = f.error.empty() ? run : f.error;
         }
         CHECK_EQ(split, L"");
         // Letter case: lower case makes two spellings one exactly when Windows' own comparison does (samePath, as the

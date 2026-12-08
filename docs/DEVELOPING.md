@@ -25,8 +25,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 
 - `util.h`: owners that free COM objects, ID lists, menus and fonts (`Com<T>`,
   `Pidl`, `Menu`, `Font`), and `kAppName`.
-- `folder.cpp` (library `core`): paths, command line, the notes' variables and
-  page breaks, `listFolder`, sorting,
+- `folder.cpp` (library `core`): paths, command line, a command's codes, the
+  notes' page breaks, `listFolder`, sorting,
   filtering, and the small helpers everything else shares (`fileInfo` around
   `SHGetFileInfoW`, `toUtf8`, `trimmed`). No UI and no COM, so it is all unit-tested. `""`
   means This PC. Only typed text gets its `%VARS%` expanded, since a folder may
@@ -155,19 +155,18 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   dialog; in the self-test `answers_` answers in the user's place). While it is
   up, a message filter (`heldEnter`) keeps a held key's repeated Enter from
   pressing Run.
-  The notes' variables are text handling only, in `folder.cpp` (`fillIn`):
-  `goToTyped` hands it the line and the notes' text, and gets back the line
-  with the values in, or why not. A command made that way is started by
-  `runFilled`, which knows the program once it is found and gives a shell
-  none but plain values.
+  A command's codes (`%f`, `%n`...) are text handling only, in `folder.cpp`
+  (`fillCodes`): `goToTyped` hands it the line, the folder shown and the
+  selected names, and gets back a line to run for each item (or one), or why
+  not. Each is started by `runFilled`, which knows the program once it is
+  found and gives a shell none but plain values.
   `saveNotes` writes it two seconds after the last change (`kNotesTimer`, set
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.
   Several notes share the one file, a page break between each and the next
   (`splitNotes` and `joinNotes` in `folder.cpp`). The box shows one, and the
   others wait in `notePages_`, each with where its caret and view were;
-  `notesText` joins them, the box's text in its place, for a save and for the
-  variables. `showNote` goes to another, drops the one left if it is empty,
+  `notesText` joins them, the box's text in its place, for a save. `showNote` goes to another, drops the one left if it is empty,
   and saves; the strip over them is a plain tab control (`notesBar_`) that
   `showNotesBar` numbers, after each save too, keeping each note's mark
   (`noteMark` in `folder.cpp`) in its tab's lParam for `paintTabs` to draw as
