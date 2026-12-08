@@ -105,6 +105,16 @@ int main(int argc, char** argv) {
     if (argc > 1 && strcmp(argv[1], "--parent") == 0) {   // the parent-process test below: started by this program
         return parentProcessName() == toLower(leafName(exePath())) ? 0 : 5;
     }
+    // A DLL's frame in a hang line names the DLL by the end of its path, in UTF-8 whatever its letters.
+    {
+        char frame[300];
+        CHECK(std::string(moduleFrameText(L"\\Device\\HarddiskVolume2\\Windows\\System32\\shell32.dll", 0x1234, frame,
+                                          sizeof frame)) == "shell32.dll+0x1234");
+        CHECK(std::string(moduleFrameText(L"\\Device\\HarddiskVolume2\\x\\\u5831\u544A.dll", 0xabc, frame, sizeof frame)) ==
+              "\xE5\xA0\xB1\xE5\x91\x8A.dll+0xabc");
+        CHECK(std::string(moduleFrameText(L"plain.dll", 0, frame, sizeof frame)) == "plain.dll+0x0");
+    }
+
     // digits: what std::to_wstring writes, for every kind of whole number the program gives it.
     CHECK_EQ(digits(0), std::to_wstring(0));
     CHECK_EQ(digits(-7), std::to_wstring(-7));

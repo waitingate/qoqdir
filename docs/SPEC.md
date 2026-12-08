@@ -253,7 +253,8 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
   marked as its worker's own.
 - A window that answers nothing for 5 s (Windows calls it not responding) gets a
   line in the same log saying where its thread is: each frame of its stack as an
-  exe offset or a DLL name, so a hung shell extension names itself. The program
+  exe offset or a DLL name (in UTF-8, whatever its letters), so a hung shell
+  extension names itself. The program
   goes on; one line per hang. On an ARM64 PC, where the x64 exe runs under
   emulation, the walk can't unwind past Windows' own code there, and the line
   names only that.

@@ -129,20 +129,7 @@ const char* frameText(DWORD64 pc, char* out, size_t size) {
     }
     wchar_t path[MAX_PATH] = {};   // "\Device\HarddiskVolume2\Windows\System32\shell32.dll"
     K32GetMappedFileNameW(GetCurrentProcess(), base, path, MAX_PATH);
-    const wchar_t* name = wcsrchr(path, L'\\');
-    // Its name as it was written before: in ASCII, and none at all for one with any other letter in it.
-    char ascii[MAX_PATH] = {};
-    size_t at = 0;
-    for (const wchar_t* c = name ? name + 1 : path; *c && at + 1 < sizeof ascii; ++c) {
-        if (*c >= 128) {
-            at = 0;
-            break;
-        }
-        ascii[at++] = char(*c);
-    }
-    ascii[at] = 0;
-    formatTo(out, size, "%s+0x%llx", ascii, offset);
-    return out;
+    return moduleFrameText(path, offset, out, size);
 }
 
 // The unwind entry for pc, from its module's own exception table. RtlLookupFunctionEntry would do this, but it takes
@@ -247,6 +234,15 @@ DWORD WINAPI hangWatch(void*) {
 
 void crashLogIn(const std::wstring& dir) {
     lstrcpynW(logPath, joinPath(dir, toLower(kAppName) + L"-crash.log").c_str(), int(std::size(logPath)));
+}
+
+const char* moduleFrameText(const wchar_t* path, unsigned long long offset, char* out, size_t size) {
+    const wchar_t* name = wcsrchr(path, L'\\');
+    // In UTF-8, as the log's other text, into a buffer on the stack: the heap may be what broke.
+    char utf8[MAX_PATH * 3] = {};
+    WideCharToMultiByte(CP_UTF8, 0, name ? name + 1 : path, -1, utf8, int(sizeof utf8), nullptr, nullptr);
+    formatTo(out, size, "%s+0x%llx", utf8, offset);
+    return out;
 }
 
 void watchForHangs(HWND window) {

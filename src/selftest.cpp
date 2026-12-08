@@ -7890,7 +7890,7 @@ void App::selfTestTick() {
     KillTimer(wnd_, kSelfTestTimer);
     // What the run's crash log holds goes into its log before the folder goes: a hang of 5 s names where the window's
     // thread was (4.10). The steps that remove 10,000 files can make one on a busy PC, and the 7 s hang step makes one.
-    std::string logged = fileText(joinPath(t.dir, L"qoqdir-crash.log"));   // a time, the version and DLL names: ASCII
+    std::string logged = fileText(joinPath(t.dir, L"qoqdir-crash.log"));   // UTF-8: a DLL's name may hold any letters
     for (size_t from = 0, end; from < logged.size(); from = end + 1) {
         end = std::min(logged.find('\n', from), logged.size());
         std::string line = logged.substr(from, end - from);
@@ -7907,7 +7907,9 @@ void App::selfTestTick() {
         std::wstring during;
         for (const auto& [when, name] : t.began)
             if (when <= cutoff + 9999999) during = name;   // the line's second is cut down: a step in that second counts
-        selfTestLog(L"logged: " + std::wstring(line.begin(), line.end()) + L"\n        (during: " + during + L")\n");
+        std::wstring wide(line.size(), L'\0');
+        wide.resize(size_t(MultiByteToWideChar(CP_UTF8, 0, line.data(), int(line.size()), wide.data(), int(wide.size()))));
+        selfTestLog(L"logged: " + wide + L"\n        (during: " + during + L")\n");
     }
     selfTestLog(t.failures ? std::to_wstring(t.failures) + L" step(s) FAILED\n" : L"all steps passed\n");
     if (exists(pasteMark(t.dir)))
