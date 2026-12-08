@@ -6218,6 +6218,19 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return turnedAway() && asked->size() == 1 && asked->at(0).starts_with(L"Run this line 16 times, once for each") &&
                    message() == L"Not run" && typedStays(probe + L" %n");
         });
+    // Typed, the line that asks must still show whole in the question, but it isn't the notes' (5.12).
+    const std::wstring hidden = probe + L" %n " + wchar_t(0x202E) + L"txt.exe";
+    add(L"typed, a line that would run more than 15 times with a character that does not show is not run, and the "
+        L"status bar doesn't blame the notes (5.12)",
+        [=, this] {
+            list_.select(sixteen, codeA);
+            notesHold(L"", 1);
+            goTo(hidden);
+        },
+        [=, this] {
+            return turnedAway() && asked->empty() && message() == L"A character in it does not show: not run" &&
+                   typedStays(hidden);
+        });
     add(L"with nothing selected, a line with %b runs nothing, and the status bar says why (5.12)",
         [=, this] {
             list_.select({}, L"");

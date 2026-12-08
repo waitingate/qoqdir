@@ -70,7 +70,7 @@ void App::goToTyped(bool notes) {
     // A line of the notes was not typed just now: not without a yes. Nor one that runs more than 15 times, or works on
     // all of a drive (5.12).
     bool asks = notes || fill.runs.size() > kManyAtOnce || !fill.whole.empty();
-    if (asks && !mayRun(false, fill.runs[0], fill.whole, fill.runs.size())) return stop();
+    if (asks && !mayRun(false, fill.runs[0], fill.whole, fill.runs.size(), notes)) return stop();
     // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
     // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
     // puts the path back and goes to the list (WM_APP_COMMAND). A close meanwhile doesn't stop it (holdProcess, 4.9).
@@ -156,12 +156,16 @@ void App::openNoteLine() {
 
 // The question before a line of the notes runs or opens a file (the user didn't type it: any program can write their
 // file), and before any line that works on all of a drive or runs more than 15 times (5.12). Whether to go on.
-bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs) {
+bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs, bool notes) {
     // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
-    // when it doesn't ask: the notes show the line too, and what they show must be what runs.
+    // when it doesn't ask: the notes show the line too, and what they show must be what runs. A typed line that asks
+    // is held to the same, but the status bar doesn't blame the notes for it.
     if (what.size() > 500 || hasUnseen(what)) {
-        warn(what.size() > 500 ? L"Too long to run from the notes"
-                               : L"A character in it does not show: not run from the notes");
+        bool cut = what.size() > 500;
+        if (notes)
+            warn(cut ? L"Too long to run from the notes" : L"A character in it does not show: not run from the notes");
+        else
+            warn(cut ? L"Too long to show in the question: not run" : L"A character in it does not show: not run");
         return false;
     }
     bool many = runs > kManyAtOnce;

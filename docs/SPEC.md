@@ -882,7 +882,10 @@ that is on a monitor.
     an older program gets it, so `Ｅ` is E) asks "This line works on all of
     E:\. Run it?", typed too. That question and the one for over 15 runs come
     after "Don't ask again" too, which they don't offer; for a whole drive
-    Cancel is what Enter presses.
+    Cancel is what Enter presses. A typed line that asks either is held to the
+    question's rule too: over 500 characters it is not run ("Too long to show
+    in the question: not run"), nor with a character that does not show ("A
+    character in it does not show: not run").
 - The text is kept in `qoqdir-notes.txt` next to the exe, UTF-8, a page break
   (U+000C) between notes, so another editor shows them one after another. A page
   break typed into a note is saved as a blank. A byte order mark at the start is
@@ -1439,7 +1442,8 @@ result:
     path, after one question that says 2 times; typed, `%N --x` runs it once
     with both names in the folder shown, asking nothing; one that would run 16
     times asks, typed too, and with a no runs nothing and stays in the address
-    bar, selected; with nothing selected, `%b` runs nothing and says why; cmd is
+    bar, selected; typed with U+202E it is not run, and the status bar doesn't
+    name the notes; with nothing selected, `%b` runs nothing and says why; cmd is
     not given the name with the `&`. Run this line on the notes' menu goes to
     the folder on the caret's line. A copy that faults inside a DLL, in its
     window procedure, logs exception 0xC0000005 outside the exe. A DLL loaded by
