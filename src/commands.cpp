@@ -154,12 +154,8 @@ void App::openNoteLine() {
     goToTyped(true);
 }
 
-// A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can
-// write the notes' file, and text comes into them by drag and by paste. So it is shown, whole, and goes on only on a
-// yes: Enter says yes, Esc no. "Don't ask again" ends the asking (AskNotes in qoqdir.ini, 5.11). Whether to go on:
-// the status bar says when not. With `whole`, a code makes the line work on all of that drive, share or home folder:
-// asked whatever the setting, and there Enter says no. A line that runs once for each of more than 15 selected items is
-// asked about whatever the setting too, as Explorer asks before it opens more than 15; `what` is the first run.
+// The question before a line of the notes runs or opens a file (the user didn't type it: any program can write their
+// file), and before any line that works on all of a drive or runs more than 15 times (5.12). Whether to go on.
 bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs) {
     // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
     // when it doesn't ask: the notes show the line too, and what they show must be what runs.
