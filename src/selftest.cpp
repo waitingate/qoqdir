@@ -5926,6 +5926,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     auto asked = std::make_shared<std::vector<std::wstring>>();
     auto notesHold = [=, this](const std::wstring& text, int answer) {   // with that answer ready for the next question
         asked->clear();
+        *commandsBefore = commands_;
         answers_ = [=](const std::wstring& what) {
             asked->push_back(what);
             return answer;
@@ -5941,6 +5942,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         selfTestKey(VK_RETURN, true);
     };
     auto quiet = [=, this] { return GetTickCount64() - selfTest_->startTick >= 1500 && fileText(said).empty(); };
+    // A line refused before it could run: no command was started for it. Known at once, where quiet() waits to see.
+    auto turnedAway = [=, this] { return commands_ == *commandsBefore && fileText(said).empty(); };
     // Asked once: that question, about that line.
     auto askedOf = [=](const std::wstring& question, const std::wstring& line) {
         return *asked == std::vector<std::wstring>{question + L"\n" + line};
@@ -5977,12 +5980,12 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return asked->size() == 1 && !fileText(said).empty(); }, 20000);
     add(L"a line too long for the question to show whole is not run (5.12)",
         [=] { noteLine(L"my probe.lnk " + std::wstring(500, L'x'), 1); },
-        [=, this] { return quiet() && asked->empty() && message() == L"Too long to run from the notes"; });
+        [=, this] { return turnedAway() && asked->empty() && message() == L"Too long to run from the notes"; });
     // U+202E turns the writing round from there on: the question would show "my probe.lnk exe.txt".
     add(L"nor is a line with a character that does not show, which the question could not show either (5.12)",
         [=] { noteLine(std::wstring(L"my probe.lnk ") + wchar_t(0x202E) + L"txt.exe", 1); },
         [=, this] {
-            return quiet() && asked->empty() && message() == L"A character in it does not show: not run from the notes";
+            return turnedAway() && asked->empty() && message() == L"A character in it does not show: not run from the notes";
         });
     // Left in the address bar, Enter there would open it unasked once it can be read.
     add(L"a line of the notes is not left in the address bar: here a path that can't be read (5.12)",
@@ -6012,7 +6015,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"...but a line with a character that does not show still does not run, asked or not (5.12)",
         [=] { noteLine(std::wstring(L"my probe.lnk ") + wchar_t(0x202E) + L"txt.exe", 1); },
         [=, this] {
-            return quiet() && !askNotes_ && message() == L"A character in it does not show: not run from the notes";
+            return turnedAway() && !askNotes_ && message() == L"A character in it does not show: not run from the notes";
         });
     add(L"(the notes ask again, and are empty)",
         [=, this] {
@@ -6095,7 +6098,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             goTo(probe + L" %n");
         },
         [=, this] {
-            return quiet() && asked->size() == 1 && asked->at(0).starts_with(L"Run this line 16 times, once for each") &&
+            return turnedAway() && asked->size() == 1 && asked->at(0).starts_with(L"Run this line 16 times, once for each") &&
                    message() == L"Not run" && typedStays(probe + L" %n");
         });
     add(L"with nothing selected, a line with %b runs nothing, and the status bar says why (5.12)",
@@ -6105,7 +6108,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             goTo(probe + L" %b.mp4");
         },
         [=, this] {
-            return quiet() && asked->empty() && message() == L"%b needs a selected item" && typedStays(probe + L" %b.mp4");
+            return turnedAway() && asked->empty() && message() == L"%b needs a selected item" && typedStays(probe + L" %b.mp4");
         });
     add(L"a shell is not given a name that is more than plain words (5.12)",
         [=, this] {
