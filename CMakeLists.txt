@@ -49,7 +49,8 @@ target_link_libraries(core PUBLIC ${WIN_LIBS})
 
 # The app, compiled once and linked twice: into qoqdir.exe, what users get, and into qoqdir-test.exe, the
 # same plus the self-test. So the self-test checks the very code that ships.
-add_library(app OBJECT src/crashlog.cpp src/app.cpp src/filelist.cpp src/tree.cpp src/shell.cpp)
+# window.cpp is the main window's files compiled as one (app.cpp, tabs.cpp...).
+add_library(app OBJECT src/crashlog.cpp src/window.cpp src/filelist.cpp src/tree.cpp src/shell.cpp)
 target_link_libraries(app PUBLIC core)
 
 # windres reports no dependencies, so name what qoqdir.rc pulls in: a new version, manifest or icon then rebuilds it.

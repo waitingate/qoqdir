@@ -95,13 +95,14 @@ winlibs) goes in a folder of its own:
 
 On a PC with just the compiler, no CMake or Ninja: `windres` and `g++` come with
 any MinGW-w64 GCC. It needs only the files in `src\` (not `selftest.cpp`, which
-goes into the test version only) and `res\`. From the repository folder, with
+goes into the test version only, and the main window's files through
+`window.cpp`, which includes them) and `res\`. From the repository folder, with
 the compiler's `bin` on the PATH (section 1):
 
 ```powershell
 $mingw = (Split-Path (Split-Path (Get-Command g++).Source)) -replace '\\', '/'
 windres res\qoqdir.rc -O coff -o qoqdir-res.o
-g++ -std=c++20 -O2 -DNDEBUG -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -D_GLIBCXX_ASSERTIONS -fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error "-ffile-prefix-map=$mingw=mingw64" -ffunction-sections -fdata-sections -mwindows -municode -static '-Wl,--gc-sections' -s src\main.cpp src\app.cpp src\filelist.cpp src\tree.cpp src\shell.cpp src\folder.cpp src\crashlog.cpp qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
+g++ -std=c++20 -O2 -DNDEBUG -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -D_GLIBCXX_ASSERTIONS -fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error "-ffile-prefix-map=$mingw=mingw64" -fno-exceptions -ffunction-sections -fdata-sections -mwindows -municode -static '-Wl,--gc-sections' -s src\main.cpp src\window.cpp src\filelist.cpp src\tree.cpp src\shell.cpp src\folder.cpp src\crashlog.cpp qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
 ```
 
 That makes `qoqdir.exe` in the repository folder, in under a minute. It is the

@@ -36,7 +36,15 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   like Explorer. Don't write your own. `uiObject` looks items up through their
   parent folder once, because looking up each full path costs about 9 ms a file.
 - `filelist.cpp`, `tree.cpp`: the two controls.
-- `app.cpp`: main window, tabs, navigation, keys, settings. `selftest.cpp` is part
+- The main window, class `App` (`app.h`), in files by job: `app.cpp` its
+  controls, messages, keys and moves from folder to folder; `tabs.cpp` the
+  tabs, their bar and the title bar, and saved tabs; `notes.cpp` the notes;
+  `commands.cpp` typed lines and the notes' lines that run; `settings.cpp`
+  `qoqdir.ini` and Home; `picked.cpp` picked items. What they share is in
+  `parts.h`. `window.cpp` includes the six and is what is compiled: compiled
+  apart, each got the compiler's whole budget for inlining, and the exe grew
+  by 54 KB.
+- `selftest.cpp` is part
   of `App` so it can reach private state; only `qoqdir-test.exe` links it in,
   with the same compiled app code as `qoqdir.exe` (CMake's `app` object library),
   so the self-test checks the very code that ships.

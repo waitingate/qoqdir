@@ -1,5 +1,6 @@
-// The main window (app.h): what the user does in it, and how the folder loads come back to it.
-#include "app.h"
+// The main window (app.h): its controls, its messages and keys, and the moves from folder to folder as the loads come
+// back. Its other jobs have files of their own (parts.h).
+#include "parts.h"
 
 #include "crashlog.h"
 #include "shell.h"
@@ -16,19 +17,23 @@
 #include <optional>
 #include <set>
 
+bool highContrastOn() {
+    HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
+}
+
+void focusEdit(HWND edit) {
+    SetFocus(edit);
+    SendMessageW(edit, EM_SETSEL, 0, -1);
+}
+
 namespace {
 
-enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR, ID_HOME };
 // The numbers from WM_APP_CHANGED on are the folder watch's, a new one for each watch: a notice the old one sent before
 // it went is told from the new one's, which it would otherwise look like.
 constexpr UINT kWatchMessages = 16;
-// The tab bar's own press and close carry this in lParam: their numbers are in the WM_APP range, which other
-// programs broadcast in too. A drag along the bar comes only while the bar holds the mouse.
-constexpr LPARAM kFromTabBar = 0x716F71;
-// So do the workers' replies that carry no object, only how it went in wParam (4.10).
-constexpr LPARAM kFromWorker = 0x716F72;
-// And a click on the picked items at the status bar's right end (5.13): another program's broadcast would open their
-// menu.
+// A click on the picked items at the status bar's right end (5.13) carries this in lParam, as the tab bar's own
+// messages carry kFromTabBar: another program's broadcast would open their menu.
 constexpr LPARAM kFromStatusBar = 0x716F73;
 
 constexpr size_t kMaxHistory = 100;
@@ -37,65 +42,11 @@ constexpr size_t kMaxHistory = 100;
 std::atomic<UINT> g_newestLoad{0};
 std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it reads on all the same (App::kept_)
 
-// Explorer's colours (5.2): white where the files, folders and notes are, a light gray round them.
-constexpr COLORREF kWindow = RGB(243, 243, 243);       // the toolbar, the gaps between the panels, the current tab
-constexpr COLORREF kContent = RGB(255, 255, 255);      // the list, the tree and the notes
+// The rest of Explorer's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
 constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each row of the list: there, but quiet (5.2)
 constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
 constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
-constexpr COLORREF kTabBar = RGB(227, 227, 227);       // the tab bars, and the tabs on them that are not current (5.2)
-constexpr COLORREF kTabText = RGB(96, 96, 96);         // their names: lighter than the current one's, still clear
-constexpr COLORREF kTabEdge = RGB(209, 209, 209);      // the current tab's outline
-// The dots of the notes' marks (noteMark's 1 to 9), near the colours of Windows' own circle emoji (5.12).
-constexpr COLORREF kNoteMarks[] = {RGB(232, 17, 35),  RGB(247, 99, 12), RGB(255, 185, 0),
-                                   RGB(16, 160, 16),  RGB(0, 120, 215), RGB(136, 84, 208),
-                                   RGB(142, 86, 46),  RGB(40, 40, 40),  RGB(255, 255, 255)};
-
-bool highContrastOn() {
-    HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
-    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON);
-}
-
-// dwmapi.dll is loaded, not imported, as uxtheme.dll is (setTheme): Windows looks for an imported DLL next to the exe
-// first. Null where the function is missing.
-template <typename F> F dwm(const char* name) {
-    static HMODULE dll = nullptr;   // loaded once, here: an initializer that calls would need a guard
-    if (!dll) dll = LoadLibraryExW(L"dwmapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    return reinterpret_cast<F>(reinterpret_cast<void (*)()>(dll ? GetProcAddress(dll, name) : nullptr));
-}
-constexpr DWORD kCaptionColor = 35;               // DWMWA_CAPTION_COLOR, Windows 11's, not in MinGW's header
-constexpr COLORREF kDefaultCaption = 0xFFFFFFFF;  // DWMWA_COLOR_DEFAULT: the caption Windows gives
-// More files opened at once, or a line run more times, than this asks first, as Explorer asks before it opens more.
-constexpr size_t kManyAtOnce = 15;
-
-// Draws with `paint` into a bitmap first, then all at once, so it never shows half drawn; every pixel opaque. In the
-// title bar (5.1) Windows lays the window over its frame by each pixel's alpha, which GDI leaves at 0: what GDI drew
-// there would not show.
-template <typename Paint> void paintOpaque(HDC dc, int w, int h, Paint paint) {
-    if (w <= 0 || h <= 0) return;
-    BITMAPINFO bi{};
-    bi.bmiHeader.biSize = sizeof bi.bmiHeader;
-    bi.bmiHeader.biWidth = w;
-    bi.bmiHeader.biHeight = -h;   // top down
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    void* bits = nullptr;
-    HDC mem = CreateCompatibleDC(dc);
-    HBITMAP bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    if (mem && bitmap) {
-        HGDIOBJ old = SelectObject(mem, bitmap);
-        paint(mem);
-        GdiFlush();
-        for (size_t i = 3, n = size_t(w) * size_t(h) * 4; i < n; i += 4) static_cast<BYTE*>(bits)[i] = 255;
-        BitBlt(dc, 0, 0, w, h, mem, 0, 0, SRCCOPY);
-        SelectObject(mem, old);
-    } else {
-        paint(dc);   // no memory for the bitmap: drawn straight, which shows outside the title bar
-    }
-    if (bitmap) DeleteObject(bitmap);
-    if (mem) DeleteDC(mem);
-}
 
 bool is(const std::wstring& verb, const wchar_t* name) { return _wcsicmp(verb.c_str(), name) == 0; }
 // The menu verbs that open an item, here or in a new tab (or window): Qoqdir opens folders itself.
@@ -104,23 +55,6 @@ bool isOpenVerb(const std::wstring& verb) { return is(verb, L"open") || is(verb,
 // window (4.4).
 bool isNewTabVerb(const std::wstring& verb) {
     return is(verb, L"opennewtab") || is(verb, L"opennewwindow") || is(verb, L"opennewprocess");
-}
-
-// The text cut to fit 'width' pixels on 'dc', ending in "…" if it was longer. Windows counts the two halves of an
-// emoji as one character, so the cut never splits one.
-std::wstring fitText(HDC dc, const std::wstring& text, int width) {
-    int fit = 0;
-    SIZE size{};
-    GetTextExtentExPointW(dc, text.c_str(), int(text.size()), width, &fit, nullptr, &size);
-    if (fit >= int(text.size())) return text;
-    GetTextExtentPoint32W(dc, L"…", 1, &size);
-    GetTextExtentExPointW(dc, text.c_str(), int(text.size()), width - size.cx, &fit, nullptr, &size);
-    return text.substr(0, size_t(fit)) + L"…";
-}
-
-void focusEdit(HWND edit) {   // with its text selected, ready to be typed over or corrected
-    SetFocus(edit);
-    SendMessageW(edit, EM_SETSEL, 0, -1);
 }
 
 // Ctrl+Backspace as in Explorer: deletes the selection or the word before the cursor (an edit box types a box).
@@ -140,165 +74,6 @@ void deleteWordBefore(HWND edit) {
 // or This PC (""). Anything else is for Windows.
 bool opensInTab(const std::optional<ShortcutTarget>& target) {
     return target && (target->path.empty() || isAbsolutePath(target->path));
-}
-
-// The window's place and its monitor. `normal` is the place it goes back to when maximized or minimized, in screen
-// coordinates, as a window is made at: Windows counts it from the work area's corner, which a taskbar at the top or
-// left moves by its size.
-struct Placement {
-    WINDOWPLACEMENT window;
-    MONITORINFO monitor;
-    RECT normal;
-};
-
-Placement placementOf(HWND wnd) {
-    Placement p{};
-    p.window.length = sizeof p.window;
-    GetWindowPlacement(wnd, &p.window);
-    p.monitor.cbSize = sizeof p.monitor;
-    GetMonitorInfoW(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &p.monitor);
-    p.normal = p.window.rcNormalPosition;
-    OffsetRect(&p.normal, p.monitor.rcWork.left - p.monitor.rcMonitor.left,
-               p.monitor.rcWork.top - p.monitor.rcMonitor.top);
-    return p;
-}
-
-int tabAt(HWND bar, POINT screenPt) {   // the tab under a point on the screen, or -1
-    TCHITTESTINFO hit{};
-    hit.pt = screenPt;
-    ScreenToClient(bar, &hit.pt);
-    return TabCtrl_HitTest(bar, &hit);
-}
-
-// The tab bar's colour, for what lies beside it in its row ("+").
-HBRUSH tabRowBrush() {
-    static HBRUSH bar = nullptr;   // made once, as applyColors makes its gray
-    if (!bar) bar = CreateSolidBrush(kTabBar);
-    return highContrastOn() ? GetSysColorBrush(COLOR_BTNFACE) : bar;
-}
-
-// Both tab bars, for folders and for notes, are drawn here, as Explorer's tabs look, rather than in Windows' plain
-// look, where the current tab was hardly whiter than the others (5.2): the others on a darker bar, the current one
-// outlined and joined to what is under it, in its colour (`toContent`: the notes' white; else the toolbar's gray). A
-// high-contrast theme gives the colours.
-void paintTabs(HWND bar, HDC dc, bool toContent) {
-    UINT dpi = GetDpiForWindow(bar);
-    bool hc = highContrastOn();
-    RECT rc{};
-    GetClientRect(bar, &rc);
-    auto fill = [dc](RECT r, COLORREF color) {
-        SetDCBrushColor(dc, color);
-        FillRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-    };
-    fill(rc, hc ? GetSysColor(COLOR_BTNFACE) : kTabBar);
-    HGDIOBJ old = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(bar, WM_GETFONT, 0, 0)));
-    SetBkMode(dc, TRANSPARENT);
-    for (int i = 0, n = TabCtrl_GetItemCount(bar); i < n; ++i) {
-        RECT r{};
-        TabCtrl_GetItemRect(bar, i, &r);
-        bool current = i == TabCtrl_GetCurSel(bar);
-        if (current) {
-            r.bottom = rc.bottom;
-            COLORREF edge = hc ? GetSysColor(COLOR_GRAYTEXT) : kTabEdge;
-            fill(r, edge);
-            COLORREF inside = hc ? GetSysColor(COLOR_WINDOW) : toContent ? kContent : kWindow;
-            fill({r.left + 1, r.top + 1, r.right - 1, r.bottom}, inside);
-        }
-        wchar_t text[MAX_PATH]{};
-        TCITEMW item{};
-        item.mask = TCIF_TEXT | TCIF_PARAM;
-        item.pszText = text;
-        item.cchTextMax = MAX_PATH;
-        TabCtrl_GetItem(bar, i, &item);
-        SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
-        RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
-        DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
-        if (size_t mark = size_t(item.lParam) - 1; toContent && mark < std::size(kNoteMarks)) {
-            // A note's mark: a dot after its number, in the room the blanks after it make (showNotesBar).
-            SIZE number{};
-            GetTextExtentPoint32W(dc, text, int(wcscspn(text, L" ")), &number);
-            int d = scale(7, dpi), x = words.left + number.cx + scale(3, dpi), y = (r.top + r.bottom - d) / 2;
-            SetDCBrushColor(dc, kNoteMarks[mark]);
-            SetDCPenColor(dc, hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);   // white shows on white too
-            HGDIOBJ brush = SelectObject(dc, GetStockObject(DC_BRUSH)), pen = SelectObject(dc, GetStockObject(DC_PEN));
-            Ellipse(dc, x, y, x + d, y + d);
-            SelectObject(dc, brush);
-            SelectObject(dc, pen);
-        }
-    }
-    SelectObject(dc, old);
-}
-
-// Draws a tab bar (paintTabs) opaque (paintOpaque). All of it: as another tab becomes current the control asks only
-// for the tabs again, while the current one reaches the bar's foot.
-LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR toContent) {
-    if (msg == WM_ERASEBKGND) return 1;
-    if (msg == WM_PRINTCLIENT) paintTabs(h, reinterpret_cast<HDC>(wp), toContent);
-    if (msg != WM_PAINT) return msg == WM_PRINTCLIENT ? 0 : DefSubclassProc(h, msg, wp, lp);
-    InvalidateRect(h, nullptr, FALSE);
-    PAINTSTRUCT ps;
-    HDC dc = BeginPaint(h, &ps);
-    RECT rc{};
-    GetClientRect(h, &rc);
-    paintOpaque(dc, rc.right, rc.bottom, [&](HDC mem) { paintTabs(h, mem, toContent); });
-    EndPaint(h, &ps);
-    return 0;
-}
-
-// A control that Windows draws, in the title bar: "+" and the tabs' scroll arrows, drawn opaque (paintOpaque).
-LRESULT CALLBACK opaqueProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
-    if (msg != WM_PAINT) return DefSubclassProc(h, msg, wp, lp);
-    PAINTSTRUCT ps;
-    HDC dc = BeginPaint(h, &ps);
-    RECT rc{};
-    GetClientRect(h, &rc);
-    paintOpaque(dc, rc.right, rc.bottom, [&](HDC mem) {
-        DefSubclassProc(h, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(mem), PRF_CLIENT | PRF_ERASEBKGND);
-    });
-    EndPaint(h, &ps);
-    return 0;
-}
-
-// When a middle-click last closed a tab. One on the bar beside the tabs opens a tab, but not at once after that: it is
-// a second click on the room the closed last tab leaves, as when closing tabs from the end (5.2).
-DWORD middleClosedAt = 0;
-bool middleOpens() { return DWORD(GetMessageTime()) - middleClosedAt > GetDoubleClickTime(); }
-
-// The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
-// the bar that moves it. A middle-click closes a tab, and on the empty part of the bar opens one, as a double-click
-// there does: the "+" button (in the title bar that part is the title bar's, and the window answers a middle-click).
-LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR inTitleBar) {
-    TCHITTESTINFO hit{};
-    hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
-    switch (msg) {
-    case WM_NCHITTEST:   // off the tabs the control answers "not mine": there the title bar is (5.1), or else the bar
-        return *reinterpret_cast<const bool*>(inTitleBar) ? DefSubclassProc(h, msg, wp, lp) : HTCLIENT;
-    case WM_LBUTTONDOWN:
-    case WM_LBUTTONDBLCLK:
-        if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
-            if (index != TabCtrl_GetCurSel(h)) SendMessageW(GetParent(h), WM_APP_PRESSTAB, WPARAM(index), kFromTabBar);
-            SetCapture(h);   // the drag lasts until the button comes up, even outside the bar
-        } else if (msg == WM_LBUTTONDBLCLK) {
-            PostMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
-        }
-        return 0;
-    case WM_MOUSEMOVE:
-        if (int over = TabCtrl_HitTest(h, &hit); over >= 0 && GetCapture() == h && (wp & MK_LBUTTON))
-            SendMessageW(GetParent(h), WM_APP_DRAGTAB, WPARAM(over), lp);
-        break;
-    case WM_LBUTTONUP:
-        if (GetCapture() == h) ReleaseCapture();
-        return 0;
-    case WM_MBUTTONUP:
-        if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
-            middleClosedAt = DWORD(GetMessageTime());
-            PostMessageW(GetParent(h), WM_APP_CLOSETAB, WPARAM(index), kFromTabBar);
-        } else if (middleOpens()) {
-            PostMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
-        }
-        return 0;
-    }
-    return DefSubclassProc(h, msg, wp, lp);
 }
 
 // The status bar's right end, "3 items picked" while there are some (5.13): clicked with either button, it shows their
@@ -347,61 +122,6 @@ LRESULT CALLBACK hintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
         if (msg == WM_PAINT) ReleaseDC(h, dc);
     }
     return r;
-}
-
-// While a question is up: an Enter that is a held key's repeat (bit 30, the key was down already) is no answer, so the
-// key that asked can't answer as well.
-LRESULT CALLBACK heldEnter(int code, WPARAM wp, LPARAM lp) {
-    auto* m = reinterpret_cast<const MSG*>(lp);
-    bool held = code >= 0 && m->message == WM_KEYDOWN && m->wParam == VK_RETURN && (m->lParam & (1 << 30));
-    return held ? TRUE : CallNextHookEx(nullptr, code, wp, lp);
-}
-
-// The answer to a question asked with heldEnter in place (mayRun, activate).
-template <class Ask>
-auto ignoringHeldEnter(Ask ask) {
-    HHOOK held = SetWindowsHookExW(WH_MSGFILTER, heldEnter, nullptr, GetCurrentThreadId());
-    auto answer = ask();
-    if (held) UnhookWindowsHookEx(held);
-    return answer;
-}
-
-// qoqdir.ini's [Window] section in one read: each GetPrivateProfileStringW opens and reads the whole file again, and
-// each WritePrivateProfileStringW writes it all again, which on a USB stick or a share adds up.
-std::map<std::wstring, std::wstring> readIniSection(const std::wstring& ini) {
-    for (DWORD size = 1024;; size = std::min<DWORD>(size * 4, 32767)) {
-        std::wstring text(size, L'\0');
-        DWORD n = GetPrivateProfileSectionW(L"Window", text.data(), size, ini.c_str());
-        if (n + 2 < size || size == 32767) return parseIniSection(std::wstring_view(text.data(), n));   // else cut short
-    }
-}
-
-// qoqdir.ini as UTF-16, which Windows then keeps: written into a file in the system's code page, a folder name with
-// letters outside that page would come back as question marks (Home, 5.11). A file in the code page is turned, all its
-// keys kept, by way of a new file beside it that then takes its place; none yet starts as an empty UTF-16 one.
-bool unicodeIni(const std::wstring& ini) {
-    std::string bytes;
-    if (HANDLE f = CreateFileW(ini.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                               0, nullptr);
-        f != INVALID_HANDLE_VALUE) {
-        DWORD size = GetFileSize(f, nullptr), n = 0;
-        if (size != INVALID_FILE_SIZE) bytes.resize(size);
-        bool read = size != INVALID_FILE_SIZE && ReadFile(f, bytes.data(), size, &n, nullptr) && n == size;
-        CloseHandle(f);
-        if (!read) return false;
-    }
-    if (bytes.starts_with("\xFF\xFE")) return true;
-    std::wstring text = std::wstring(1, L'\xFEFF') + iniText(bytes);   // the mark that says UTF-16
-    std::wstring temp = ini + L".new";
-    HANDLE f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-    if (f == INVALID_HANDLE_VALUE) return false;
-    DWORD n = 0, size = DWORD(text.size() * sizeof(wchar_t));
-    bool written = WriteFile(f, text.data(), size, &n, nullptr) && n == size;
-    CloseHandle(f);
-    if (written && MoveFileExW(temp.c_str(), ini.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        return true;
-    DeleteFileW(temp.c_str());
-    return false;
 }
 
 }  // namespace
@@ -650,41 +370,6 @@ void App::applyColors(bool highContrast) {
     SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(color));
     SetClassLongPtrW(wnd_, GCLP_HBRBACKGROUND, LONG_PTR(highContrast ? GetSysColorBrush(COLOR_WINDOW) : gray));
     InvalidateRect(wnd_, nullptr, TRUE);
-}
-
-// Where Windows takes a caption colour (Windows 11), the tabs go in the title bar, as in Explorer: Windows' own caption
-// buttons at its right, on a frame in the tab bar's gray, and the window's title and icon only on the taskbar (5.1).
-// Windows 10 and a high-contrast theme keep the title bar as it was, the tabs under it.
-void App::applyFrame() {
-    auto setAttribute = dwm<decltype(&DwmSetWindowAttribute)>("DwmSetWindowAttribute");
-    bool hc = highContrastOn();
-    COLORREF color = hc ? kDefaultCaption : kTabBar;
-    bool tabs = setAttribute && SUCCEEDED(setAttribute(wnd_, kCaptionColor, &color, sizeof color)) && !hc;
-    dwmDefWindowProc_ = tabs ? dwm<decltype(&DwmDefWindowProc)>("DwmDefWindowProc") : nullptr;
-    if (tabs == captionTabs_) return;
-    captionTabs_ = tabs;
-    captionHeight_ = 0;   // layout lays the frame over the row as it sizes it
-    MARGINS none{};
-    if (auto extend = dwm<decltype(&DwmExtendFrameIntoClientArea)>("DwmExtendFrameIntoClientArea"); extend && !tabs)
-        extend(wnd_, &none);
-    SetWindowPos(wnd_, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-}
-
-int App::frameHeight() const {
-    return GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi_) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi_);
-}
-
-RECT App::captionButtons() const {
-    RECT buttons{}, window{};   // in the window's coordinates, then in its client area's
-    POINT origin{0, 0};
-    auto attribute = dwm<decltype(&DwmGetWindowAttribute)>("DwmGetWindowAttribute");
-    if (!attribute || FAILED(attribute(wnd_, DWMWA_CAPTION_BUTTON_BOUNDS, &buttons, sizeof buttons))) return {};
-    ClientToScreen(wnd_, &origin);
-    GetWindowRect(wnd_, &window);
-    OffsetRect(&buttons, window.left - origin.x, window.top - origin.y);
-    // Windows draws them from the client area's top, but maximized it gives their place a frame higher.
-    OffsetRect(&buttons, 0, -buttons.top);
-    return buttons;
 }
 
 void App::layout() {
@@ -1222,32 +907,6 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(wnd_, msg, wp, lp);
 }
 
-// Whether the window may go, after the answer to "Save these tabs...?" (5.7). Yes saves them first; when that fails
-// the window stays and says so, as the set would be lost with it.
-bool App::closeWith(int answer) {
-    if (answer == IDCANCEL) return false;
-    return answer != IDYES || saveTabsAt(joinPath(tree_.bookmarks(), L"Tabs"));
-}
-
-bool App::saveTabsAt(const std::wstring& tabsDir) {
-    // Each tab is written as a shortcut, and one to a folder on a server that stopped answering would hold the
-    // window for Windows' timeout. Those servers are asked first, 3 s at most (a window is called not responding
-    // after 5): one that is late keeps the window, as a failed save does (4.1).
-    // The Tabs folder is asked too: Qoqdir run from a share keeps its Bookmarks there. And a save still writing there
-    // (another window's, on a server that stopped meanwhile) is waited for 3 s at most.
-    std::vector<std::wstring> folders = tabFolders(), asked = folders;
-    asked.push_back(tabsDir);
-    if (std::vector<std::wstring> late = unanswered(asked, 3000); !late.empty()) {
-        warn(L"Can't reach " + late[0] + L", so the tabs are not saved");
-        return false;
-    }
-    if (!saveFolderShortcuts(tabsDir, folders, false, 3000)) {
-        warn(L"Can't save every tab in Bookmarks\\Tabs");
-        return false;
-    }
-    return true;
-}
-
 // At most one refresh per interval. The newest request says what it is about, but one for whichever folder stays that.
 void App::queueRefresh(std::optional<std::wstring> dir, bool above, ViewState view) {
     if (view.asks()) {
@@ -1465,28 +1124,6 @@ bool App::nodeVerb(const std::wstring& verb, const std::wstring& path, bool shor
     else if (is(verb, L"delete")) deleteNode(path, GetKeyState(VK_SHIFT) < 0);   // as the Delete key in the list
     else return false;
     return true;
-}
-
-void App::onTabMenu() {
-    POINT screen{};
-    GetCursorPos(&screen);
-    int index = tabAt(tabBar_, screen);
-    if (index < 0) return;
-    Menu menu(CreatePopupMenu());
-    AppendMenuW(menu.get(), MF_STRING, 1, L"Duplicate tab");
-    AppendMenuW(menu.get(), MF_STRING, 2, L"Close tab\tCtrl+W");
-    AppendMenuW(menu.get(), MF_STRING | (tabs_.size() > 1 ? 0 : MF_GRAYED), 3, L"Close other tabs");
-    AppendMenuW(menu.get(), MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu.get(), MF_STRING, 6, L"Bookmark this folder");
-    AppendMenuW(menu.get(), MF_STRING, 4, L"Save tabs\tCtrl+S");
-    AppendMenuW(menu.get(), MF_STRING, 5, L"Open saved tabs\tCtrl+O");
-    int cmd = TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screen.x, screen.y, wnd_, nullptr);
-    if (cmd == 1) newTab(tabs_[size_t(index)].path, true);
-    if (cmd == 2) closeTab(index);
-    if (cmd == 3) closeOtherTabs(index);
-    if (cmd == 4) saveTabs();
-    if (cmd == 5) openSavedTabs();
-    if (cmd == 6) bookmarkTab(index);
 }
 
 // ---------------------------------------------------------------- keyboard
@@ -1975,35 +1612,6 @@ std::wstring App::home() const { return chosenHome_.empty() ? knownFolder(FOLDER
 
 void App::goHome() { open(home(), Nav::New); }
 
-// Saved at once, not as the window closes: the next start opens it (5.10); another window open now keeps the Home it
-// has. A file that can't be written leaves it this window's only, and says so.
-void App::setHome(const std::wstring& path) {
-    chosenHome_ = path;
-    setMessage(path.empty() ? std::wstring(L"Home is your user folder again")
-                            : L"Home is now \"" + locationText(path) + L"\"");
-    if (selfTest_) return;   // a self-test has no settings file
-    if (!unicodeIni(ini_) ||
-        !WritePrivateProfileStringW(L"Window", L"Home", path.empty() ? nullptr : path.c_str(), ini_.c_str()))
-        warn(L"Can't save Home in " + displayName(ini_) + L": " + errorText(GetLastError()) +
-             L"   (this window keeps it)");
-}
-
-// Right-click on Home: this tab's folder as Home, or the user folder again (5.1). This PC, or a tab whose folder is
-// not available, can't be Home.
-void App::onHomeMenu(POINT screenPt) {
-    const std::wstring here = tab().path;   // the folder shown as the menu opens: a load can land while it is up
-    Menu menu(CreatePopupMenu());
-    bool folder = !here.empty() && !tab().unavailable;
-    AppendMenuW(menu.get(), MF_STRING | (folder ? 0 : MF_GRAYED), 1, L"Make this folder Home");
-    AppendMenuW(menu.get(), MF_STRING | (chosenHome_.empty() ? MF_GRAYED : 0), 2, L"Reset Home to user folder");
-    homeChoice(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr), here);
-}
-
-void App::homeChoice(int cmd, const std::wstring& here) {
-    if (cmd == 1) setHome(here);
-    if (cmd == 2) setHome(L"");
-}
-
 bool App::refresh(ViewState view) {
     // A load is in progress: start nothing (a held F5 would pile up stuck threads on a dead share). That load
     // may predate the caller's change, so keep what it wants selected for a queued refresh. A rename is never
@@ -2016,75 +1624,6 @@ bool App::refresh(ViewState view) {
     if (view.asks()) queued_.view = {};   // newer than any request still waiting
     open(tab().path, Nav::Refresh, std::move(view));
     return true;
-}
-
-void App::goToTyped(bool notes) {
-    std::wstring text = windowText(address_);
-    // Nothing typed, or only blanks and quotes: nowhere to go. The path comes back, as on Esc.
-    if (text.find_first_not_of(L" \t\"") == std::wstring::npos) {
-        SetWindowTextW(address_, locationText(tab().path).c_str());
-        focusList();
-        return;
-    }
-    std::wstring typed = expandVars(text);   // only what the user typed has its %VARS% expanded (a command's too)
-    // A line of the notes goes on from the address bar but is not left there, however it ends: Enter there would run it
-    // unasked (5.12). A line typed by hand that goes no further stays, selected, to be put right (5.3).
-    if (notes) SetWindowTextW(address_, locationText(tab().path).c_str());
-    auto stop = [&] {
-        if (!notes) focusEdit(address_);
-    };
-    std::wstring path = normalizePath(typed);
-    // "..", subfolder names and relative paths (".\x", "a\b") open here: Windows would use Explorer (4.4). So does a
-    // shortcut's name, as its path would: only a .lnk's, as a program's name is the PATH's alone (5.3).
-    bool relative = isRelativePath(path);
-    // While a tab switch reads the tab's folder the list shows none, so a subfolder's name would pass for a
-    // program's (5.3): what was typed waits until the folder is shown, then goes on (onLoaded). A move drops it.
-    if (path != L".." && !path.empty() && !isAbsolutePath(path) && loading() && !list_.shows(tab().path)) {
-        heldTyped_ = Typed{text, notes};
-        return;
-    }
-    // GetFullPathName folds "." and ".." away, but it also drops the period or blank a name ends in ("data." would be
-    // "data"): with such a name in it the path goes as named, as such a folder is read and its row opens (5.4).
-    if (path == L"..") path = parentPath(tab().path);
-    else if (!tab().path.empty() && (list_.opensHere(path) || relative))
-        path = normalizePath(asNamed(joinPath(tab().path, path)));
-    if (path.empty() || isAbsolutePath(path)) {
-        // Checked on the loader's thread, so a dead share cannot freeze the window; a file opens then.
-        open(path, Nav::New, {}, Origin::addressBar(notes, notes));
-        focusList();
-        return;
-    }
-    // A command ("cmd", a web address...), run in the folder shown: a dead tab folder would hold up its start.
-    // On This PC a relative place has no folder (Windows would open its own start folder in Explorer).
-    if (relative && tab().path.empty()) {
-        warn(L"Can't find \"" + text + L"\"");
-        return stop();   // left selected, like a bad path, so it can be corrected (5.3)
-    }
-    // Its codes filled in with the list's selection (5.12): what is shown is what they take.
-    Filled fill = fillCodes(typed, list_.dir(), list_.selectedNames(), knownFolder(FOLDERID_Profile));
-    if (!fill.error.empty()) {
-        warn(fill.error);
-        return stop();
-    }
-    // Where it runs, taken before the question: a reply that comes while it asks (Ctrl+O's saved tabs) may show another
-    // tab. With no folder shown (This PC, a tab not available) the home folder, as for Ctrl+`: Windows would give the
-    // program Qoqdir's own working folder, System32 (5.3).
-    std::wstring dir = terminalFolder();
-    if (refused(dir)) return stop();   // the program would start in another folder (5.4)
-    // A line of the notes was not typed just now: not without a yes. Nor one that runs more than 15 times, or works on
-    // all of a drive (5.12).
-    bool asks = notes || fill.runs.size() > kManyAtOnce || !fill.whole.empty();
-    if (asks && !mayRun(false, fill.runs[0], fill.whole, fill.runs.size())) return stop();
-    // Finding the program reads every folder on the PATH, and starting it can wait on Windows (a UAC prompt): both on
-    // a worker, so a folder on the PATH that doesn't answer can't hold the window (4.1). Its reply says Can't find, or
-    // puts the path back and goes to the list (WM_APP_COMMAND). A close meanwhile doesn't stop it (holdProcess, 4.9).
-    inBackground([wnd = wnd_, seq = ++commands_, runs = std::move(fill.runs), text, dir, used = fill.used,
-                  plain = fill.plain, hold = holdProcess()] {
-        Ran ran = Ran::yes;   // each in turn, until one does not start
-        for (size_t i = 0; i < runs.size() && ran == Ran::yes; ++i)
-            ran = used ? runFilled(wnd, runs[i], dir, plain) : runCommand(wnd, runs[i], dir) ? Ran::yes : Ran::no;
-        post(wnd, WM_APP_COMMAND, 0, std::make_unique<CommandDone>(CommandDone{seq, ran, text}));
-    });
 }
 
 void App::activate(bool inNewTab) {
@@ -2165,68 +1704,6 @@ void App::openShortcut(const std::wstring& path, bool inNewTab, bool keyed) {
     else open(target->path, Nav::New, {}, keyed ? Origin{} : Origin::fromShortcut(path));
 }
 
-// ---------------------------------------------------------------- picked items (5.13)
-
-// What Pick gives: each item once, kept by its shell ID.
-void App::pick(IDataObject* data) {
-    std::vector<std::wstring> names;
-    std::vector<Pidl> ids = itemIds(data, names);
-    std::set<std::wstring> held;
-    for (const PickedItem& item : picked_) held.insert(toLower(item.name));
-    for (size_t i = 0; i < ids.size(); ++i)
-        if (held.insert(toLower(names[i])).second) picked_.push_back({std::move(ids[i]), std::move(names[i])});
-    showPicked();
-}
-
-// Move picked items here, Copy picked items here: into 'dir', the folder shown when it was chosen, if it is shown still
-// (a load can land while a menu is open). Windows' copy engine does it on a worker, as it deletes (4.7): the window
-// keeps answering for a big folder, and an item on a server that stopped answering holds only the worker. Done, what
-// it put is picked no more (WM_APP_PUT); given up (Cancel or Skip), they stay picked.
-void App::putPicked(bool move, const std::wstring& dir) {
-    if (picked_.empty() || putting_ || dir.empty() || !list_.shows(dir) || refused(dir) || !reaches(dir)) return;
-    auto ids = std::make_shared<std::vector<Pidl>>();   // the worker's own copies
-    std::vector<std::wstring> names;
-    for (const PickedItem& item : picked_) {
-        ids->emplace_back(ILCloneFull(item.id.get()));
-        names.push_back(item.name);
-    }
-    putting_ = true;
-    inBackground([wnd = wnd_, ids, names, dir, move, hold = holdProcess()] {
-        std::vector<PCIDLIST_ABSOLUTE> raw;
-        for (const Pidl& id : *ids) raw.push_back(id.get());
-        bool done = putItems(wnd, raw, dir, move);
-        post(wnd, WM_APP_PUT, done, std::make_unique<PutDone>(PutDone{names}));
-    });
-}
-
-void App::clearPicked() {
-    picked_.clear();
-    showPicked();
-}
-
-void App::showPicked() {
-    layout();   // which gives the status bar its right end, or takes it away
-    std::wstring count = std::to_wstring(picked_.size()) + (picked_.size() == 1 ? L" item picked" : L" items picked");
-    if (!picked_.empty()) SendMessageW(status_, SB_SETTEXTW, 2, reinterpret_cast<LPARAM>(count.c_str()));
-}
-
-// A click on "3 items picked": what can be done with them.
-void App::pickedMenu(POINT screenPt) {
-    const std::wstring dir = list_.dir();   // "here", as the menu opens: a load can land while it is up
-    Menu menu(CreatePopupMenu());
-    UINT put = putting_ ? MF_GRAYED : MF_STRING;   // one Move or Copy at a time
-    AppendMenuW(menu.get(), put, 1001, L"Move here");
-    AppendMenuW(menu.get(), put, 1002, L"Copy here");
-    AppendMenuW(menu.get(), MF_STRING, 1003, L"Clear picked items");
-    pickedChoice(UINT(TrackPopupMenuEx(menu.get(), TPM_RETURNCMD | TPM_RIGHTBUTTON, screenPt.x, screenPt.y, wnd_, nullptr)),
-                 dir);
-}
-
-void App::pickedChoice(UINT id, const std::wstring& dir) {
-    if (id == 1001 || id == 1002) putPicked(id == 1001, dir);
-    else if (id == 1003) clearPicked();
-}
-
 // A shortcut's Open file location (the menu's opencontaining): the folder its target is in, shown here with the target
 // selected, where Windows would show it in Explorer (4.4).
 void App::openTargetLocation(const std::wstring& lnk) {
@@ -2252,112 +1729,7 @@ void App::openNode(const std::wstring& path, bool inNewTab, bool shortcut, bool 
     else open(path, Nav::New);
 }
 
-ViewState App::currentView() const {
-    ViewState v;
-    v.select = list_.selectedNames();
-    v.focus = list_.focusedName();
-    v.focusRow = list_.focused();
-    v.top = list_.topRow();
-    return v;
-}
-
-// Not while the tab's folder is still loading after a switch: that would forget what it showed before.
-void App::rememberView() {
-    if (loading() && pending_.nav == Nav::Switch) return;
-    SetWindowTextW(filter_, L"");   // the tab comes back unfiltered (5.4): remember the unfiltered rows
-    if (list_.shows(tab().path)) tab().view = currentView();
-}
-
-// ---------------------------------------------------------------- tabs
-
-Tab App::makeTab(const std::wstring& path) {
-    Tab t;
-    t.id = nextTabId_++;
-    t.path = path;
-    return t;
-}
-
-// New tabs go at the end, so the newest is always the last one. Switching to a tab shows the tabs anew by itself
-// (open, showLocation), so only the tab functions that don't switch show them.
-void App::newTab(std::wstring path, bool switchTo) {
-    tabs_.push_back(makeTab(path));
-    if (switchTo) switchTab(int(tabs_.size()) - 1);
-    else showTabs();
-}
-
-void App::closeTab(int index) {
-    if (tabs_.size() <= 1 || index < 0 || index >= int(tabs_.size())) return;
-    bool wasActive = index == active_;
-    tabs_.erase(tabs_.begin() + index);
-    if (index < active_) --active_;
-    active_ = std::min(active_, int(tabs_.size()) - 1);
-    if (wasActive) showTab();
-    else showTabs();
-}
-
-void App::closeOtherTabs(int index) {
-    if (index < 0 || index >= int(tabs_.size())) return;
-    bool wasActive = index == active_;
-    Tab keep = std::move(tabs_[size_t(index)]);
-    tabs_.clear();
-    tabs_.push_back(std::move(keep));
-    active_ = 0;
-    if (wasActive) showTabs();
-    else showTab();
-}
-
-void App::switchTab(int index) {
-    if (index < 0 || index >= int(tabs_.size()) || index == active_) {
-        showTabs();
-        return;
-    }
-    // The tab bar never takes the focus: commit an open rename box first by moving the focus to the list, as a click
-    // anywhere else does (5.4).
-    if (list_.renaming()) SetFocus(list_.hwnd());
-    rememberView();
-    active_ = index;
-    showTab();
-}
-
-// Moves the current tab to another place, the others closing up. Each tab takes its folder, history and view
-// along: nothing is reloaded.
-void App::moveTab(int to) {
-    if (to == active_ || to < 0 || to >= int(tabs_.size())) return;
-    Tab moved = std::move(tab());
-    tabs_.erase(tabs_.begin() + active_);
-    tabs_.insert(tabs_.begin() + to, std::move(moved));
-    active_ = to;
-    showTabs();
-}
-
-// The current tab is dragged along the bar, the cursor (x) over tab 'over': it moves there once the cursor is past
-// that tab's middle, so a slip during a click moves nothing, and once it would land under the cursor: any sooner,
-// tabs of different widths would swap back and forth.
-void App::dragTab(int over, int x) {
-    RECT from{}, to{};
-    if (over == active_ || !TabCtrl_GetItemRect(tabBar_, active_, &from) || !TabCtrl_GetItemRect(tabBar_, over, &to))
-        return;
-    LONG width = from.right - from.left, middle = (to.left + to.right) / 2;
-    if (over > active_ ? x >= std::max(to.right - width, middle) : x < std::min(to.left + width, middle)) moveTab(over);
-}
-
-// The folder of the tab under the cursor, for a drop. That tab shows as the current one while hovered (plain tabs
-// take no highlight); the current tab's name keeps its bullet.
-std::optional<std::wstring> App::tabDropTarget(const POINT* screenPt) {
-    int hover = screenPt ? tabAt(tabBar_, *screenPt) : -1;
-    if (hover != dropTab_) {
-        TabCtrl_SetCurSel(tabBar_, hover >= 0 ? hover : active_);
-        dropTab_ = hover;
-    }
-    if (!screenPt) dragEnded();
-    else treeWhyGone();   // the drag is over the tab bar now (5.5)
-    if (hover < 0 || hover >= int(tabs_.size())) return std::nullopt;
-    const Tab& t = tabs_[size_t(hover)];
-    // Not into This PC, and not into a folder that has not loaded here; the drop target itself refuses the one the
-    // files come from (4.8). One on the network waits for its server to answer a worker (4.1).
-    if (t.path.empty() || t.unavailable || !mayDropOn(t.path)) return std::nullopt;
-    return t.path;
-}
+// ---------------------------------------------------------------- dragging onto the window
 
 // Whether a drag's drop may go to `dir` now: at once on a drive of this PC's own, and elsewhere once a worker, sent
 // the first time the drag comes over it, has found its server answering. Its drop target, asked for on the window
@@ -2391,109 +1763,6 @@ void App::dragEnded() {
 void App::treeWhyGone() {
     if (treeWhy_ && message() == treeWhy_) setMessage(L"");
     treeWhy_ = nullptr;
-}
-
-// Every tab is as wide as the others: 150 (96-DPI units), all narrower when that many don't fit, down to 80, and
-// then the bar scrolls. The tabs sit side by side after 2 pixels of margin. Each name is cut to fit inside the tab's
-// padding (6 a side), so no tab grows past the minimum width set here. The current tab's name starts with a bullet,
-// as Windows' menus mark the chosen option: Windows draws that tab white and taller, which alone is easy to miss.
-void App::showTabs() {
-    dropTab_ = -1;   // the tabs are shown again, with the current one marked
-    RECT bar{};
-    GetClientRect(tabBar_, &bar);
-    int share = (int(bar.right) - 2) / std::max(int(tabs_.size()), 1);
-    int width = std::clamp(share, scale(80, dpi_), scale(150, dpi_));
-    std::vector<std::wstring> texts;
-    HDC dc = GetDC(tabBar_);
-    HGDIOBJ old = SelectObject(dc, font_.get());
-    for (size_t i = 0; i < tabs_.size(); ++i) {
-        int room = width - scale(12, dpi_);
-        std::wstring text = fitText(dc, (int(i) == active_ ? L"• " : L"") + displayName(tabs_[i].path), room);
-        // An & is taken for the mark of a key and not drawn (paintTabs draws as the control did): doubled, it shows
-        // as one.
-        for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
-        texts.push_back(std::move(text));
-    }
-    SelectObject(dc, old);
-    ReleaseDC(tabBar_, dc);
-    auto set = [&](size_t i, bool insert) {
-        TCITEMW item{};
-        item.mask = TCIF_TEXT;
-        item.pszText = texts[i].data();
-        if (insert) TabCtrl_InsertItem(tabBar_, int(i), &item);
-        else TabCtrl_SetItem(tabBar_, int(i), &item);
-    };
-    if (width == tabWidth_ && texts.size() == tabTexts_.size()) {
-        // The same tabs at the same width (a tab switch, a folder that loaded): only the names that changed, the two
-        // the bullet moves between, are set, and the bar draws just those. Built anew at each step of the wheel, the
-        // bar jumped the current tab to its far left and drew every tab again, and a fast wheel blurred them all.
-        for (size_t i = 0; i < texts.size(); ++i)
-            if (texts[i] != tabTexts_[i]) set(i, false);
-    } else {
-        // Not drawn while the tabs go in: the bar draws itself after each one, and a few hundred held the window for
-        // seconds.
-        SendMessageW(tabBar_, WM_SETREDRAW, FALSE, 0);
-        TabCtrl_DeleteAllItems(tabBar_);
-        TabCtrl_SetMinTabWidth(tabBar_, width);
-        for (size_t i = 0; i < texts.size(); ++i) set(i, true);
-        SendMessageW(tabBar_, WM_SETREDRAW, TRUE, 0);
-        RedrawWindow(tabBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);
-    }
-    tabTexts_ = std::move(texts);
-    tabWidth_ = width;
-    // The arrows the bar shows when the tabs don't fit are its own control, which Windows draws: opaque, as "+".
-    if (HWND arrows = FindWindowExW(tabBar_, nullptr, UPDOWN_CLASSW, nullptr)) SetWindowSubclass(arrows, opaqueProc, 1, 0);
-    // Chosen with the bar drawn: it then scrolls no further than the current tab needs to show whole.
-    if (TabCtrl_GetCurSel(tabBar_) != active_) TabCtrl_SetCurSel(tabBar_, active_);
-}
-
-// The tab's folder as a shortcut in Bookmarks, shown in the tree at once (5.6).
-void App::bookmarkTab(int index) {
-    // On a worker: the tab's folder, and so writing the shortcut for it, may wait on a server that is off, as
-    // saveTabs does. The reply shows the tree and the message.
-    inBackground([wnd = wnd_, dir = tree_.bookmarks(), folder = tabs_[size_t(index)].path, hold = holdProcess()] {
-        PostMessageW(wnd, WM_APP_BOOKMARKED, bookmarkFolder(dir, folder), kFromWorker);
-    });
-}
-
-// ---------------------------------------------------------------- saved tabs (Bookmarks\Tabs)
-
-std::vector<std::wstring> App::tabFolders() const {
-    std::vector<std::wstring> folders;
-    for (const Tab& t : tabs_) folders.push_back(t.path);
-    return folders;
-}
-
-// Both work on a worker thread: a tab's folder may be on a server that is off, and so may Bookmarks. A save goes on
-// to its end when the window closes meanwhile (holdProcess): cut short, it would leave the set saved before. Its
-// servers are asked first, as the close asks them: a save stuck on one would hold the close's own save, which waits
-// for this one (4.1, 5.7).
-void App::saveTabs() {
-    inBackground([wnd = wnd_, dir = joinPath(tree_.bookmarks(), L"Tabs"), folders = tabFolders(),
-                  hold = holdProcess()] {
-        PostMessageW(wnd, WM_APP_TABS_SAVED, saveFolderShortcuts(dir, folders, true), kFromWorker);
-    });
-}
-
-void App::openSavedTabs() {
-    inBackground([wnd = wnd_, dir = joinPath(tree_.bookmarks(), L"Tabs")] {
-        post(wnd, WM_APP_TABS_READ, 0, std::make_unique<std::vector<std::wstring>>(savedFolders(dir)));
-    });
-}
-
-// After the open tabs, each folder that isn't open yet; the first of them is shown.
-void App::addSavedTabs(const std::vector<std::wstring>& folders) {
-    int first = int(tabs_.size());
-    for (const std::wstring& f : folders)
-        if (std::none_of(tabs_.begin(), tabs_.end(), [&](const Tab& t) { return samePath(t.path, f); }))
-            tabs_.push_back(makeTab(f));
-    if (first < int(tabs_.size())) {
-        // The reply moves the list on, not the user: what was typed in a rename box is not given to the file (4.2).
-        list_.dropRename();
-        switchTab(first);
-    } else {
-        setMessage(folders.empty() ? L"No saved tabs in Bookmarks\\Tabs" : L"The saved tabs are open already");
-    }
 }
 
 // ---------------------------------------------------------------- file commands
@@ -2600,25 +1869,7 @@ void App::copyPaths() {
     else warn(L"Can't put the paths on the clipboard");
 }
 
-// Ctrl+` (5.3): a terminal in the folder shown. Finding the program reads the PATH, so it is found and started on a
-// worker, as a typed command is (4.1).
-void App::openTerminal() {
-    std::wstring dir = terminalFolder();
-    if (refused(dir)) return;   // it would open in another folder (5.4)
-    inBackground([wnd = wnd_, dir, hold = holdProcess()] {   // a close doesn't stop it (4.9)
-        std::optional<Terminal> t = terminalProgram();
-        PostMessageW(wnd, WM_APP_TERMINAL, t && startTerminal(wnd, *t, dir), kFromWorker);
-    });
-}
-
-std::wstring App::terminalFolder() const {
-    // While a tab switch reads the tab's folder the list shows none: that folder, which was there when last read.
-    const Tab& t = tabs_[size_t(active_)];
-    if (list_.dir().empty() && !t.path.empty() && !t.unavailable) return t.path;
-    return list_.dir().empty() ? knownFolder(FOLDERID_Profile) : list_.dir();   // This PC, or a folder not available
-}
-
-// ---------------------------------------------------------------- status and settings
+// ---------------------------------------------------------------- the status bar
 
 void App::showStatus() {
     std::vector<int> rows = list_.selection();
@@ -2659,399 +1910,3 @@ void App::showLoadMessage(const std::wstring& text) {
 // What the status bar says, as kept here: the bar gives a text's length in 16 bits, and a longer text (a long typed
 // line, a notes value) would not fit what that length said.
 std::wstring App::message() const { return loadMessageShown_ ? loadMessage_ : said_; }
-
-// Open in new window (5.8): the folder in another Qoqdir, a title bar down and right of this window and the same size,
-// maximized if this one is. The place goes in its STARTUPINFO, where create there makes the window instead of at the
-// saved place (startAsk).
-App::NewWindow App::newWindow(const std::wstring& dir) const {
-    NewWindow w;
-    w.exe = exePath();
-    w.commandLine = L"\"" + w.exe + L"\" " + tabArgument(dir);
-    Placement p = placementOf(wnd_);
-    RECT from = p.normal;
-    w.maximized = IsZoomed(wnd_) != 0;
-    if (!w.maximized) GetWindowRect(wnd_, &from);
-    w.place = cascade(from, p.monitor.rcWork, GetSystemMetricsForDpi(SM_CYCAPTION, dpi_) + frameHeight());   // a title bar
-    return w;
-}
-
-void App::openInNewWindow(const std::wstring& dir) {
-    // On a worker thread: the exe may live on a server, which can be slow to answer. A close meanwhile doesn't stop it
-    // (holdProcess, 4.9).
-    inBackground([wnd = wnd_, w = newWindow(dir), hold = holdProcess()]() mutable {
-        STARTUPINFOW si{};
-        si.cb = sizeof si;
-        si.dwFlags = STARTF_USEPOSITION | STARTF_USESIZE | STARTF_USESHOWWINDOW;
-        si.dwX = DWORD(w.place.left);
-        si.dwY = DWORD(w.place.top);
-        si.dwXSize = DWORD(w.place.right - w.place.left);
-        si.dwYSize = DWORD(w.place.bottom - w.place.top);
-        si.wShowWindow = WORD(w.maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
-        PROCESS_INFORMATION pi{};
-        // The exe named apart: read from the command line, its path could be no longer than MAX_PATH.
-        if (!CreateProcessW(w.exe.c_str(), w.commandLine.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si,
-                            &pi)) {
-            PostMessageW(wnd, WM_APP_NEWWINDOW, GetLastError(), kFromWorker);
-            return;
-        }
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    });
-}
-
-// Missing, not a number, or far off any screen (a damaged file: a value stays within +/-100000, so sums like x + w
-// don't overflow): the fallback. The window numbers in qoqdir.ini.
-int App::iniNumber(const std::wstring& key, int fallback) const {
-    auto found = iniValues_.find(toLower(key));
-    if (found == iniValues_.end()) return fallback;
-    const wchar_t* text = found->second.c_str();
-    wchar_t* end = nullptr;
-    long value = wcstol(text, &end, 10);
-    return end != text && *end == 0 && value >= -100000 && value <= 100000 ? int(value) : fallback;
-}
-
-void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) {
-    treeWidth_ = iniNumber(L"TreeWidth", 220);
-    notesShown_ = iniNumber(L"NotesShown", 1) != 0;
-    notesHeight_ = iniNumber(L"NotesHeight", 190);
-    askNotes_ = iniNumber(L"AskNotes", 1) != 0;
-    showTree(iniNumber(L"TreeShown", 1) != 0);
-    list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
-    int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11)
-    list_.setSort(SortKey(sortCol >= 0 && sortCol <= 3 ? sortCol : 0), iniNumber(L"SortAscending", 1) != 0);
-    const int defaults[] = {320, 150, 170, 90};
-    std::vector<int> widths;
-    for (int i = 0; i < 4; ++i) {
-        // Below zero or wider than any screen, a width is a damaged file's (5.11): the list would take -1 as an
-        // order to fit the column to its text, and has none yet.
-        int width = iniNumber(L"Column" + std::to_wstring(i), defaults[i]);
-        widths.push_back(scale(width >= 0 && width <= 10000 ? width : defaults[i], dpi_));
-    }
-    list_.setColumnWidths(widths);
-
-    // Tabs are not remembered: the command line's folders, or Home (5.10).
-    for (const auto& folder : cmd.folders) tabs_.push_back(makeTab(folder));
-    if (auto found = iniValues_.find(L"home"); found != iniValues_.end()) chosenHome_ = normalizePath(found->second);
-    if (tabs_.empty()) {
-        homeStarting_ = !chosenHome_.empty();
-        tabs_.push_back(makeTab(home()));
-    }
-    active_ = 0;
-
-    // The window is already at its place and size (create). Only show it now, maximized if asked (Open in new
-    // window, 5.8) or saved. Windows maximizes a window only by giving it the focus, which a quiet start may not take:
-    // it shows at its normal place then, and a close keeps Maximized=1 unless it was maximized meanwhile.
-    bool maximized = ask.place ? ask.maximized : iniNumber(L"Maximized", 0) != 0;
-    keepMaximized_ = quiet && maximized;
-    ShowWindow(wnd_, quiet ? SW_SHOWNOACTIVATE : maximized ? SW_SHOWMAXIMIZED : SW_SHOWNORMAL);
-}
-
-void App::saveSettings() {
-    if (selfTest_) return;   // only numbers are saved: a plain ini file is fine
-    // Only what differs from the file as it is now, which another window may have written since this one started.
-    std::map<std::wstring, std::wstring> onDisk = readIniSection(ini_);
-    auto number = [&](const std::wstring& key, int value) {
-        std::wstring text = std::to_wstring(value);
-        auto found = onDisk.find(toLower(key));
-        if (found == onDisk.end() || found->second != text)
-            WritePrivateProfileStringW(L"Window", key.c_str(), text.c_str(), ini_.c_str());
-    };
-
-    Placement p = placementOf(wnd_);
-    const RECT& r = p.normal;
-    number(L"X", r.left);
-    number(L"Y", r.top);
-    number(L"Width", r.right - r.left);
-    number(L"Height", r.bottom - r.top);
-    // Also when minimized.
-    bool maximized =
-        keepMaximized_ || p.window.showCmd == SW_SHOWMAXIMIZED || (p.window.flags & WPF_RESTORETOMAXIMIZED);
-    number(L"Maximized", maximized ? 1 : 0);
-    number(L"TreeWidth", treeWidth_);
-    number(L"TreeShown", treeShown_ ? 1 : 0);
-    number(L"NotesShown", notesShown_ ? 1 : 0);
-    number(L"NotesHeight", notesHeight_);
-    number(L"NotesPage", notePage_ + 1);
-    // Written when it is chosen (mayRun), and here only into a file that has none: a window that still asks would undo
-    // another's "Don't ask again" as it closes, and one that no longer asks the AskNotes=1 the user wrote (5.11).
-    if (!onDisk.contains(L"asknotes")) number(L"AskNotes", 1);
-    number(L"ShowHidden", list_.showHidden() ? 1 : 0);
-    number(L"SortColumn", int(list_.sortKey()));
-    number(L"SortAscending", list_.sortAscending() ? 1 : 0);
-    std::vector<int> widths = list_.columnWidths();
-    for (size_t i = 0; i < widths.size(); ++i)
-        number(L"Column" + std::to_wstring(i), unscale(widths[i], dpi_));
-}
-
-bool App::takeNotes() {
-    notesFile_ = CreateFileW(notesPath_.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0,
-                             nullptr);
-    return notesFile_ != INVALID_HANDLE_VALUE;
-}
-
-// Whether the notes' file holds text the box gives back as it got it: UTF-8, with no NUL. Another editor may have
-// saved it as UTF-16 or in a code page: read as UTF-8 and written back, that text would be lost.
-static bool keepsText(const std::string& bytes) {
-    return bytes.find('\0') == std::string::npos &&
-           (bytes.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), int(bytes.size()), nullptr, 0));
-}
-
-// The notes are read from their file, and are this window's to write when no other window has the file and it holds
-// text that can be kept: else the file is let go, for another window, or for the editor that will save it as UTF-8,
-// and the box only shows them. So it is too when the file opens but can't be read (another program locked it, a stick
-// failed): the box would not hold what the file does, and a save would write over it. `tell` says in the status bar why
-// they can only be read. Whether they are this window's now.
-bool App::followNotes(bool tell) {
-    bool had = notesFile_ != INVALID_HANDLE_VALUE;
-    if (!had) takeNotes();
-    bool read = readNotes(), utf8 = keepsText(notesRead_), kept = utf8 && notesKept_;
-    if (!(read && kept) && notesFile_ != INVALID_HANDLE_VALUE)
-        CloseHandle(std::exchange(notesFile_, INVALID_HANDLE_VALUE));
-    bool mine = notesFile_ != INVALID_HANDLE_VALUE;
-    SendMessageW(notes_, EM_SETREADONLY, !mine, 0);
-    if (mine && !had) setMessage(L"The notes are this window's to write now");
-    else if (!mine && tell)
-        setMessage(!read  ? L"The notes' file can't be read: here they can't be changed"
-                   : kept ? L"These notes are another Qoqdir window's: here they can only be read"
-                   : utf8 ? L"The notes' file has characters the notes can't keep: here it can only be read"
-                          : L"The notes' file is not UTF-8 text: here it can only be read");
-    return mine;
-}
-
-// The notes' text from their file (UTF-8): at the start, and in a window that only shows another window's notes,
-// each time it comes to the front. A file that can't be read, or reads the same as the last time, changes nothing:
-// the place read to stays. Whether it could be read.
-bool App::readNotes() {
-    HANDLE file = notesFile_;
-    if (file == INVALID_HANDLE_VALUE)
-        file = CreateFileW(notesPath_.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0,
-                           nullptr);
-    if (file == INVALID_HANDLE_VALUE) return false;
-    DWORD size = GetFileSize(file, nullptr), n = 0;
-    std::string bytes(size == INVALID_FILE_SIZE ? 0 : size, '\0');
-    bool read = size != INVALID_FILE_SIZE && ReadFile(file, bytes.data(), size, &n, nullptr);
-    if (file != notesFile_) CloseHandle(file);
-    bytes.resize(n);
-    if (!read || bytes == notesRead_) return read;
-    // Not a byte order mark, which some editors put in front: unseen, it would be the start of the first line.
-    std::string_view utf8 = bytes;
-    if (utf8.starts_with("\xEF\xBB\xBF")) utf8.remove_prefix(3);
-    std::wstring text(size_t(MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), nullptr, 0)), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), int(utf8.size()), text.data(), int(text.size()));
-    // A CR, an LF or both end a line, as the box takes them; but it drops CR CR LF, line ends and all (once a soft
-    // line break). As LFs alone none goes.
-    size_t kept = 0;
-    for (size_t i = 0; i < text.size(); ++i)   // text[text.size()] is its terminating zero
-        if (text[i] != L'\r' || text[i + 1] != L'\n') text[kept++] = text[i] == L'\r' ? L'\n' : text[i];
-    text.resize(kept);
-    // All the notes at once, a line end for each page break between two (5.12).
-    std::wstring all = text;
-    std::replace(all.begin(), all.end(), L'\f', L'\n');
-    SetWindowTextW(notes_, all.c_str());
-    // The box changes a few characters as it takes them: U+2028 into a line end, a bell or U+FFFD into a blank. Saved,
-    // the change would be the file's, so unless it gives the text back (its line ends are CR LF) the file is only read.
-    std::wstring back = windowText(notes_);
-    std::erase(back, L'\r');
-    notesKept_ = back == all;
-    // Then the note shown before, or the last if there are fewer now; each kept as the box gives it back.
-    std::wstring crLf;
-    for (wchar_t c : text) {
-        if (c == L'\n') crLf += L'\r';
-        crLf += c;
-    }
-    notePages_.clear();
-    for (std::wstring& note : splitNotes(crLf)) notePages_.emplace_back().text = std::move(note);
-    if (notePages_.size() > size_t(kMaxNotes)) {   // the page breaks past the last are none the notes can keep
-        notePages_.erase(notePages_.begin() + kMaxNotes, notePages_.end());
-        notesKept_ = false;
-    }
-    notePage_ = std::min(notePage_, int(notePages_.size()) - 1);
-    SetWindowTextW(notes_, notePages_[size_t(notePage_)].text.c_str());
-    showNotesBar();
-    SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
-    notesRead_ = std::move(bytes);
-    return true;
-}
-
-std::wstring App::notesText() const {
-    std::vector<std::wstring> notes;
-    for (const Note& note : notePages_) notes.push_back(note.text);
-    notes[size_t(notePage_)] = windowText(notes_);
-    return joinNotes(notes);
-}
-
-// Another note in the box (5.12). One past the last is a new one, empty, up to kMaxNotes: a window that only reads the
-// notes makes none, and the status bar says why. None chosen (-1), the note stays. The note left goes if it is empty, as
-// others are there then; what that or the typing in it changed is saved at once.
-void App::showNote(int note) {
-    if (note == int(notePages_.size()) && notesFile_ == INVALID_HANDLE_VALUE) {
-        if (!followNotes(true)) return showNotesBar();
-        note = int(notePages_.size());   // as read again when they were taken
-    }
-    // A new one while the last is empty is that one: no empty note is made, nor written (a held Ctrl+PgDn there).
-    if (note == int(notePages_.size()) &&
-        (note - 1 == notePage_ ? GetWindowTextLengthW(notes_) == 0 : notePages_.back().text.empty()))
-        --note;
-    if (note < 0 || note > int(notePages_.size()) || note == kMaxNotes || note == notePage_) return showNotesBar();
-    bool changed = SendMessageW(notes_, EM_GETMODIFY, 0, 0) != 0;
-    Note& left = notePages_[size_t(notePage_)];
-    left.text = windowText(notes_);
-    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&left.from), reinterpret_cast<LPARAM>(&left.to));
-    left.top = SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0);
-    if (note == int(notePages_.size())) notePages_.emplace_back();   // `left` goes with a vector that grows
-    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].text.empty()) {
-        notePages_.erase(notePages_.begin() + notePage_);
-        note -= note > notePage_ ? 1 : 0;
-        changed = true;
-    }
-    notePage_ = note;
-    const Note& shown = notePages_[size_t(note)];   // with its caret and view where they were
-    SetWindowTextW(notes_, shown.text.c_str());
-    SendMessageW(notes_, EM_SETSEL, shown.from, shown.to);
-    SendMessageW(notes_, EM_LINESCROLL, 0, shown.top - SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0));
-    SendMessageW(notes_, EM_SETMODIFY, changed, 0);
-    // Saved unless nothing changed; only where they are this window's to write: in another, saveNotes would end the
-    // read that the window coming to the front asked for, two and a half seconds on (its timer).
-    if (notesFile_ != INVALID_HANDLE_VALUE) saveNotes();
-    showNotesBar();
-}
-
-// Each note's tab is its number, with its mark (noteMark) as a dot drawn after it (paintTabs); "+" is last. Only a tab
-// that changed is set, so the strip stands still (5.12). A strip of another length is built anew, and not drawn
-// meanwhile: it laid itself out again at each tab put in, and a file of 1000 notes held the window for 8 seconds.
-void App::showNotesBar() {
-    int count = int(notePages_.size());
-    bool anew = TabCtrl_GetItemCount(notesBar_) != count + 1;
-    if (anew) {
-        SendMessageW(notesBar_, WM_SETREDRAW, FALSE, 0);
-        TabCtrl_DeleteAllItems(notesBar_);
-    }
-    std::wstring shown = windowText(notes_);
-    for (int i = 0; i <= count; ++i) {
-        int mark = i == count ? 0 : noteMark(i == notePage_ ? shown : notePages_[size_t(i)].text);
-        // Blanks after the number make the tab wide enough for the dot: the control sizes each tab by its text.
-        std::wstring name = i == count ? L"+" : std::to_wstring(i + 1) + (mark ? L"    " : L"");
-        wchar_t was[16] = {};
-        TCITEMW item{};
-        item.mask = TCIF_TEXT | TCIF_PARAM;
-        item.pszText = was;
-        item.cchTextMax = 16;
-        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was && item.lParam == mark) continue;
-        item.pszText = name.data();
-        item.lParam = mark;
-        if (anew) TabCtrl_InsertItem(notesBar_, i, &item);
-        else TabCtrl_SetItem(notesBar_, i, &item);
-    }
-    if (anew) {
-        SendMessageW(notesBar_, WM_SETREDRAW, TRUE, 0);
-        RedrawWindow(notesBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);   // its arrows too
-    }
-    TabCtrl_SetCurSel(notesBar_, notePage_);
-}
-
-// Ctrl+Enter in the notes (5.12): the line the caret is in goes into the address bar and on from there, as if typed.
-void App::openNoteLine() {
-    std::wstring text = windowText(notes_);
-    std::erase(text, L'\n');   // a line then ends in one character, as the box itself counts them
-    DWORD caret = 0;
-    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&caret), 0);
-    size_t at = std::min<size_t>(caret, text.size());
-    size_t start = at ? text.rfind(L'\r', at - 1) + 1 : 0;   // after the line end before the caret (none: 0)
-    std::wstring line = text.substr(start, text.find(L'\r', at) - start);
-    if (line.find_first_not_of(L" \t\"") == std::wstring::npos) return;   // a line of blanks and quotes goes nowhere
-    SetWindowTextW(address_, line.c_str());
-    goToTyped(true);
-}
-
-// Sort A to Z or Z to A on the notes' menu (5.12): the lines the selection touches, or all, as file names sort. One step
-// that Ctrl+Z takes back, and the lines are left selected.
-void App::sortNotes(bool descending) {
-    std::wstring text = windowText(notes_);
-    std::erase(text, L'\n');   // a line then ends in one character, as the box itself counts them
-    DWORD from = 0, to = 0;
-    SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
-    SortedLines s = sortLines(text, from, to, descending);
-    SendMessageW(notes_, EM_SETSEL, s.from, s.to);
-    if (text.compare(s.from, s.to - s.from, s.text)) SendMessageW(notes_, EM_REPLACESEL, TRUE, LPARAM(s.text.c_str()));
-    SendMessageW(notes_, EM_SETSEL, s.from, s.from + s.text.size());
-}
-
-// A line of the notes is about to run a command or open a file. The user didn't type it just now: any program can
-// write the notes' file, and text comes into them by drag and by paste. So it is shown, whole, and goes on only on a
-// yes: Enter says yes, Esc no. "Don't ask again" ends the asking (AskNotes in qoqdir.ini, 5.11). Whether to go on:
-// the status bar says when not. With `whole`, a code makes the line work on all of that drive, share or home folder:
-// asked whatever the setting, and there Enter says no. A line that runs once for each of more than 15 selected items is
-// asked about whatever the setting too, as Explorer asks before it opens more than 15; `what` is the first run.
-bool App::mayRun(bool file, const std::wstring& what, const std::wstring& whole, size_t runs) {
-    // Only what the question shows whole, and as it is: not over 500 characters, and none that does not show. Also
-    // when it doesn't ask: the notes show the line too, and what they show must be what runs.
-    if (what.size() > 500 || hasUnseen(what)) {
-        warn(what.size() > 500 ? L"Too long to run from the notes"
-                               : L"A character in it does not show: not run from the notes");
-        return false;
-    }
-    bool many = runs > kManyAtOnce;
-    if (!askNotes_ && whole.empty() && !many) return true;
-    std::wstring times = std::to_wstring(runs);
-    std::wstring question = !whole.empty() ? L"This line works on all of " + whole + L". Run it?"
-                            : runs > 1     ? L"Run this line " + times + L" times, once for each selected item?"
-                            : file         ? L"Open this file from the notes?"
-                                           : L"Run this line from the notes?";
-    std::wstring shown = runs > 1 ? what + L"\n(the first of " + times + L")" : what;
-    int answer = 0;
-    if (answers_) {
-        answer = answers_(question + L"\n" + shown);
-    } else {
-        std::wstring rows = inRows(shown, 80);   // a long path would run off the box's edge
-        TASKDIALOG_BUTTON yes{IDOK, file ? L"Open" : L"Run"};
-        TASKDIALOGCONFIG ask{};
-        ask.cbSize = sizeof ask;
-        ask.hwndParent = wnd_;
-        ask.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_SIZE_TO_CONTENT;
-        ask.dwCommonButtons = TDCBF_CANCEL_BUTTON;
-        ask.pszWindowTitle = kAppName;
-        ask.pszMainIcon = TD_WARNING_ICON;
-        ask.pszMainInstruction = question.c_str();
-        ask.pszContent = rows.c_str();
-        ask.pButtons = &yes;
-        ask.cButtons = 1;
-        ask.nDefaultButton = whole.empty() ? IDOK : IDCANCEL;
-        if (whole.empty() && !many) ask.pszVerificationText = L"Don't ask again";   // a question of the notes' own
-        int button = 0;
-        BOOL never = FALSE;
-        ignoringHeldEnter([&] { return TaskDialogIndirect(&ask, &button, nullptr, &never); });
-        answer = button != IDOK ? 0 : never ? 2 : 1;
-    }
-    if (answer == 2) {   // kept at once, as only this window knows of it (saveSettings)
-        askNotes_ = false;
-        if (!selfTest_) WritePrivateProfileStringW(L"Window", L"AskNotes", L"0", ini_.c_str());
-    }
-    if (!answer) setMessage(file ? L"Not opened" : L"Not run");
-    return answer != 0;
-}
-
-// Two seconds after the last change (kNotesTimer), and when the window goes (5.12).
-void App::saveNotes() {
-    KillTimer(wnd_, kNotesTimer);
-    if (notesFile_ == INVALID_HANDLE_VALUE || !SendMessageW(notes_, EM_GETMODIFY, 0, 0)) return;   // not ours, or as saved
-    std::string bytes = toUtf8(notesText());
-    auto write = [&] {
-        DWORD n = 0;
-        SetFilePointer(notesFile_, 0, nullptr, FILE_BEGIN);
-        return WriteFile(notesFile_, bytes.data(), DWORD(bytes.size()), &n, nullptr) && SetEndOfFile(notesFile_);
-    };
-    bool saved = write();
-    // A file that can't be written any more (its share or stick went and came back) is opened afresh, once.
-    if (HANDLE dead = notesFile_; !saved) {
-        saved = takeNotes() && write();
-        if (notesFile_ == INVALID_HANDLE_VALUE) notesFile_ = dead;   // not to be had: the old one stays this window's
-        else CloseHandle(dead);
-    }
-    if (saved) {
-        SendMessageW(notes_, EM_SETMODIFY, FALSE, 0);
-        lossTold_ = false;
-    } else {
-        warn(L"Can't save the notes");
-    }
-    showNotesBar();   // a note's name follows its first line once the typing rests, not at each key (5.12)
-}
