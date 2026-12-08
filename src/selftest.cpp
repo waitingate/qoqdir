@@ -6774,11 +6774,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return tabs_.size() == 2 && at(manyFiles) && list_.count() == 17; }, 20000);
     // The shortcuts open when a worker has found their files, and Windows opens each in a loop of its own, in which the
-    // steps after this one would run and remove them: this one waits until they are open.
+    // steps after this one would run and remove them: this one waits until all 16 programs ran (each starts in that
+    // folder, and Windows Server starts one after its open has returned), each a row in the probe's .runs.
     auto linksBefore = std::make_shared<int>(0);
+    auto ranRows = [=] { return std::ranges::count(fileText(runs), '\n'); };
     add(L"a folder chosen with many files opens in a background tab when another tab came up meanwhile (5.4)",
         [=, this] {
             *linksBefore = linksDone_;
+            writeFile(runs, "");
             if (!exists(path(kProbe))) return;   // the shortcuts would lead nowhere, and Windows would ask about them
             auto answersBefore = std::exchange(answers_, [this](const std::wstring&) {
                 switchTab(1);   // as the reply would
@@ -6791,16 +6794,21 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             bool apart = tabs_.size() == 3 && samePath(tabs_[2].path, joinPath(manyFiles, L"folder"));
-            return apart && active_ == 1 && at(path(L"sub")) && linksDone_ > *linksBefore;
-        });
+            selfTest_->note = std::to_wstring(ranRows()) + L" of 16 ran";
+            return apart && active_ == 1 && at(path(L"sub")) && linksDone_ > *linksBefore && ranRows() == 16;
+        }, 20000);
     add(L"(close those tabs, and remove those files)",
         [=, this] {
+            DeleteFileW(runs.c_str());
             closeOtherTabs(active_);
             open(dir, Nav::New);
         },
         [=, this] {
             if (at(dir) && exists(manyFiles)) deleteTree(manyFiles);
             bool gone = !exists(manyFiles) && !listed(L"many files");
+            selfTest_->note = std::to_wstring(tabs_.size()) + L" tab(s)" + (at(dir) ? L"" : L", not at the test folder") +
+                              (exists(manyFiles) ? L", the folder still there" : L"") +
+                              (listed(L"many files") ? L", still listed" : L"") + (refreshQueued_ ? L", a refresh due" : L"");
             return tabs_.size() == 1 && at(dir) && gone && !refreshQueued_;
         },
         20000);
