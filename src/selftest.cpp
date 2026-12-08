@@ -179,6 +179,10 @@ void makeShortcut(const std::wstring& lnk, const std::wstring& target) {   // ta
     if (Com<IPersistFile> file = link.as<IPersistFile>()) file->Save(lnk.c_str(), TRUE);
 }
 
+// The self-test's tick: one step of Windows' clock (15.6 ms). Each step costs a tick at least, and a step that waits is
+// looked at once a tick; Windows rounds a longer interval up to whole steps of its clock.
+constexpr UINT kTickMs = 16;
+
 double nowMs() {
     LARGE_INTEGER f, c;
     QueryPerformanceFrequency(&f);
@@ -610,7 +614,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     static double lastTick = 0, longestWait = 0;   // the longest the window went without a timer tick
     static double starvedMost = 0;                 // ...and the most of a wait the whole process waited for the CPU
     // The window's longest wait since waitsFrom: the longest it went between two of the self-test's ticks, less the
-    // tick's own 50 ms (SPEC 4.1: well under 100 ms), and less what the whole process waited for the CPU meanwhile.
+    // tick's own (kTickMs; SPEC 4.1: well under 100 ms), and less what the whole process waited for the CPU meanwhile.
     auto waitsFrom = [] {
         lastTick = nowMs();
         longestWait = starvedMost = 0;
@@ -621,7 +625,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         starvedMost = std::max(starvedMost, starved);
         longestWait = std::max(longestWait, now - lastTick - starved);
         lastTick = now;
-        return int(longestWait) - 50;
+        return int(longestWait) - int(kTickMs);
     };
     auto waitedNote = [](int stall) {   // with the CPU's share when there was one, for a run on a busy PC
         std::wstring note = L"the window waited up to " + std::to_wstring(stall) + L" ms";
@@ -7750,7 +7754,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         }, 15000);
 
     // Its own timer callback, so the app's code doesn't mention the self-test (qoqdir.exe has none).
-    SetTimer(wnd_, kSelfTestTimer, 50, [](HWND w, UINT, UINT_PTR, DWORD) {
+    SetTimer(wnd_, kSelfTestTimer, kTickMs, [](HWND w, UINT, UINT_PTR, DWORD) {
         reinterpret_cast<App*>(GetWindowLongPtrW(w, GWLP_USERDATA))->selfTestTick();
     });
 }

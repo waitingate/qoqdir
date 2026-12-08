@@ -1066,7 +1066,7 @@ code 0 only if every step passed. It must:
   A paste that brings in anything but the test's own file fails, and nothing in
   the test folder is deleted: the next run first moves the folder aside, whole
   (its name plus " kept"), and doesn't start while it can't;
-- time the window as the longest it goes between two of its 50 ms ticks, less
+- time the window as the longest it goes between two of its 16 ms ticks, less
   what the whole process waited for the CPU meanwhile (a thread of its own that
   wakes every few ms tells; on a quiet PC that is nothing), and make what
   Windows can hold up first, such as a copy of a program that a virus scanner
