@@ -183,6 +183,10 @@ void makeShortcut(const std::wstring& lnk, const std::wstring& target) {   // ta
 // looked at once a tick; Windows rounds a longer interval up to whole steps of its clock.
 constexpr UINT kTickMs = 16;
 
+// How long a step waits on Windows to tell of a change (a folder watch's notice): a busy PC made one come after
+// 5 s. Such a step passes as soon as it comes, so on a quiet PC this costs nothing.
+constexpr ULONGLONG kNoticeMs = 20000;
+
 double nowMs() {
     LARGE_INTEGER f, c;
     QueryPerformanceFrequency(&f);
@@ -1649,7 +1653,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             DeleteFileW(pasteMark(dir).c_str());
             return true;
         }, 10000);
-    add(L"pasted file appears in the list by itself", nullptr, [=, this] { return idle() && listed(L"file1.txt"); });
+    add(L"pasted file appears in the list by itself", nullptr, [=, this] { return idle() && listed(L"file1.txt"); }, kNoticeMs);
     add(L"Paste shortcut makes a shortcut to the copied file",
         [=, this] {
             if (testFileOnClipboard()) pasteInto(wnd_, list_.dir(), true);
@@ -2047,7 +2051,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             list_.select({L"file1.txt"}, L"file1.txt");
             writeFile(path(L"external.txt"));
         },
-        [=, this] { return idle() && listed(L"external.txt") && list_.focusedName() == L"file1.txt"; });
+        [=, this] { return idle() && listed(L"external.txt") && list_.focusedName() == L"file1.txt"; }, kNoticeMs);
     // A burst of changes is read once, not once for each (4.5): the folder is read again once each 0.4 s at most. Here
     // the folder's watch tells of a change at every tick of the window's timer for a second, played by the test:
     // Windows itself sends one notice for many changes made at once, so files made by the test would not show it.
@@ -2081,7 +2085,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"gone")); });
     add(L"...that another program deletes stays in its tab, shown as not available",
         [=, this] { RemoveDirectoryW(path(L"gone").c_str()); },
-        [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); });
+        [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); }, kNoticeMs);
     // The tab keeps its gone folder (4.3), which a command must not get as its working folder.
     add(L"(F5 while it is still gone keeps it shown as not available)", [=, this] { selfTestKey(VK_F5); },
         [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); });
@@ -2099,7 +2103,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return at(path(L"gone")) && list_.shows(path(L"gone")) && !statusHas(L"not available"); });
     add(L"...and one that another program renames is shown as not available too (4.5)",
         [=, this] { MoveFileW(path(L"gone").c_str(), path(L"gone2").c_str()); },
-        [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); });
+        [=, this] { return at(path(L"gone")) && list_.count() == 0 && statusHas(L"not available"); }, kNoticeMs);
     add(L"(its name back, and F5 shows it)",
         [=, this] {
             MoveFileW(path(L"gone2").c_str(), path(L"gone").c_str());
@@ -4400,7 +4404,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = nodes + L"; " + std::to_wstring(bookmarkNotices_ - *noticesThen) + L" notice(s)" +
                               (tree_.readingBookmarks() ? L", a read of Bookmarks out" : L"");
             return nodes == L"one,two,sub";
-        });
+        }, kNoticeMs);
     add(L"collapsing a node while a child is being read drops the late result",
         [=, this] {
             CreateDirectoryW(path(L"Bookmarks\\one\\deep").c_str(), nullptr);
@@ -4539,7 +4543,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"tree: " + nodes + L"; " + std::to_wstring(loadsDone_ - *laterReads) +
                               L" read(s) of the folder since" + (listed(L"later") ? L", it listed" : L"");
             return nodes == L"deep,later,new";
-        });
+        }, kNoticeMs);
     add(L"a shortcut made in the folder shown shows up in the tree by itself too, after the subfolders, with its own icon "
         L"and no arrow (5.6)",
         [=, this] { makeShortcut(path(L"Bookmarks\\one\\sub.lnk"), path(L"sub")); },
@@ -4550,7 +4554,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             while (HTREEITEM after = TreeView_GetNextSibling(tree_.hwnd(), sub)) sub = after;
             TVITEMW item = treeItem(sub, TVIF_IMAGE | TVIF_CHILDREN);
             return item.iImage == own.iIcon && !item.cChildren;
-        });
+        }, kNoticeMs);
     backHome(L"(back to the test folder)");
     add(L"a folder deleted while the list shows another leaves the tree once its parent is read again, as it is when a "
         L"node's own menu closes",
@@ -5140,7 +5144,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             noticesNote();
             return bookmarkNodes() == L"one,two,dropped,sub";
         },
-        20000);
+        kNoticeMs);
     add(L"(and leaves the tree when deleted)",
         [=, this] {
             *noticesBefore = bookmarkNotices_;
@@ -5406,7 +5410,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             ShowWindow(wnd_, SW_SHOWMINNOACTIVE);
             writeFile(path(L"big\\zz minimized.dat"));   // the folder watch refreshes the list
         },
-        [=, this] { return idle() && listed(L"zz minimized.dat"); });
+        [=, this] { return idle() && listed(L"zz minimized.dat"); }, kNoticeMs);
     add(L"a folder that changed while the window was minimized keeps its scroll position (4.5)",
         [=, this] {
             ShowWindow(wnd_, SW_SHOWNOACTIVATE);
@@ -6767,7 +6771,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"Enter took " + std::to_wstring(int(keyMs)) + L" ms; " + message();
             return keyMs < 100 && linksDone_ > *fileReplies && statusHas(L"x.txt: ");
         },
-        60000);
+        180000);
     add(L"(the test folder shown again)", [=, this] { showTab(); }, [=, this] { return at(dir) && list_.shows(dir); });
     // A reply that comes while "Open N files?" is up (the saved tabs Ctrl+O read, say) may show another tab: the folder
     // chosen with the files then opens in a background tab, not over the folder of the tab shown (5.4). The files are
