@@ -983,7 +983,7 @@ LRESULT App::onNotify(NMHDR* nm) {
             }
             return FALSE;
         }
-        case LVN_MARQUEEBEGIN:   // a box drawn from a row past its name picks whole rows (filelist.cpp, pressProc)
+        case LVN_MARQUEEBEGIN:   // a box drawn from a row past its name picks whole rows (filelist.cpp, listProc)
             if (!(ListView_GetExtendedListViewStyle(nm->hwndFrom) & LVS_EX_FULLROWSELECT))
                 ListView_SetExtendedListViewStyleEx(nm->hwndFrom, LVS_EX_FULLROWSELECT, LVS_EX_FULLROWSELECT);
             return 0;

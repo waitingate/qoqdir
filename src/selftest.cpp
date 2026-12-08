@@ -5322,6 +5322,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(put that file back)", [=, this] { writeFile(path(L"big\\item 5000.dat")); refresh(); },
         [=, this] { return idle() && listed(L"item 5000.dat"); });
+    add(L"a scroll the program asks for, as when a tab comes back, jumps there instead of gliding (4.6)",
+        [=, this] {
+            list_.scrollToRow(5000);
+            top = list_.topRow();
+            t0 = nowMs();
+            list_.scrollToRow(top + 5);   // within a page: Windows glides only that far
+            keyMs = nowMs() - t0;
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
+        },
+        [=, this] { return list_.topRow() == top + 5 && keyMs < 25; });
     add(L"(scroll down, minimize the window, and let another program add a file)",
         [=, this] {
             list_.scrollToRow(5000);

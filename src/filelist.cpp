@@ -18,7 +18,17 @@ constexpr int kColumnCount = 4;
 // that press the rows are their names alone, as they are without whole-row selection, and the box's start
 // (LVN_MARQUEEBEGIN, App) makes them whole again, so that it picks the rows it touches anywhere. Only a press the mouse
 // really holds is watched for a drag (DragDetect would wait for the mouse otherwise).
-LRESULT CALLBACK pressProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    // A scroll asked by message (a tab's place brought back) jumps: Windows glides one under a page, holding the window
+    // 50 ms, unless the list is hidden, as WM_SETREDRAW hides other windows. Page Down and the scroll bar still glide.
+    if (msg == LVM_SCROLL && (wp || lp)) {
+        LONG_PTR style = GetWindowLongPtrW(h, GWL_STYLE);
+        SetWindowLongPtrW(h, GWL_STYLE, style & ~LONG_PTR(WS_VISIBLE));
+        LRESULT r = DefSubclassProc(h, msg, wp, lp);
+        SetWindowLongPtrW(h, GWL_STYLE, style);
+        RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME);
+        return r;
+    }
     if (msg == WM_LBUTTONDOWN && GetKeyState(VK_LBUTTON) < 0) {
         LVHITTESTINFO hit{};
         hit.pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
@@ -52,7 +62,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetExtendedListViewStyle(lv_, LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
-    SetWindowSubclass(lv_, pressProc, 1, 0);
+    SetWindowSubclass(lv_, listProc, 1, 0);
     ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, shared with the tree
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};

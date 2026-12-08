@@ -196,7 +196,8 @@ These describe what the user sees. Each must hold in every situation.
   and read (on a slow share), opens only if the user has not gone on to type in
   a box meanwhile.
 - Something in the list always has the keyboard focus, so arrow keys work at once.
-- Switching tabs brings back each tab's selection, focus and scroll position.
+- Switching tabs brings back each tab's selection, focus and scroll position;
+  the list jumps to its place, without Windows' smooth-scroll glide.
 - When the window is activated again, the focus goes back where it was.
 
 ### 4.7 Fast with big folders
@@ -1231,8 +1232,10 @@ result:
     then makes a file each second until the list notices one.)
 42. With `sub` right of the current tab, Ctrl+Shift+PgDn twice moves the current
     tab to the end, still current; Ctrl+Shift+PgUp twice moves it back.
-43. In the 10,000-file folder, scrolled down: a file added while the window is
-    minimized is listed, and restored, the list is scrolled where it was.
+43. In the 10,000-file folder, a scroll of 5 rows the program asks for (a tab's
+    place) takes under 25 ms, not the glide's 50. Scrolled down: a file added while
+    the window is minimized is listed, and restored, the list is scrolled
+    where it was.
 44. With three tabs, a press on the first tab that slips just into the next
     moves nothing; pressing `sub` makes it current at once, and dragging it to
     the end or the start of the bar moves it there.
