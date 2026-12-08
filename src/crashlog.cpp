@@ -30,13 +30,26 @@ const char* exeBase = nullptr;
 SIZE_T exeSize = 0;
 bool logged = false;
 
+// The C runtime's own printf (Windows' UCRT), by its name: the C++ headers point snprintf at MinGW's copy of one, which
+// with its number conversions was 25 KB of the exe for these few lines alone.
+int vformatTo(char* out, size_t size, const char* pattern, va_list args) {
+    return __stdio_common_vsprintf(_CRT_INTERNAL_PRINTF_STANDARD_SNPRINTF_BEHAVIOR, out, size, pattern, nullptr, args);
+}
+[[gnu::format(gnu_printf, 3, 4)]] int formatTo(char* out, size_t size, const char* pattern, ...) {
+    va_list args;
+    va_start(args, pattern);
+    int n = vformatTo(out, size, pattern, args);
+    va_end(args);
+    return n;
+}
+
 // "exe+0x1234" for an address in the exe; "0x... (outside the exe)" for one in a system DLL or a shell extension.
 const char* describe(const void* p, char* out, size_t size) {
     auto a = static_cast<const char*>(p);
     if (a >= exeBase && a < exeBase + exeSize)
-        snprintf(out, size, "exe+0x%llx", static_cast<unsigned long long>(a - exeBase));
+        formatTo(out, size, "exe+0x%llx", static_cast<unsigned long long>(a - exeBase));
     else
-        snprintf(out, size, "0x%llx (outside the exe)", reinterpret_cast<unsigned long long>(p));
+        formatTo(out, size, "0x%llx (outside the exe)", reinterpret_cast<unsigned long long>(p));
     return out;
 }
 
@@ -50,7 +63,7 @@ void writeLine(const char* what) {
     SYSTEMTIME t;
     GetLocalTime(&t);
     char line[1200];
-    int n = snprintf(line, sizeof line, "%04u-%02u-%02u %02u:%02u:%02u  v" QOQDIR_VERSION "  %s\r\n", t.wYear,
+    int n = formatTo(line, sizeof line, "%04u-%02u-%02u %02u:%02u:%02u  v" QOQDIR_VERSION "  %s\r\n", t.wYear,
                      t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, what);
     DWORD written = 0;
     if (n > 0) WriteFile(f, line, DWORD(n < int(sizeof line) ? n : int(sizeof line) - 1), &written, nullptr);
@@ -66,7 +79,7 @@ void logCrash(const char* what) {
 LONG WINAPI onCrash(EXCEPTION_POINTERS* e) {
     const EXCEPTION_RECORD* r = e->ExceptionRecord;
     char at[64], what[128];
-    snprintf(what, sizeof what, "Exception 0x%08lX  [%s]", static_cast<unsigned long>(r->ExceptionCode),
+    formatTo(what, sizeof what, "Exception 0x%08lX  [%s]", static_cast<unsigned long>(r->ExceptionCode),
              describe(r->ExceptionAddress, at, sizeof at));
     logCrash(what);
     return EXCEPTION_EXECUTE_HANDLER;   // ends the process without Windows' own error window
@@ -82,7 +95,7 @@ void onAbort(int) {
 // What an exception nothing caught would have been: its type and message, then abort() as the library would.
 [[noreturn]] void uncaught(const char* type, const char* message) {
     char what[1024];
-    snprintf(what, sizeof what, "Uncaught %s: %s", type, message);
+    formatTo(what, sizeof what, "Uncaught %s: %s", type, message);
     logCrash(what);
     abort();
 }
@@ -106,18 +119,29 @@ char* imageBase(DWORD64 pc) {
 const char* frameText(DWORD64 pc, char* out, size_t size) {
     char* base = imageBase(pc);
     if (!base) {
-        snprintf(out, size, "0x%llx", static_cast<unsigned long long>(pc));
+        formatTo(out, size, "0x%llx", static_cast<unsigned long long>(pc));
         return out;
     }
     auto offset = static_cast<unsigned long long>(pc - reinterpret_cast<DWORD64>(base));
     if (base == exeBase) {
-        snprintf(out, size, "exe+0x%llx", offset);
+        formatTo(out, size, "exe+0x%llx", offset);
         return out;
     }
     wchar_t path[MAX_PATH] = {};   // "\Device\HarddiskVolume2\Windows\System32\shell32.dll"
     K32GetMappedFileNameW(GetCurrentProcess(), base, path, MAX_PATH);
     const wchar_t* name = wcsrchr(path, L'\\');
-    snprintf(out, size, "%ls+0x%llx", name ? name + 1 : path, offset);
+    // Its name as it was written before: in ASCII, and none at all for one with any other letter in it.
+    char ascii[MAX_PATH] = {};
+    size_t at = 0;
+    for (const wchar_t* c = name ? name + 1 : path; *c && at + 1 < sizeof ascii; ++c) {
+        if (*c >= 128) {
+            at = 0;
+            break;
+        }
+        ascii[at++] = char(*c);
+    }
+    ascii[at] = 0;
+    formatTo(out, size, "%s+0x%llx", ascii, offset);
     return out;
 }
 
@@ -210,10 +234,10 @@ DWORD WINAPI hangWatch(void*) {
         DWORD64 frames[24];
         int count = walkStack(g_windowThread, frames);
         char line[1200];
-        int n = snprintf(line, sizeof line, "Not responding for 5 s; the window thread is at");
+        int n = formatTo(line, sizeof line, "Not responding for 5 s; the window thread is at");
         for (int i = 0; i < count && n < int(sizeof line) - 100; ++i) {
             char frame[300];
-            n += snprintf(line + n, sizeof line - size_t(n), "%s %s", i ? " <" : "", frameText(frames[i], frame, sizeof frame));
+            n += formatTo(line + n, sizeof line - size_t(n), "%s %s", i ? " <" : "", frameText(frames[i], frame, sizeof frame));
         }
         writeLine(line);
     }
@@ -250,7 +274,7 @@ void installCrashLog() {
 #ifdef __GLIBCXX__
 void std::__glibcxx_assert_fail(const char* file, int line, const char* function, const char* condition) noexcept {
     char at[64], what[1024];
-    snprintf(what, sizeof what, "%s:%d: %s: Assertion '%s' failed  [%s]", file, line, function, condition,
+    formatTo(what, sizeof what, "%s:%d: %s: Assertion '%s' failed  [%s]", file, line, function, condition,
              describe(__builtin_return_address(0), at, sizeof at));
     logCrash(what);
     abort();
@@ -268,14 +292,14 @@ void std::__throw_invalid_argument(const char* s) { uncaught("std::invalid_argum
 void std::__throw_out_of_range(const char* s) { uncaught("std::out_of_range", s); }
 void std::__throw_system_error(int error) {   // std::thread's, which the self-test uses
     char message[32];
-    snprintf(message, sizeof message, "error %d", error);
+    formatTo(message, sizeof message, "error %d", error);
     uncaught("std::system_error", message);
 }
 void std::__throw_out_of_range_fmt(const char* format, ...) {
     char message[512];
     va_list args;
     va_start(args, format);
-    vsnprintf(message, sizeof message, format, args);
+    vformatTo(message, sizeof message, format, args);
     va_end(args);
     uncaught("std::out_of_range", message);
 }
