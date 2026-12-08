@@ -201,8 +201,9 @@ bool putItems(HWND owner, const std::vector<PCIDLIST_ABSOLUTE>& ids, const std::
 // What the notes' rich edit box asks its owner is answered from here on (5.12): files dragged onto it, or pasted,
 // leave their paths, a line each, where the box itself would refuse them; every drag is a copy, in and out; and a
 // right click shows an edit box's menu, whose items reach the box's parent as WM_COMMAND, numbered as the messages
-// that do them (WM_CUT and so on, EM_SETSEL for Select All), and Sort A to Z and Z to A as these.
-constexpr WORD kSortNotes = 200, kSortNotesDown = 201;
+// that do them (WM_CUT and so on, EM_SETSEL for Select All), and Run this line, Run all lines, Sort A to Z and Z to A
+// as these.
+constexpr WORD kSortNotes = 200, kSortNotesDown = 201, kRunNoteLine = 202, kRunNoteLines = 203;
 void serveNotes(HWND notes);
 
 // ---------------------------------------------------------------- shell process

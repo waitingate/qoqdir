@@ -834,6 +834,19 @@ that is on a monitor.
   character ("A character in it does not show: not run from the notes"); both
   also where the notes don't ask. Going to a folder asks nothing. "Don't ask
   again" ends the asking (`AskNotes=0`, 5.11; `AskNotes=1` brings it back).
+- Run all lines, on the notes' menu, takes each line of the note shown that
+  Ctrl+Enter would take, top to bottom, but the tab stays and none waits for
+  the one before: a folder opens in a background tab, a file opens, a command
+  starts in the folder shown. One question for them all ("Run these 3 lines
+  from the notes?", each line as it runs, one with codes as its first run), as
+  for one line; a line that works on all of a drive or runs more than 15 times
+  asks as well. A line that may not run (as above, or a code with nothing to
+  fill it) stops them all before any runs, its number named ("Too long to run
+  from the notes: line 3"), and so do more than 30 lines or 3,000 characters
+  ("Too many lines to run at once from the notes"). The places are looked for
+  and the commands started on a worker, in turn (4.1); then the status bar
+  says "Ran 3 lines", or names the first that did not ("Ran 2 of 3 lines.
+  Can't find "xyz"").
 - Codes. A line run from the notes, or typed or dropped in the address bar as a
   command, has these filled in with the list's selection (its order, folders
   among them), after its `%VARIABLES%` (5.3):
@@ -918,8 +931,9 @@ that is on a monitor.
   the notes"), remembered (5.11). They go with the tree when Ctrl+B hides it;
   Ctrl+M brings both back.
 - In the notes the keys and the right-click menu are an edit box's (Undo, Cut,
-  Copy, Paste, Delete, Select All), the menu ending with Sort A to Z and Sort Z
-  to A, greyed while the note is empty or only read. A sort takes the lines the
+  Copy, Paste, Delete, Select All), the menu ending with Run this line
+  (Ctrl+Enter) and Run all lines, greyed while the note is empty, and Sort A to
+  Z and Sort Z to A, greyed while it is empty or only read. A sort takes the lines the
   selection touches, whole (not one it only reaches the start of), or all the
   note's lines, and orders them as Explorer orders file names (`item2` before
   `item10`, case aside); blank lines last both ways; alike lines keep their
@@ -1439,7 +1453,13 @@ result:
     with both names in the folder shown, asking nothing; one that would run 16
     times asks, typed too, and with a no runs nothing and stays in the address
     bar, selected; with nothing selected, `%b` runs nothing and says why; cmd is
-    not given the name with the `&`. A copy that faults inside a DLL, in its
+    not given the name with the `&`. Run this line on the notes' menu goes to
+    the folder on the caret's line; Run all lines on `sub` and two lines of the
+    copy, among a blank line and one of a blank and quotes, asks once with the
+    three shown as they run: with a no nothing runs; with a yes the copy runs
+    twice, `sub` opens in a background tab and the tab stays. A line of a
+    program not found is named and the other line still runs; a line over 500
+    characters stops them all. A copy that faults inside a DLL, in its
     window procedure, logs exception 0xC0000005 outside the exe. A DLL loaded by
     name is never taken from beside the exe. Open in Explorer and Search in
     Explorer are checked by hand.

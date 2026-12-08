@@ -494,7 +494,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
     // (4.10).
     if ((msg == WM_APP_LOADED || msg == WM_APP_ICONS || msg == WM_APP_TREE || msg == WM_APP_TREE_ICONS ||
          msg == WM_APP_TABS_READ || msg == WM_APP_DELETED || msg == WM_APP_COMMAND || msg == WM_APP_LINKS ||
-         msg == WM_APP_NEWFOLDER || msg == WM_APP_REACHED || msg == WM_APP_PUT) &&
+         msg == WM_APP_NEWFOLDER || msg == WM_APP_REACHED || msg == WM_APP_PUT || msg == WM_APP_NOTESRAN) &&
         !taken(msg, lp))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
@@ -624,6 +624,11 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (!lp && (id == kSortNotes || id == kSortNotesDown)) {
             sortNotes(id == kSortNotesDown);
+            return 0;
+        }
+        if (!lp && (id == kRunNoteLine || id == kRunNoteLines)) {
+            if (id == kRunNoteLine) openNoteLine();
+            else runNoteLines();
             return 0;
         }
         if (code != BN_CLICKED) return 0;
@@ -766,6 +771,11 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             SetWindowTextW(address_, locationText(tab().path).c_str());
             if (GetFocus() == address_) focusList();
         }
+        return 0;
+    }
+    case WM_APP_NOTESRAN: {   // Run all lines' worker is done (runNoteLines)
+        std::unique_ptr<NotesRan> ran(reinterpret_cast<NotesRan*>(lp));
+        notesRan(*ran);
         return 0;
     }
     case WM_APP_TABS_READ: {
