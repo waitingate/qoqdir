@@ -1154,8 +1154,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         return std::to_wstring(from) + L"-" + std::to_wstring(to);
     };
     auto sortSeen = std::make_shared<std::wstring>();
-    add(L"Sort A to Z on the notes' menu, nothing selected, sorts all their lines as Excel does, numbers first and blank "
-        L"lines last, selects them, and one Undo takes it back (5.12)",
+    add(L"Sort A to Z on the notes' menu, nothing selected, sorts all their lines as file names sort, numbers by value "
+        L"and blank lines last, selects them, and one Undo takes it back (5.12)",
         [=, this] {
             SetWindowTextW(notes_, L"pear\r\n10\r\n\r\nApple\r\n9");
             SendMessageW(notes_, EM_SETSEL, 3, 3);

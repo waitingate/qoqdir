@@ -369,105 +369,25 @@ std::wstring noteName(std::wstring_view note) {
     return std::wstring(trimmed(note.substr(from, note.find_first_of(L"\r\n", from) - from)));
 }
 
-namespace {
-// The value of a line that Excel, set to English or Chinese (Taiwan), takes for a number as it is typed: digits with a
-// decimal point, commas between groups of three and an exponent (1e3); a sign, $, NT$ or the euro sign before them;
-// % before or after them, but not with money; or brackets round them for a negative number, with no sign then.
-// Full-width characters count as plain ones. Checked against Excel's own reading of 76 such lines.
-std::optional<double> excelNumber(std::wstring_view line) {
-    std::wstring s;
-    for (wchar_t c : trimmed(line)) s += c >= 0xFF01 && c <= 0xFF5E ? wchar_t(c - 0xFEE0) : c;
-    std::wstring_view v = s;
-    double factor = 1;
-    bool sign = false, money = false, percent = false, brackets = false;
-    for (;; v = trimmed(v, L" ")) {   // what may come before the digits, each once, blanks after each
-        if (!sign && !brackets && (v.starts_with(L'-') || v.starts_with(L'+'))) {
-            sign = true;
-            factor = v[0] == L'-' ? -1 : 1;
-            v.remove_prefix(1);
-        } else if (!money && (v.starts_with(L'$') || v.starts_with(wchar_t(0x20AC)) || v.starts_with(L"NT$"))) {
-            money = true;
-            v.remove_prefix(v[0] == L'N' ? 3 : 1);
-        } else if (!percent && v.starts_with(L'%')) {
-            percent = true;
-            v.remove_prefix(1);
-        } else if (!sign && !brackets && v.starts_with(L'(') && v.ends_with(L')')) {
-            brackets = true;
-            factor = -1;
-            v = v.substr(1, v.size() - 2);
-        } else {
-            break;
-        }
-    }
-    if (!percent && v.ends_with(L'%')) {
-        percent = true;
-        v = trimmed(v.substr(0, v.size() - 1), L" ");
-    }
-    size_t whole = std::min(v.find_first_not_of(L"0123456789,"), v.size()), at = whole;
-    if (size_t comma = v.find(L','); comma < whole) {   // 1,234,567: one to three digits, then groups of three
-        if (comma == 0 || comma > 3) return std::nullopt;
-        for (at = comma; at < whole; at += 4)
-            if (v[at] != L',' || whole - at < 4 || v.substr(at + 1, 3).find(L',') != v.npos) return std::nullopt;
-    }
-    auto digits = [&] {
-        size_t start = at;
-        while (at < v.size() && v[at] >= L'0' && v[at] <= L'9') ++at;
-        return at - start;
-    };
-    size_t figures = whole - size_t(std::ranges::count(v.substr(0, whole), L','));
-    if (at < v.size() && v[at] == L'.') {
-        ++at;
-        figures += digits();
-    }
-    if (at < v.size() && figures && (v[at] == L'e' || v[at] == L'E')) {
-        at += at + 1 < v.size() && (v[at + 1] == L'+' || v[at + 1] == L'-') ? 2 : 1;
-        if (!digits()) return std::nullopt;
-    }
-    if (!figures || at != v.size() || (money && percent)) return std::nullopt;
-    std::wstring plain(v);
-    std::erase(plain, L',');
-    return factor * wcstod(plain.c_str(), nullptr) / (percent ? 100 : 1);
-}
-}  // namespace
-
-std::wstring excelLanguage() {
-    wchar_t name[LOCALE_NAME_MAX_LENGTH] = {};
-    DWORD size = sizeof name;
-    if (SHRegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Office\\16.0\\Common\\LanguageResources",
-                       L"PreferredEditingLanguage", SRRF_RT_REG_SZ, nullptr, name, &size) != ERROR_SUCCESS ||
-        !IsValidLocaleName(name))
-        return L"";
-    return name;
-}
-
-SortedLines sortLines(std::wstring_view text, size_t from, size_t to, bool descending, const std::wstring& language) {
+SortedLines sortLines(std::wstring_view text, size_t from, size_t to, bool descending) {
     to = std::min(to, text.size());
     SortedLines s{0, text.size(), {}};
     if (from < to) {   // whole lines, from the first one touched; one that the selection only reaches the start of is left
         s.from = from ? text.rfind(L'\r', from - 1) + 1 : 0;   // npos + 1: the first line
         s.to = text[to - 1] == L'\r' ? to - 1 : std::min(text.find(L'\r', to), text.size());
     }
-    struct Line {
-        std::wstring_view text;
-        int rank;   // first 0, then 1, blank lines 2
-        std::optional<double> number;
-    };
-    std::vector<Line> lines;
+    std::vector<std::wstring> lines;   // each ends in a zero, as StrCmpLogicalW takes them
     for (size_t at = s.from, end; at <= s.to; at = end + 1) {
         end = std::min(text.find(L'\r', at), s.to);
-        std::wstring_view line = text.substr(at, end - at);
-        std::optional<double> number = excelNumber(line);
-        lines.push_back({line, trimmed(line).empty() ? 2 : number.has_value() != descending ? 0 : 1, number});
+        lines.emplace_back(text.substr(at, end - at));
     }
-    const wchar_t* locale = language.empty() ? LOCALE_NAME_USER_DEFAULT : language.c_str();
-    std::stable_sort(lines.begin(), lines.end(), [descending, locale](const Line& a, const Line& b) {
-        if (a.rank != b.rank || a.rank == 2) return a.rank < b.rank;
-        int order = a.number ? (*a.number > *b.number) - (*a.number < *b.number)
-                             : CompareStringEx(locale, NORM_IGNORECASE, a.text.data(), int(a.text.size()), b.text.data(),
-                                               int(b.text.size()), nullptr, nullptr, 0) - CSTR_EQUAL;
+    std::stable_sort(lines.begin(), lines.end(), [descending](const std::wstring& a, const std::wstring& b) {
+        bool blankA = trimmed(a).empty(), blankB = trimmed(b).empty();
+        if (blankA || blankB) return !blankA && blankB;
+        int order = StrCmpLogicalW(a.c_str(), b.c_str());
         return descending ? order > 0 : order < 0;
     });
-    for (size_t i = 0; i < lines.size(); ++i) (s.text += i ? L"\r" : L"") += lines[i].text;
+    for (size_t i = 0; i < lines.size(); ++i) (s.text += i ? L"\r" : L"") += lines[i];
     return s;
 }
 

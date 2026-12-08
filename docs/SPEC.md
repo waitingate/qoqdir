@@ -1148,18 +1148,10 @@ that is on a monitor.
   Z to A, greyed while the note is empty or the notes can only be read. A sort
   takes the lines the selection touches, whole (one it only reaches the start
   of stays out), or with nothing selected all the note's lines, and sorts them
-  as Excel sorts a column. A line that Excel, set to English or Chinese
-  (Taiwan), takes for a number as it is typed comes first, by its value:
-  digits with a decimal point, commas between groups of three and an exponent
-  (`1,234.5`, `1e3`); a sign, `$`, `NT$` or `€` before them; `%` before or
-  after them, but not with money; brackets round them for a negative number,
-  with no sign then; full-width characters as plain ones. Then text, upper and
-  lower case alike, letter by letter (`item10` before `item2`, as Excel has
-  it), in the order of Office's editing language, which Excel sorts in
-  (Chinese (Taiwan): Chinese by strokes), or of Windows' own without Office.
-  Blank lines go last, lines of blanks too, which Excel takes for text. Dates
-  and TRUE and FALSE, which Excel reads as such, are text here. Z to A gives the text from Z, then the numbers from the largest, blank lines
-  still last. Lines that sort alike keep their order. The sort is one step,
+  as Explorer sorts file names: numbers in them by value (`item2` before
+  `item10`), upper and lower case alike. Blank lines go last, lines of blanks
+  too, and Z to A gives the other order, blank lines still last. Lines that
+  sort alike keep their order. The sort is one step,
   which Ctrl+Z takes back, and leaves the sorted lines selected; lines already
   in order are left as they are. Esc goes to the file list, Tab moves the
   focus on (5.9), Ctrl+PgUp and Ctrl+PgDn show the note before and after
@@ -1288,16 +1280,10 @@ At least these, with concrete examples:
   page break inside a note joined as a blank; the variables' block in a later
   note than the line; a note's name, its first line with text without the
   blanks round it, and none for a note of blanks and line ends.
-- A note's lines sorted (5.12): numbers by value before text, signed, with a
-  point, blanks round them, and in Excel's other forms (`1,234`, `50%`, `1e3`,
-  `(5)`, `$5`, `NT$7`, `€6`, full width), while `1.2.3`, `12,34`, `1,2345678`,
-  `(-5)`, `1e`, `5$` and `$5%` are text, as Excel reads them; case aside,
-  `item10` before `item2`; Chinese by strokes in Chinese (Taiwan) and in
-  Unicode's order in English; blank lines last both ways; alike lines in their
-  order; the lines a selection touches, whole, one whose start it only reaches
-  left out. On 2026-12-06 Excel (Office 16) sorted 146 test lines (70 of every
-  kind, 76 of number forms) both ways as these rules do, but for the dates,
-  TRUE, FALSE and the line of blanks left out above.
+- A note's lines sorted (5.12): as file names, numbers in them by value
+  (`file 9` before `file 10`), case aside; blank lines last both ways; alike
+  lines in their order; the lines a selection touches, whole, one whose start
+  it only reaches left out.
 - Random inputs, thousands a run from a fixed seed, each against what Windows
   itself makes of them: the name sort against StrCmpLogicalW; wildcard filters
   against PathMatchSpecW, where it reads a pattern the same way (it takes a
@@ -2142,8 +2128,7 @@ Note what goes wrong, with the step:
 16. The notes' right-click menu ends with Sort A to Z and Sort Z to A (5.12),
     greyed on an empty note and in a second window, whose notes can only be
     read. On a few lines picked with the mouse, each sorts them and Ctrl+Z
-    takes it back. With Office's editing language Chinese (Taiwan), Chinese
-    lines sort by strokes, as in Excel.
+    takes it back.
 17. The tabs in the title bar (Windows 11, 5.1): a drag on the empty part of
     the tab row moves the window, a double-click there maximizes it and
     another restores it, a right-click gives the window's menu, and the top

@@ -100,18 +100,15 @@ std::wstring joinNotes(const std::vector<std::wstring>& notes);
 std::wstring noteName(std::wstring_view note);   // its first line with text, blanks round it dropped: "" for none
 // The text without the blanks round it (a CR too: a line of the notes, as their box gives them, ends in one).
 std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks = L" \t\r");
-// A note's lines sorted as Excel sorts a column (5.12): the lines [from, to) touches, or all when it is empty. `text`'s
-// lines end in CR, as the notes' box keeps them. Lines Excel takes for numbers (1,234, 50%, $5 too) come first, smallest
-// first, then text, upper and lower case alike, in the order of `language` (a locale name; "": Windows' own), and blank
-// lines last; Z to A (`descending`) gives the text from Z, then the numbers from the largest, blank lines still last.
-// Lines that sort alike keep their order.
+// A note's lines sorted as file names sort (5.12): the lines [from, to) touches, or all when it is empty. `text`'s lines
+// end in CR, as the notes' box keeps them. A to Z as Explorer orders names (StrCmpLogicalW: numbers in them by value,
+// case aside), blank lines last; Z to A the other way round, blank lines still last. Lines that sort alike keep their
+// order.
 struct SortedLines {
     size_t from = 0, to = 0;   // the lines' place in `text`, their last line end left out
     std::wstring text;
 };
-SortedLines sortLines(std::wstring_view text, size_t from, size_t to, bool descending, const std::wstring& language);
-// The language Excel sorts text in: Office's editing language (Chinese (Taiwan): Chinese by strokes), "" without Office.
-std::wstring excelLanguage();
+SortedLines sortLines(std::wstring_view text, size_t from, size_t to, bool descending);
 
 // ---------------------------------------------------------------- reading a folder
 

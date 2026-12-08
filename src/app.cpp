@@ -2994,14 +2994,14 @@ void App::openNoteLine() {
     goToTyped(true);
 }
 
-// Sort A to Z or Z to A on the notes' menu (5.12): the lines the selection touches, or all, as Excel sorts a column. One
-// step that Ctrl+Z takes back, and the lines are left selected.
+// Sort A to Z or Z to A on the notes' menu (5.12): the lines the selection touches, or all, as file names sort. One step
+// that Ctrl+Z takes back, and the lines are left selected.
 void App::sortNotes(bool descending) {
     std::wstring text = windowText(notes_);
     std::erase(text, L'\n');   // a line then ends in one character, as the box itself counts them
     DWORD from = 0, to = 0;
     SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&from), reinterpret_cast<LPARAM>(&to));
-    SortedLines s = sortLines(text, from, to, descending, excelLanguage());
+    SortedLines s = sortLines(text, from, to, descending);
     SendMessageW(notes_, EM_SETSEL, s.from, s.to);
     if (text.compare(s.from, s.to - s.from, s.text)) SendMessageW(notes_, EM_REPLACESEL, TRUE, LPARAM(s.text.c_str()));
     SendMessageW(notes_, EM_SETSEL, s.from, s.from + s.text.size());

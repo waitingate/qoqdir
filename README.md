@@ -239,9 +239,9 @@ Under the tree is a plain text board for whatever you want to keep at hand.
   does what typing that line in the address bar does, so a folder opens and a
   command runs. You can also drag a line onto the address bar and press Enter.
 - Right-click and choose Sort A to Z or Sort Z to A to sort the selected lines,
-  or the whole note when nothing is selected. Lines are sorted as Excel sorts
-  a column: numbers first, by value (`1,234`, `50%` and `$5` too), then text
-  in the order Excel uses, and blank lines last. Ctrl+Z undoes a sort.
+  or the whole note when nothing is selected. Lines are sorted as Explorer
+  sorts file names, numbers in them by value (`file 9` before `file 10`), and
+  blank lines last. Ctrl+Z undoes a sort.
 - Ctrl+M hides the notes and shows them again. Drag the line above them to
   change their height.
 - Keep several notes. The tabs over the notes switch between them: click one,

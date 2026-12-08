@@ -748,31 +748,23 @@ int main(int argc, char** argv) {
     CHECK_EQ(noteName(L"\r\n \t\r\n  milk & tea \r\nlater"), L"milk & tea");
     CHECK_EQ(noteName(L"tea"), L"tea");
     CHECK_EQ(noteName(L" \r\n\t"), L"");
-    // A note's lines sorted as Excel sorts a column (5.12): numbers first by value, then text, case aside and letter by
-    // letter (item10 before item2), blank lines last; Z to A the text first, then the numbers, blank lines still last.
-    // Lines that sort alike keep their order. Selected, only the lines the selection touches, whole.
-    auto lineSort = [](std::wstring_view text, size_t from, size_t to, bool descending, const wchar_t* language = L"en-US") {
-        SortedLines s = sortLines(text, from, to, descending, language);
+    // A note's lines sorted as file names sort (5.12): as Explorer orders names, numbers in them by value and case
+    // aside, blank lines last; Z to A the other way round, blank lines still last. Lines that sort alike keep their
+    // order. Selected, only the lines the selection touches, whole.
+    auto lineSort = [](std::wstring_view text, size_t from, size_t to, bool descending) {
+        SortedLines s = sortLines(text, from, to, descending);
         return std::to_wstring(s.from) + L"-" + std::to_wstring(s.to) + L" " + s.text;
     };
     CHECK_EQ(lineSort(L"b\r10\ra\r\r9\rB", 0, 0, false), L"0-11 9\r10\ra\rb\rB\r");
     CHECK_EQ(lineSort(L"b\r10\ra\r\r9\rB", 0, 0, true), L"0-11 b\rB\ra\r10\r9\r");
-    CHECK_EQ(lineSort(L"item2\ritem10", 0, 0, false), L"0-12 item10\ritem2");
-    CHECK_EQ(lineSort(L"-3\r2.5\ra\r.5\r+1\r1.2.3\r 7 \r \t\r1e3", 0, 0, false), L"0-31 -3\r.5\r+1\r2.5\r 7 \r1e3\r1.2.3\ra\r \t");
+    CHECK_EQ(lineSort(L"item2\ritem10", 0, 0, false), L"0-12 item2\ritem10");
+    CHECK_EQ(lineSort(L"file 10\rfile 9\rfile 100", 0, 0, false), L"0-23 file 9\rfile 10\rfile 100");
+    CHECK_EQ(lineSort(L"-3\r2.5\ra\r.5\r+1\r1.2.3\r 7 \r \t\r1e3", 0, 0, false), L"0-31  7 \r.5\r+1\r1.2.3\r1e3\r2.5\r-3\ra\r \t");
     CHECK_EQ(lineSort(L"b\ra\r", 0, 0, false), L"0-4 a\rb\r");
     CHECK_EQ(lineSort(L"c\rb\ra\rz", 3, 5, false), L"2-5 a\rb");   // from b's line end into a's line
     CHECK_EQ(lineSort(L"c\rb\ra\rz", 2, 6, false), L"2-5 a\rb");   // up to z's start: z stays
     CHECK_EQ(lineSort(L"b\ra", 0, 99, false), L"0-3 a\rb");
     CHECK_EQ(lineSort(L"", 0, 0, true), L"0-0 ");
-    // Excel's other numbers, as it reads them typed: commas between groups of three, %, an exponent, brackets for a
-    // negative one, money, full width; and what it takes for text: other commas, a sign with brackets, $ with %.
-    CHECK_EQ(lineSort(L"1,234\r50%\r1e3\r(5)\r$5\r１２\r12,34\rx\rNT$7\r€6\r$5%", 0, 0, false),
-             L"0-43 (5)\r50%\r$5\r€6\rNT$7\r１２\r1e3\r1,234\r$5%\r12,34\rx");
-    CHECK_EQ(lineSort(L"x\r1,2345678\r(-5)\r1e\r5$\r$-5\r(5 %)\r%50", 0, 0, false),
-             L"0-36 $-5\r(5 %)\r%50\r(-5)\r1,2345678\r1e\r5$\rx");
-    // Text in Excel's language: Chinese by strokes in Chinese (Taiwan), in Unicode's order in English.
-    CHECK_EQ(lineSort(L"中文\r一\r二\r三\r日本\r阿\r張", 0, 0, false, L"zh-TW"), L"0-15 一\r二\r三\r中文\r日本\r阿\r張");
-    CHECK_EQ(lineSort(L"中文\r一\r二\r三\r日本\r阿\r張", 0, 0, false), L"0-15 一\r三\r中文\r二\r張\r日本\r阿");
 
     // A library error that would throw stops the program with exit code 3, and the crash log names it, as an
     // exception nothing caught (4.10).
