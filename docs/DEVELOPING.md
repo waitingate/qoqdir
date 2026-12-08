@@ -169,9 +169,9 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `notesText` joins them, the box's text in its place, for a save and for the
   variables. `showNote` goes to another, drops the one left if it is empty,
   and saves; the strip over them is a plain tab control (`notesBar_`) that
-  `showNotesBar` names, each tab by its note's first line (`noteName` in
-  `folder.cpp`), after each save too, and whose tooltips `onNotify` gives the
-  longer name. A file of more than `kMaxNotes` is only read: a million tabs
+  `showNotesBar` numbers, after each save too, keeping each note's mark
+  (`noteMark` in `folder.cpp`) in its tab's lParam for `paintTabs` to draw as
+  a dot. A file of more than `kMaxNotes` is only read: a million tabs
   took the strip 40 seconds to make. A strip of another length is built anew
   with its drawing off (`WM_SETREDRAW`), as `showTabs` builds the tab bar:
   with it on, the control lays itself out again at each tab put in, and 1000

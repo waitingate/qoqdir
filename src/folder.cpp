@@ -363,10 +363,16 @@ std::wstring joinNotes(const std::vector<std::wstring>& notes) {
     return text;
 }
 
-std::wstring noteName(std::wstring_view note) {
+int noteMark(std::wstring_view note) {
+    // Red, orange, yellow, green, blue, purple, brown, black and white, as UTF-16 (the first seven are two halves).
+    static constexpr std::wstring_view circles[] = {L"\xD83D\xDD34", L"\xD83D\xDFE0", L"\xD83D\xDFE1",
+                                                     L"\xD83D\xDFE2", L"\xD83D\xDD35", L"\xD83D\xDFE3",
+                                                     L"\xD83D\xDFE4", L"\x26AB",       L"\x26AA"};
     size_t from = note.find_first_not_of(L" \t\r\n");
-    if (from == note.npos) return L"";
-    return std::wstring(trimmed(note.substr(from, note.find_first_of(L"\r\n", from) - from)));
+    if (from == note.npos) return 0;
+    for (size_t i = 0; i < std::size(circles); ++i)
+        if (note.substr(from).starts_with(circles[i])) return int(i) + 1;
+    return 0;
 }
 
 SortedLines sortLines(std::wstring_view text, size_t from, size_t to, bool descending) {

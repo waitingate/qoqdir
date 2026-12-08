@@ -97,7 +97,9 @@ std::wstring inRows(std::wstring_view text, size_t width);
 // break inside a note becomes a blank: it would start another note when the file is read.
 std::vector<std::wstring> splitNotes(std::wstring_view text);
 std::wstring joinNotes(const std::vector<std::wstring>& notes);
-std::wstring noteName(std::wstring_view note);   // its first line with text, blanks round it dropped: "" for none
+// The coloured circle emoji its first line with text starts with, as a mark for its tab: 1 to 9 (red, orange, yellow,
+// green, blue, purple, brown, black, white), 0 for none.
+int noteMark(std::wstring_view note);
 // The text without the blanks round it (a CR too: a line of the notes, as their box gives them, ends in one).
 std::wstring_view trimmed(std::wstring_view s, const wchar_t* blanks = L" \t\r");
 // A note's lines sorted as file names sort (5.12): the lines [from, to) touches, or all when it is empty. `text`'s lines

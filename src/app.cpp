@@ -47,6 +47,10 @@ constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one p
 constexpr COLORREF kTabBar = RGB(227, 227, 227);       // the tab bars, and the tabs on them that are not current (5.2)
 constexpr COLORREF kTabText = RGB(96, 96, 96);         // their names: lighter than the current one's, still clear
 constexpr COLORREF kTabEdge = RGB(209, 209, 209);      // the current tab's outline
+// The dots of the notes' marks (noteMark's 1 to 9), near the colours of Windows' own circle emoji (5.12).
+constexpr COLORREF kNoteMarks[] = {RGB(232, 17, 35),  RGB(247, 99, 12), RGB(255, 185, 0),
+                                   RGB(16, 160, 16),  RGB(0, 120, 215), RGB(136, 84, 208),
+                                   RGB(142, 86, 46),  RGB(40, 40, 40),  RGB(255, 255, 255)};
 
 bool highContrastOn() {
     HIGHCONTRASTW hc{sizeof hc, 0, nullptr};
@@ -200,13 +204,25 @@ void paintTabs(HWND bar, HDC dc, bool toContent) {
         }
         wchar_t text[MAX_PATH]{};
         TCITEMW item{};
-        item.mask = TCIF_TEXT;
+        item.mask = TCIF_TEXT | TCIF_PARAM;
         item.pszText = text;
         item.cchTextMax = MAX_PATH;
         TabCtrl_GetItem(bar, i, &item);
         SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
         RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
         DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
+        if (size_t mark = size_t(item.lParam) - 1; toContent && mark < std::size(kNoteMarks)) {
+            // A note's mark: a dot after its number, in the room the blanks after it make (showNotesBar).
+            SIZE number{};
+            GetTextExtentPoint32W(dc, text, int(wcscspn(text, L" ")), &number);
+            int d = scale(7, dpi), x = words.left + number.cx + scale(3, dpi), y = (r.top + r.bottom - d) / 2;
+            SetDCBrushColor(dc, kNoteMarks[mark]);
+            SetDCPenColor(dc, hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);   // white shows on white too
+            HGDIOBJ brush = SelectObject(dc, GetStockObject(DC_BRUSH)), pen = SelectObject(dc, GetStockObject(DC_PEN));
+            Ellipse(dc, x, y, x + d, y + d);
+            SelectObject(dc, brush);
+            SelectObject(dc, pen);
+        }
     }
     SelectObject(dc, old);
 }
@@ -480,7 +496,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         serveNotes(notes_);
         // Over them a strip of tabs, a number for each note and "+" for a new one. The note shown last is shown again
         // (5.11), or the last there is.
-        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | TCS_TOOLTIPS | WS_CLIPCHILDREN, 0, ID_NOTESBAR);
+        notesBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | WS_CLIPCHILDREN, 0, ID_NOTESBAR);
         SetWindowSubclass(notesBar_, tabPaintProc, 2, 1);   // its current tab joined to the notes' white
         notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
@@ -617,7 +633,6 @@ void App::applyFont() {
     ReleaseDC(wnd_, dc);
     rowHeight_ = tm.tmHeight + scale(10, dpi_);
     tabHeight_ = tm.tmHeight + scale(12, dpi_);   // tab text plus the control's own padding
-    if (notesBar_) showNotesBar();   // the notes' names cut anew, to this font's width
 }
 
 // Explorer's white and light gray, or a high-contrast theme's own colours: the theme's text could be white,
@@ -1351,17 +1366,6 @@ LRESULT App::onNotify(NMHDR* nm) {
         return 0;
     }
     if (nm->hwndFrom == notesBar_ && nm->code == TCN_SELCHANGE) showNote(TabCtrl_GetCurSel(notesBar_));
-    // The mouse resting on a note's tab: its first line with text as the tooltip, cut at 60 characters (5.12).
-    if (nm->code == TTN_GETDISPINFOW && nm->hwndFrom && nm->hwndFrom == TabCtrl_GetToolTips(notesBar_)) {
-        auto* tip = reinterpret_cast<NMTTDISPINFOW*>(nm);
-        size_t i = nm->idFrom;
-        std::wstring line = i >= notePages_.size() ? L"New note"
-                            : noteName(i == size_t(notePage_) ? windowText(notes_) : notePages_[i].text);
-        if (line.empty()) line = L"Empty note";
-        if (line.size() > 60) line = line.substr(0, IS_HIGH_SURROGATE(line[59]) ? 59 : 60) + L"…";   // halves together
-        lstrcpynW(tip->szText, line.c_str(), int(std::size(tip->szText)));
-        tip->lpszText = tip->szText;
-    }
     return 0;
 }
 
@@ -2911,8 +2915,8 @@ void App::showNote(int note) {
     showNotesBar();
 }
 
-// Each note's tab is named by its first line, cut to 100 pixels, or numbered while it has none; "+" is last. Only a
-// name that changed is set, so the tabs stand still (5.12). A strip of another length is built anew, and not drawn
+// Each note's tab is its number, with its mark (noteMark) as a dot drawn after it (paintTabs); "+" is last. Only a tab
+// that changed is set, so the strip stands still (5.12). A strip of another length is built anew, and not drawn
 // meanwhile: it laid itself out again at each tab put in, and a file of 1000 notes held the window for 8 seconds.
 void App::showNotesBar() {
     int count = int(notePages_.size());
@@ -2922,25 +2926,21 @@ void App::showNotesBar() {
         TabCtrl_DeleteAllItems(notesBar_);
     }
     std::wstring shown = windowText(notes_);
-    HDC dc = GetDC(notesBar_);
-    HGDIOBJ old = SelectObject(dc, font_.get());
     for (int i = 0; i <= count; ++i) {
-        std::wstring name = i == count ? L"+" : noteName(i == notePage_ ? shown : notePages_[size_t(i)].text);
-        if (name.empty()) name = std::to_wstring(i + 1);
-        name = fitText(dc, name, scale(100, dpi_));
-        for (size_t at = 0; (at = name.find(L'&', at)) != name.npos; at += 2) name.insert(at, 1, L'&');   // one shows
-        wchar_t was[64] = {};
+        int mark = i == count ? 0 : noteMark(i == notePage_ ? shown : notePages_[size_t(i)].text);
+        // Blanks after the number make the tab wide enough for the dot: the control sizes each tab by its text.
+        std::wstring name = i == count ? L"+" : std::to_wstring(i + 1) + (mark ? L"    " : L"");
+        wchar_t was[16] = {};
         TCITEMW item{};
-        item.mask = TCIF_TEXT;
+        item.mask = TCIF_TEXT | TCIF_PARAM;
         item.pszText = was;
-        item.cchTextMax = 64;
-        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was) continue;
+        item.cchTextMax = 16;
+        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was && item.lParam == mark) continue;
         item.pszText = name.data();
+        item.lParam = mark;
         if (anew) TabCtrl_InsertItem(notesBar_, i, &item);
         else TabCtrl_SetItem(notesBar_, i, &item);
     }
-    SelectObject(dc, old);
-    ReleaseDC(notesBar_, dc);
     if (anew) {
         SendMessageW(notesBar_, WM_SETREDRAW, TRUE, 0);
         RedrawWindow(notesBar_, nullptr, nullptr, RDW_ERASE | RDW_INVALIDATE | RDW_ALLCHILDREN);   // its arrows too

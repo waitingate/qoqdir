@@ -1204,8 +1204,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                      MAKELPARAM((bar.left + bar.right) / 2, (bar.top + bar.bottom) / 2));
     };
     auto noteSeen = std::make_shared<std::wstring>();   // what a note showed on the way
-    add(L"a click on \"+\" over the notes shows a new one, empty and numbered 2, and the first, named by its first line, is "
-        L"saved before it (5.12)",
+    add(L"a click on \"+\" over the notes shows a new one, empty and numbered 2, and the first is saved before it (5.12)",
         [=, this] {
             SetFocus(notes_);
             selfTestType(L"milk");
@@ -1214,7 +1213,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             return *savedAtOnce && windowText(notes_).empty() && !SendMessageW(notes_, EM_CANUNDO, 0, 0) &&
-                   strip(2, 1) && label(0) == L"milk" && label(1) == L"2" && label(2) == L"+";
+                   strip(2, 1) && label(0) == L"1" && label(1) == L"2" && label(2) == L"+";
         });
     // Read on the strip itself, not drawn into a bitmap: the control asks for only the tabs again as another becomes
     // current, and the strip's foot under them kept the old current tab's white (5.2).
@@ -1242,7 +1241,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             wheelOnStrip(-WHEEL_DELTA);
         },
         [=, this] {
-            return *noteSeen == L"milk" && windowText(notes_) == L"tea" && strip(2, 1) && label(1) == L"tea" &&
+            return *noteSeen == L"milk" && windowText(notes_) == L"tea" && strip(2, 1) && label(1) == L"2" &&
                    notesFile() == "milk\ftea";
         });
     add(L"Ctrl+PgUp and Ctrl+PgDn in the notes show the note before and after, and past the last a new one (5.12)",
@@ -1267,21 +1266,45 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
             selfTestKey(VK_NEXT, true);
         },
-        [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"tea" && notesFile() == "tea"; });
-    auto namedAtOnce = std::make_shared<bool>(true);   // the tab took a name before the typing rested
-    add(L"a note's tab takes its first line as its name once the typing rests, an & in it shown as one (5.12)",
+        [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"1" && notesFile() == "tea"; });
+    // The strip drawn into a bitmap, as it paints itself: a pixel of the green dot somewhere in the first tab.
+    auto greenDot = [this] {
+        RECT tab{}, bar{};
+        TabCtrl_GetItemRect(notesBar_, 0, &tab);
+        GetClientRect(notesBar_, &bar);
+        HDC screen = GetDC(notesBar_), dc = CreateCompatibleDC(screen);
+        HBITMAP bmp = CreateCompatibleBitmap(screen, bar.right, bar.bottom);
+        ReleaseDC(notesBar_, screen);
+        HGDIOBJ old = SelectObject(dc, bmp);
+        SendMessageW(notesBar_, WM_PRINTCLIENT, WPARAM(dc), PRF_CLIENT);
+        bool found = false;   // down to the strip's foot, which the current tab reaches
+        for (int y = tab.top; y < bar.bottom && !found; ++y)
+            for (int x = tab.left; x < tab.right && !found; ++x) found = GetPixel(dc, x, y) == RGB(16, 160, 16);
+        SelectObject(dc, old);
+        DeleteObject(bmp);
+        DeleteDC(dc);
+        return found;
+    };
+    auto markedAtOnce = std::make_shared<bool>(true);   // the tab took the mark before the typing rested
+    add(L"a note whose first line starts with a green circle gets a green dot after its number once the typing rests "
+        L"(5.12)",
         [=, this] {
             SetFocus(notes_);
-            SendMessageW(notes_, EM_SETSEL, 3, 3);   // after "tea"
-            selfTestType(L" & pot");
-            *namedAtOnce = label(0) != L"tea";
+            SendMessageW(notes_, EM_SETSEL, 0, 0);   // before "tea"
+            selfTestType(L"\xD83D\xDFE2 ");
+            *markedAtOnce = label(0) != L"1" || greenDot();
         },
-        [=, this] { return !*namedAtOnce && label(0) == L"tea && pot" && notesFile() == "tea & pot"; });
+        [=, this] {
+            bool dot = greenDot();
+            selfTest_->note = L"tab \"" + label(0) + L"\", " + (dot ? L"a green dot" : L"no green dot") +
+                              (*markedAtOnce ? L" at once" : L"");
+            return !*markedAtOnce && label(0).starts_with(L"1 ") && dot && notesFile() == toUtf8(L"\xD83D\xDFE2 tea");
+        });
     auto notePlace = std::make_shared<std::pair<DWORD, LRESULT>>();   // a note's caret and first line in view, as left
     add(L"a note shown again has its caret and the lines in view where they were (5.12)",
         [=, this] {
-            std::wstring lines = std::wstring(70, L'x') + L"\r\n";   // a first line too long for a tooltip
-            for (int i = 2; i <= 80; ++i) lines += L"line " + std::to_wstring(i) + L"\r\n";
+            std::wstring lines;
+            for (int i = 1; i <= 80; ++i) lines += L"line " + std::to_wstring(i) + L"\r\n";
             SetWindowTextW(notes_, lines.c_str());
             SendMessageW(notes_, EM_SETSEL, 100, 100);
             SendMessageW(notes_, EM_LINESCROLL, 0, 40);
@@ -1297,24 +1320,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notePlace->first == 100 && notePlace->second >= 30 && caret == notePlace->first &&
                    SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0) == notePlace->second && strip(1, 0);
         });
-    auto tipOf = [this](int tab) {   // what the strip's tooltip says over a tab
-        NMTTDISPINFOW tip{};
-        tip.hdr = {TabCtrl_GetToolTips(notesBar_), UINT_PTR(tab), UINT(TTN_GETDISPINFOW)};
-        SendMessageW(wnd_, WM_NOTIFY, 0, LPARAM(&tip));
-        return std::wstring(tip.lpszText ? tip.lpszText : L"");
-    };
-    auto tips = std::make_shared<std::wstring>();
-    add(L"the mouse resting on a note's tab shows its first line, cut at 60 characters, and on \"+\" \"New note\" (5.12)",
-        [=, this] {
-            chooseNote(1);   // a second note, empty, and back
-            *tips = tipOf(0) + L"|" + tipOf(1) + L"|" + tipOf(2);
-            chooseNote(0);
-        },
-        [=, this] {
-            selfTest_->note = *tips;
-            return TabCtrl_GetToolTips(notesBar_) && *tips == std::wstring(60, L'x') + L"…|Empty note|New note" &&
-                   strip(1, 0) && label(0).size() < 60 && label(0).ends_with(L"…");   // its name cut shorter
-        });
+    add(L"(the mark gone with the first line)", nullptr, [=, this] { return label(0) == L"1" && !greenDot(); });
     add(L"a line of one note gets the variables set in another (5.12)",
         [=, this] {
             SetWindowTextW(notes_, (L"set on\r\npath here = " + dir + L"\r\nset off").c_str());

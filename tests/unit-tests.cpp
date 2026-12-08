@@ -744,10 +744,14 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinNotes({L"a", L"b c", L""}), L"a\fb c\f");
     CHECK_EQ(joinNotes({L"x\fy", L"z"}), L"x y\fz");
     CHECK(splitNotes(joinNotes({L"one\r\n", L"", L"three"})) == (std::vector<std::wstring>{L"one\r\n", L"", L"three"}));
-    // A note's name is its first line with text, blanks round it dropped; one with none has no name.
-    CHECK_EQ(noteName(L"\r\n \t\r\n  milk & tea \r\nlater"), L"milk & tea");
-    CHECK_EQ(noteName(L"tea"), L"tea");
-    CHECK_EQ(noteName(L" \r\n\t"), L"");
+    // A note's mark is the coloured circle its first line with text starts with; anything else is none.
+    CHECK(noteMark(L"\r\n \t\r\n  \xD83D\xDD34 milk\r\nlater") == 1);   // red, after blank lines
+    CHECK(noteMark(L"\xD83D\xDFE2") == 4);                                // green, alone
+    CHECK(noteMark(L"\x26AA tea") == 9);                                  // white, a character of one half
+    CHECK(noteMark(L"tea \xD83D\xDD34") == 0);                            // not at the start
+    CHECK(noteMark(L"\xD83D\xDE00 tea") == 0);                            // another emoji
+    CHECK(noteMark(L"\xD83D") == 0);                                      // half of one
+    CHECK(noteMark(L" \r\n\t") == 0);
     // A note's lines sorted as file names sort (5.12): as Explorer orders names, numbers in them by value and case
     // aside, blank lines last; Z to A the other way round, blank lines still last. Lines that sort alike keep their
     // order. Selected, only the lines the selection touches, whole.
