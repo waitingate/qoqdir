@@ -6805,6 +6805,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             if (at(dir) && exists(manyFiles)) deleteTree(manyFiles);
+            // Removed while a program started there was still ending (Windows Server ends them later), the folder stays
+            // in a listing until its last handle goes, and no notice comes then: it is read again until it is gone.
+            if (at(dir) && !exists(manyFiles) && listed(L"many files") && idle() && !refreshQueued_) refresh();
             bool gone = !exists(manyFiles) && !listed(L"many files");
             selfTest_->note = std::to_wstring(tabs_.size()) + L" tab(s)" + (at(dir) ? L"" : L", not at the test folder") +
                               (exists(manyFiles) ? L", the folder still there" : L"") +
