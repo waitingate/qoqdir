@@ -152,10 +152,15 @@ Com<IContextMenu3> g_menu3;
 
 // ---------------------------------------------------------------- icons and types
 
+// Asked once: the shell keeps one list for the process, and asking again took longer than drawing a row's icon.
 HIMAGELIST systemImageList() {
-    SHFILEINFOW sfi{};   // the list is the call's return value, not a field: the one use that fileInfo doesn't cover
-    return reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"x", FILE_ATTRIBUTE_NORMAL, &sfi, sizeof sfi,
-        SHGFI_USEFILEATTRIBUTES | SHGFI_SYSICONINDEX | SHGFI_SMALLICON));
+    static HIMAGELIST list = nullptr;   // the window's thread only
+    if (!list) {
+        SHFILEINFOW sfi{};   // the list is the call's return value, not a field: the one use that fileInfo doesn't cover
+        list = reinterpret_cast<HIMAGELIST>(SHGetFileInfoW(L"x", FILE_ATTRIBUTE_NORMAL, &sfi, sizeof sfi,
+            SHGFI_USEFILEATTRIBUTES | SHGFI_SYSICONINDEX | SHGFI_SMALLICON));
+    }
+    return list;
 }
 
 // uxtheme.dll is loaded here, not imported: Windows looks for an imported DLL next to the exe first, before
