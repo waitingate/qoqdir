@@ -4,7 +4,7 @@ A small, fast file explorer for Windows 10 and 11, with tabs, a folder tree and
 a detail list. A slow disk or a dead server never freezes its window. It is made
 to be started from Windows Terminal.
 
-It is one portable exe of about 700 KB, written in C++ and plain Win32: no
+It is one portable exe of about 500 KB, written in C++ and plain Win32: no
 runtime, no installer, and no network code (no updates, no telemetry).
 
 ![The Qoqdir window: tabs, a folder tree with bookmarks and the notes under it, and the file list with two files selected](docs/screenshot.png)
@@ -123,7 +123,7 @@ How fast, on an ordinary laptop with an SSD:
 - System32's 5,000 items are on screen 0.1 to 0.2 s after the start, with about
   30 MB of memory in use.
 
-Every change must pass a self-test of about 610 steps. It drives the real
+Every change must pass a self-test of about 740 steps. It drives the real
 program from inside, and has speed limits among its steps.
 
 Left out on purpose, to keep it small: thumbnails, previews, search across
@@ -237,7 +237,8 @@ Under the tree is a plain text board for whatever you want to keep at hand.
   where they are.
 - A path in the notes is only text, but it is one key away: Ctrl+Enter on a line
   does what typing that line in the address bar does, so a folder opens and a
-  command runs. You can also drag a line onto the address bar and press Enter.
+  command runs; so does Run this line on the right-click menu. You can also drag
+  a line onto the address bar and press Enter.
 - Right-click and choose Sort A to Z or Sort Z to A to sort the selected lines,
   or the whole note when nothing is selected. Lines are sorted as Explorer
   sorts file names, numbers in them by value (`file 9` before `file 10`), and

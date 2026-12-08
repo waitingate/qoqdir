@@ -236,6 +236,10 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   code 3, as an exception nothing caught did. Its exception runtime (with the
   type-name demangler, a second string type and winpthreads) stays out of the
   exe, some 230 KB. `_GLIBCXX_ASSERTIONS` and the signed overflow trap stay on.
+- No printf of MinGW's: a whole number goes into text through `digits()`
+  (`std::to_wstring` formats with MinGW's wide printf), and the crash log formats
+  with Windows' own (UCRT) through `formatTo`, as the C++ headers point
+  `snprintf` at MinGW's. Its two printfs and their number conversions were 37 KB.
 - Link only DLLs that Windows protects (its KnownDLLs list, or comctl32 through
   the manifest). Windows looks for any other imported DLL next to the exe first:
   load it at run time from System32, as `setTheme` does with uxtheme.dll.

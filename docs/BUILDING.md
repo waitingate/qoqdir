@@ -84,7 +84,7 @@ cmake -S . -B build -G Ninja      # once; Release unless told otherwise
 cmake --build build
 ```
 
-`qoqdir.exe` is statically linked: one file of about 700 KB, with no DLLs beside
+`qoqdir.exe` is statically linked: one file of about 500 KB, with no DLLs beside
 it. GCC's runtime checks are on, so a bad index or a signed integer overflow
 stops the program and writes the reason to `%TEMP%\qoqdir-crash.log` instead of
 running on with wrong data. A build to step through with `gdb` (it comes with
@@ -127,7 +127,7 @@ After building, it runs these in order and stops at the first failure:
 2. the command-line checks;
 3. the self-test, with the popup watch.
 
-It takes about five minutes, most of it the self-test.
+It takes three to four minutes, most of it the self-test.
 
 What each one is:
 
