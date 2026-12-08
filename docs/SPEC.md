@@ -360,6 +360,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   has the focused row while Windows shows its dotted focus frame (it hides it
   until a key is pressed). In a high-contrast theme the line takes the theme's
   gray text colour.
+- The file list's rows are drawn by Qoqdir, pixel for pixel as Windows draws
+  them: its theme's look for a selected, hovered or lit row, its icons, its
+  margins, kerning and "…" where a text is cut. Windows' own drawing laid
+  every cell's text out again at each paint, most of the cost of a page.
 - A line of that colour marks where the panels meet: one between the tree and
   the notes under it, and one between those two and the file list, each in the
   middle of the gap there. No line where a panel is hidden.
@@ -1704,7 +1708,12 @@ result:
     at its right end and no word; with text in it, no funnel. The list, drawn
     the same way, has a line under each row but the selected one, and none below
     the last row (5.2); with focus frames hidden, the focused row keeps its
-    line.
+    line. Its rows, drawn into a bitmap by Qoqdir and by Windows (a switch
+    makes Windows draw them), are the same pixel for pixel: plain, selected,
+    with the list unfocused, hovered, hovered and selected, with the focus
+    frame, lit by a drag, and cut with "…" in columns 40 to 85 pixels wide;
+    and so in a second list at 100% scaling (a window made as one that knows
+    no scaling), plain, selected and narrow.
 66. Shown by a tab switch, This PC gets its own change watch and the folder shown
     before loses its, with a refresh only its changes asked for: This PC loads
     once, and a file made in that folder reloads nothing. A drive that comes

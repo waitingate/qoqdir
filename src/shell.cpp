@@ -167,6 +167,26 @@ void setTheme(HWND control, const wchar_t* app, const wchar_t* classes) {
     if (set) set(control, app, classes);
 }
 
+// Opened for each part: the control's own theme handle is no window's (GetWindowTheme gives none), and only the few hot
+// or selected rows of a paint ask.
+bool drawThemePart(HWND control, const wchar_t* classes, HDC dc, int part, int state, const RECT& r) {
+    static HANDLE(WINAPI * open)(HWND, LPCWSTR) = nullptr;   // loaded once, as setTheme loads uxtheme.dll
+    static HRESULT(WINAPI * draw)(HANDLE, HDC, int, int, const RECT*, const RECT*) = nullptr;
+    static HRESULT(WINAPI * close)(HANDLE) = nullptr;
+    if (!close) {
+        HMODULE ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        auto get = [ux](const char* name) { return reinterpret_cast<void (*)()>(ux ? GetProcAddress(ux, name) : nullptr); };
+        open = reinterpret_cast<decltype(open)>(get("OpenThemeData"));
+        draw = reinterpret_cast<decltype(draw)>(get("DrawThemeBackground"));
+        close = reinterpret_cast<decltype(close)>(get("CloseThemeData"));
+        if (!open || !draw || !close) return false;
+    }
+    HANDLE theme = open(control, classes);   // the control's theme (SetWindowTheme's), or none in high contrast
+    bool drawn = theme && SUCCEEDED(draw(theme, dc, part, state, &r, nullptr));
+    if (theme) close(theme);
+    return drawn;
+}
+
 namespace {
 struct TypeInfo {
     int icon = 0;

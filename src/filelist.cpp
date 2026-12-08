@@ -3,6 +3,7 @@
 
 #include "shell.h"
 
+#include <vsstyle.h>
 #include <windowsx.h>
 
 #include <algorithm>
@@ -366,6 +367,108 @@ std::optional<std::wstring> FileList::dropFolder(const POINT* screenPt, const st
     return dropFolder_;
 }
 
+// ---------------------------------------------------------------- drawing
+
+// The rows are drawn here, not by Windows, whose own drawing laid out each cell's text with DrawText: most of a painted
+// page. As Windows draws them: its theme's part for a selected, hot or lit row, its icons, "…" where a text is cut.
+void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
+    int row = int(cd.nmcd.dwItemSpec);
+    const Item& it = at(row);
+    HDC dc = cd.nmcd.hdc;
+    UINT state = cd.nmcd.uItemState;
+    bool marked = ListView_GetItemState(lv_, row, LVIS_SELECTED) || row == litRow(), hot = state & CDIS_HOT;
+    bool focused = GetFocus() == lv_;
+    RECT bounds{};
+    ListView_GetItemRect(lv_, row, &bounds, LVIR_BOUNDS);
+    int look = marked ? (hot ? LISS_HOTSELECTED : focused ? LISS_SELECTED : LISS_SELECTEDNOTFOCUS) : hot ? LISS_HOT : 0;
+    bool plain = look && !drawThemePart(lv_, L"ListView", dc, LVP_LISTITEM, look, bounds);   // none: high contrast
+    // There Windows' classic colours: the highlight while the list has the focus, else the buttons' (a selection kept
+    // in sight, LVS_SHOWSELALWAYS).
+    int fill = focused ? COLOR_HIGHLIGHT : COLOR_BTNFACE;
+    if (plain && marked) FillRect(dc, &bounds, GetSysColorBrush(fill));
+    RECT icon{};
+    ListView_GetSubItemRect(lv_, row, 0, LVIR_ICON, &icon);
+    int cx = 0, cy = 0;
+    ImageList_GetIconSize(systemImageList(), &cx, &cy);
+    ImageList_Draw(systemImageList(), iconOf(it), dc, icon.left + (icon.right - icon.left - cx) / 2,
+                   icon.top + (icon.bottom - icon.top - cy) / 2, ILD_TRANSPARENT);
+    if (hasOwnIcon(it)) wantIcon(it.name);   // a drawn row asks for its own icon, as Windows' request for it did
+    SetBkMode(dc, TRANSPARENT);
+    SetTextColor(dc, !plain || !marked ? ListView_GetTextColor(lv_)
+                     : GetSysColor(focused ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
+    // Windows' own margins round a cell's text, as measured against its drawing at 100% and 150% (the same pixels at
+    // both): two of the system's borders and two of its edges, in these sums.
+    UINT dpi = GetDpiForWindow(lv_);
+    int border = 2 * GetSystemMetricsForDpi(SM_CXBORDER, dpi), edge = 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi);
+    for (int col = 0; col < kColumnCount; ++col) {
+        RECT r{};
+        ListView_GetSubItemRect(lv_, row, col, LVIR_LABEL, &r);
+        r.left += col ? edge + border : border;
+        r.right -= col ? edge + 2 * border : edge;
+        if (r.right <= r.left) continue;   // a column too narrow for any text, as Windows draws it
+        std::wstring text = col == 0 ? it.shown()
+                            : col == 1 ? formatTime(it.modified)
+                            : col == 2 ? it.typeText()
+                            : it.isDir() ? L"" : formatSize(it.size);
+        // DrawText lays a text out, and cuts it with "…": done for every cell, that was most of Windows' cost. Here a
+        // text that one measure finds fits, with no character that needs shaping (from U+0300 on: combining marks,
+        // scripts written right to left...), goes straight to ExtTextOut, its kerned pairs (the font's, found by
+        // kernedPairs) spaced by GetCharacterPlacement as DrawText would. Any other is DrawText's, as Windows draws it.
+        int fit = 0;
+        SIZE size{};
+        GetTextExtentExPointW(dc, text.c_str(), int(text.size()), r.right - r.left, &fit, nullptr, &size);
+        bool fits = fit == int(text.size());
+        if (fits && std::all_of(text.begin(), text.end(), [](wchar_t c) { return c < 0x300; })) {
+            std::vector<int> advances;
+            if (kernedPairs(dc, text)) {
+                advances.resize(text.size());
+                GCP_RESULTSW gcp{};
+                gcp.lStructSize = sizeof gcp;
+                gcp.lpDx = advances.data();
+                gcp.nGlyphs = UINT(text.size());
+                size.cx = LOWORD(GetCharacterPlacementW(dc, text.c_str(), int(text.size()), 0, &gcp, GCP_USEKERNING));
+            }
+            int x = col == 3 ? r.right - size.cx : r.left;   // sizes at the right, so their digits line up
+            ExtTextOutW(dc, x, r.top + (r.bottom - r.top - size.cy) / 2, ETO_CLIPPED, &r, text.c_str(), UINT(text.size()),
+                        advances.empty() ? nullptr : advances.data());
+        } else {
+            DrawTextW(dc, text.c_str(), int(text.size()), &r,
+                      DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | (fits ? 0 : DT_END_ELLIPSIS) | (col == 3 ? DT_RIGHT : 0));
+        }
+    }
+    // The focus frame only while keyboard cues show (Windows hides them until a key is pressed), a pixel inside the row.
+    bool focusFrame = (state & CDIS_FOCUS) && (state & CDIS_SHOWKEYBOARDCUES);
+    if (focusFrame) {
+        RECT frame = bounds;
+        InflateRect(&frame, -1, -1);
+        DrawFocusRect(dc, &frame);
+    }
+    // A pale line under it, so the eye can follow it across the columns (5.2): not under a selected, hot, lit or framed
+    // row, which its own look marks. Rows that aren't there get none.
+    if (lineColor_ != CLR_NONE && !look && !focusFrame) {
+        RECT line{bounds.left, bounds.bottom - 1, bounds.right, bounds.bottom};
+        SetDCBrushColor(dc, lineColor_);
+        FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+    }
+}
+
+// The font's pairs are read once for each font the rows are drawn in. One of another size, in the same face, kerns the
+// same pairs, give or take some by no pixel: a handle that a new font took over from an old one does no harm.
+bool FileList::kernedPairs(HDC dc, const std::wstring& text) {
+    if (HGDIOBJ font = GetCurrentObject(dc, OBJ_FONT); font != kernFont_) {
+        kernFont_ = font;
+        std::vector<KERNINGPAIR> pairs(GetKerningPairsW(dc, 0, nullptr));
+        if (!pairs.empty()) pairs.resize(GetKerningPairsW(dc, DWORD(pairs.size()), pairs.data()));
+        kerns_.clear();
+        for (const KERNINGPAIR& p : pairs)
+            if (p.iKernAmount) kerns_.push_back(uint32_t(p.wFirst) << 16 | p.wSecond);
+        std::sort(kerns_.begin(), kerns_.end());
+    }
+    for (size_t i = 1; i < text.size(); ++i)
+        if (std::binary_search(kerns_.begin(), kerns_.end(), uint32_t(text[i - 1]) << 16 | text[i])) return true;
+    return false;
+}
+
 // ---------------------------------------------------------------- notifications
 
 bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
@@ -413,28 +516,13 @@ bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
         *result = FALSE;
         return true;
     }
-    case NM_CUSTOMDRAW: {
-        // A pale line under each row, so the eye can follow it across the columns (5.2), drawn once the row is: not
-        // under a selected, focused or hot row, or one a drag lights up, whose own frame marks it. Rows that aren't
-        // there get none. The focused row has its frame only while keyboard cues show: Windows hides them until a
-        // key is pressed.
+    case NM_CUSTOMDRAW: {   // each row drawn here, all of it (drawRow)
         auto* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(nm);
         *result = CDRF_DODEFAULT;
         if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) *result = CDRF_NOTIFYITEMDRAW;
-        if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT) *result = CDRF_NOTIFYPOSTPAINT;
-        if (cd->nmcd.dwDrawStage == CDDS_ITEMPOSTPAINT && lineColor_ != CLR_NONE) {
-            int row = int(cd->nmcd.dwItemSpec);
-            UINT state = cd->nmcd.uItemState;
-            bool focusFrame = (state & CDIS_FOCUS) && (state & CDIS_SHOWKEYBOARDCUES);
-            bool framed = focusFrame || (state & CDIS_HOT) || ListView_GetItemState(lv_, row, LVIS_SELECTED) ||
-                          row == litRow();
-            RECT r{};
-            if (!framed && ListView_GetItemRect(lv_, row, &r, LVIR_BOUNDS)) {
-                r.top = r.bottom - 1;
-                COLORREF old = SetDCBrushColor(cd->nmcd.hdc, lineColor_);
-                FillRect(cd->nmcd.hdc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-                SetDCBrushColor(cd->nmcd.hdc, old);
-            }
+        if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && !windowsDraws && int(cd->nmcd.dwItemSpec) < count()) {
+            drawRow(*cd);
+            *result = CDRF_SKIPDEFAULT;
         }
         return true;
     }

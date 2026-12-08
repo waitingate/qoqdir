@@ -16,6 +16,9 @@ Pidl pidlFromPath(const std::wstring& path);
 
 HIMAGELIST systemImageList();                          // small icons, shared by the whole process
 void setTheme(HWND control, const wchar_t* app, const wchar_t* classes);   // as SetWindowTheme; ("", ""): plain
+// A part of the control's theme for those classes ("ListView") drawn, as DrawThemeBackground draws it; false where it
+// has none (high contrast).
+bool drawThemePart(HWND control, const wchar_t* classes, HDC dc, int part, int state, const RECT& r);
 int typeIcon(const Item& it);                          // its type's icon; UI thread only, never touches the disk
 bool typeAsked(const Item& it);                        // the UI thread asked about its type itself (self-test)
 

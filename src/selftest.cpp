@@ -740,6 +740,113 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(others) + L" other row(s) lined";
             return lined.size() == 6 && *subRow >= 0 && !lined[size_t(*subRow)] && others >= 4 && !below;
         });
+    // The rows are drawn here, not by Windows (drawRow), and must look as Windows draws them: each state drawn into a
+    // bitmap both ways, and compared pixel for pixel. Also at 100% scaling, in a second list in a window of its own made
+    // as one that knows no scaling. The lines under the rows are drawRow's alone, and checked apart (below).
+    auto rowsAsWindows = std::make_shared<bool>(false);
+    add(L"the rows drawn here are pixel for pixel what Windows draws: plain, selected, with the list unfocused, hot, "
+        L"hot and selected, framed, lit by a drag, and cut with \"…\" in narrow columns; also at 100% scaling (5.2)",
+        [=, this] {
+            FileList* shown = &list_;
+            std::wstring report;
+            bool same = true;
+            auto drawn = [&](bool windows) {   // the list drawn into a bitmap, Windows drawing its rows or not
+                shown->windowsDraws = windows;
+                Canvas c(shown->hwnd());
+                c.print();
+                shown->windowsDraws = false;
+                BITMAPINFO bi{};
+                bi.bmiHeader = {sizeof bi.bmiHeader, c.rc.right, -c.rc.bottom, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+                std::vector<DWORD> px(size_t(c.rc.right) * size_t(c.rc.bottom));
+                GetDIBits(c.dc, c.bitmap, 0, UINT(c.rc.bottom), px.data(), &bi, DIB_RGB_COLORS);
+                return px;
+            };
+            auto compare = [&](const std::wstring& state) {
+                std::vector<DWORD> own = drawn(false), windows = drawn(true);
+                size_t differ = 0;
+                for (size_t i = 0; i < own.size() && i < windows.size(); ++i) differ += own[i] != windows[i];
+                if (differ || own.size() != windows.size()) {
+                    same = false;
+                    report += L" " + state + L" " + std::to_wstring(differ) + L" px";
+                }
+            };
+            HWND lv = list_.hwnd();
+            COLORREF lines = list_.lineColor();
+            list_.setLineColor(CLR_NONE);
+            LRESULT cuesWere = SendMessageW(lv, WM_QUERYUISTATE, 0, 0);
+            SetFocus(lv);
+            SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEFOCUS), 0);
+            list_.select({}, L"");
+            compare(L"plain");
+            list_.select({L"sub"}, L"sub");
+            compare(L"selected");
+            SetFocus(address_);
+            compare(L"unfocused");
+            SetFocus(lv);
+            ListView_SetHotItem(lv, 1);
+            compare(L"hot");
+            ListView_SetHotItem(lv, 0);
+            compare(L"hot-selected");
+            ListView_SetHotItem(lv, -1);
+            SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
+            int sub = list_.select({}, L"sub");
+            compare(L"framed");
+            RECT r{};
+            ListView_GetItemRect(lv, sub, &r, LVIR_LABEL);
+            POINT over{(r.left + r.right) / 2, (r.top + r.bottom) / 2};
+            ClientToScreen(lv, &over);
+            list_.dropFolder(&over, {});   // as a drag over "sub" lights it up
+            compare(L"lit");
+            list_.dropFolder(nullptr, {});
+            std::vector<int> widths = list_.columnWidths();
+            for (int narrow : {40, 55, 70, 85}) {
+                list_.setColumnWidths({narrow, narrow, narrow, narrow / 2});
+                compare(L"narrow " + std::to_wstring(narrow));
+            }
+            list_.setColumnWidths(widths);
+            SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM((cuesWere & UISF_HIDEFOCUS) ? UIS_SET : UIS_CLEAR, UISF_HIDEFOCUS),
+                         0);
+            list_.setLineColor(lines);
+            // At 100%: the second list's notices go to its own onNotify, as the window's go to list_'s.
+            DPI_AWARENESS_CONTEXT was = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+            HWND host = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 900, 400, nullptr, nullptr,
+                                        GetModuleHandleW(nullptr), nullptr);
+            static FileList* notified = nullptr;
+            FileList other;
+            notified = &other;
+            SetWindowSubclass(
+                host,
+                [](HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) -> LRESULT {
+                    LRESULT result = 0;
+                    if (msg == WM_NOTIFY && notified && notified->onNotify(reinterpret_cast<NMHDR*>(lp), &result))
+                        return result;
+                    return DefSubclassProc(h, msg, wp, lp);
+                },
+                1, 0);
+            other.create(host, 1, 0, 0);
+            SetThreadDpiAwarenessContext(was);
+            MoveWindow(other.hwnd(), 0, 0, 900, 400, FALSE);
+            Listing copy;
+            copy.path = list_.dir();
+            for (int i = 0; i < list_.count(); ++i) copy.items.push_back(list_.at(i));
+            other.setListing(std::move(copy));
+            other.setColumnWidths({200, 140, 120, 80});
+            shown = &other;
+            UINT dpi = GetDpiForWindow(other.hwnd());
+            std::wstring at100 = L"at " + std::to_wstring(dpi) + L" dpi";
+            compare(at100);
+            other.select({L"sub"}, L"sub");
+            compare(at100 + L", selected");
+            for (int narrow : {30, 40, 50, 60}) {
+                other.setColumnWidths({narrow, narrow, narrow, narrow / 2});
+                compare(at100 + L", narrow " + std::to_wstring(narrow));
+            }
+            notified = nullptr;
+            DestroyWindow(host);
+            *rowsAsWindows = same && dpi == 96;
+            selfTest_->note = same ? L"all the same" : L"differ:" + report;
+        },
+        [=] { return *rowsAsWindows; });
     // Windows hides the focus frame until a key is pressed (the window's UI state says so): the focused row then has
     // no frame, so it keeps its line (5.2).
     auto cues = std::make_shared<LRESULT>(0);

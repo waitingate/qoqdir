@@ -78,8 +78,12 @@ public:
 
     // Handles display-only notifications. Returns false for ones the app must handle.
     bool onNotify(NMHDR* nm, LRESULT* result);
+    // Windows draws the rows, as it would without drawRow: the self-test compares the two, pixel for pixel.
+    bool windowsDraws = false;
 
 private:
+    void drawRow(const NMLVCUSTOMDRAW& cd);   // a row as Windows would draw it, cheaper
+    bool kernedPairs(HDC dc, const std::wstring& text);   // whether it holds two letters the DC's font kerns
     void update(bool keepSelection, const std::function<void()>& change);
     void showSortArrow();
     int iconOf(const Item& it) const;   // its own icon if read by now, else its type's
@@ -106,6 +110,8 @@ private:
     SortKey key_ = SortKey::Name;
     bool asc_ = true;
     COLORREF lineColor_ = CLR_NONE;   // the line under each row (setLineColor)
+    HGDIOBJ kernFont_ = nullptr;      // the font the rows were last drawn in, and the pairs it kerns (first << 16 | second)
+    std::vector<uint32_t> kerns_;
     int overRow_ = -1;                         // the row a drag is over (dropFolder), or -1
     std::optional<std::wstring> dropFolder_;   // ...the folder it takes the drop into, if any
     bool dropLit_ = false;                     // ...and whether it lights up: not for one the files are in
