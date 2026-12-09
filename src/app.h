@@ -114,6 +114,7 @@ private:
     void layout();
     void drawLines(HDC dc);   // a pale line in each gap between the tree, the notes and the list (5.2)
     void showTree(bool show);
+    void showIcons(bool icons);
 
     // Messages
     LRESULT onMessage(UINT msg, WPARAM wp, LPARAM lp);
@@ -269,6 +270,7 @@ private:
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
 
     HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, home_ = nullptr,
+         view_ = nullptr,   // icons or details (5.2)
          address_ = nullptr, filter_ = nullptr, tabBar_ = nullptr, plus_ = nullptr, status_ = nullptr, tips_ = nullptr,
          lastFocus_ = nullptr;
     FileList list_;

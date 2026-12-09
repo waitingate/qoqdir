@@ -3,6 +3,7 @@
 
 #include "shell.h"
 
+#include <commoncontrols.h>
 #include <vsstyle.h>
 #include <windowsx.h>
 
@@ -291,10 +292,19 @@ void FileList::selectAll() {
     ListView_SetItemState(lv_, -1, LVIS_SELECTED, LVIS_SELECTED);
 }
 
-int FileList::topRow() const { return ListView_GetTopIndex(lv_); }
+int FileList::topRow() const {
+    if (!icons_) return ListView_GetTopIndex(lv_);
+    POINT origin{};
+    ListView_GetOrigin(lv_, &origin);
+    return origin.y;
+}
 
 void FileList::scrollToRow(int row) {
     if (row < 0 || count() == 0) return;
+    if (icons_) {
+        ListView_Scroll(lv_, 0, row - topRow());
+        return;
+    }
     RECT r{};
     if (!ListView_GetItemRect(lv_, 0, &r, LVIR_BOUNDS)) return;
     ListView_Scroll(lv_, 0, (row - topRow()) * (r.bottom - r.top));
@@ -302,6 +312,17 @@ void FileList::scrollToRow(int row) {
 
 void FileList::ensureVisible(int row) {
     if (row >= 0 && row < count()) ListView_EnsureVisible(lv_, row, FALSE);
+}
+
+void FileList::showIcons(bool icons) {
+    // Windows' own large list, asked for once: an icon has the same number in it as in the small one the rows use.
+    IImageList* large = nullptr;
+    if (icons && !ListView_GetImageList(lv_, LVSIL_NORMAL) &&
+        SUCCEEDED(SHGetImageList(SHIL_EXTRALARGE, __uuidof(IImageList), reinterpret_cast<void**>(&large))))
+        ListView_SetImageList(lv_, reinterpret_cast<HIMAGELIST>(large), LVSIL_NORMAL);
+    icons_ = icons;
+    ListView_SetView(lv_, icons ? LV_VIEW_ICON : LV_VIEW_DETAILS);
+    ensureVisible(focused());
 }
 
 // ---------------------------------------------------------------- renaming and columns
@@ -536,10 +557,10 @@ bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
         *result = FALSE;
         return true;
     }
-    case NM_CUSTOMDRAW: {   // each row drawn here, all of it (drawRow)
+    case NM_CUSTOMDRAW: {   // each row drawn here, all of it (drawRow); icons as Windows draws them
         auto* cd = reinterpret_cast<NMLVCUSTOMDRAW*>(nm);
         *result = CDRF_DODEFAULT;
-        if (cd->nmcd.dwDrawStage == CDDS_PREPAINT) {
+        if (cd->nmcd.dwDrawStage == CDDS_PREPAINT && !icons_) {
             *result = CDRF_NOTIFYITEMDRAW;
             firstRow_ = -1;   // the rows and columns may have moved since the last paint
         }

@@ -47,7 +47,7 @@ HANDLE g_iconsMade = nullptr;
 
 // The rest of Explorer's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
-constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each row of the list: there, but quiet (5.2)
+constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each row of the list: there, but quiet (5.4)
 constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
 constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
 
@@ -210,11 +210,12 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     home_ = make(L"BUTTON", L"\uE80F", BS_PUSHBUTTON, 0, ID_HOME);   // the house
     address_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_ADDRESS);
     filter_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_FILTER);
+    view_ = make(L"BUTTON", L"\uE8A9", BS_PUSHBUTTON, 0, ID_VIEW);   // a grid: a press shows icons (showIcons)
     // Windows' tabs, drawn here (paintTabs), all one width (showTabs).
     tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | WS_CLIPCHILDREN, 0, ID_TABS);
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
     // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
-    for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) setTheme(b, nullptr, L"Toolbar");
+    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, plus_}) setTheme(b, nullptr, L"Toolbar");
     SetWindowSubclass(plus_, opaqueProc, 1, 0);   // it can be in the title bar
     // Bookmarks are shortcuts in a folder next to the exe (in a self-test: in the test folder).
     std::wstring bookmarks = joinPath(cmd.selfTest ? cmd.folders.at(0) : parentPath(exe), L"Bookmarks");
@@ -252,7 +253,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
                      reinterpret_cast<void**>(names.put()));
     const std::pair<HWND, const wchar_t*> named[] = {{back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"},
                                                       {up_, L"Up (Backspace)"}, {refresh_, L"Refresh (F5)"},
-                                                      {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"}};
+                                                      {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"},
+                                                      {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"}};
     for (auto [h, text] : named) {
         TTTOOLINFOW ti{};
         ti.cbSize = sizeof ti;
@@ -356,7 +358,7 @@ void App::applyFont() {
     Font arrows(CreateFontIndirectW(&icons));
     for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notesBar_, notes_, status_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
-    for (HWND h : {back_, forward_, up_, refresh_, home_})
+    for (HWND h : {back_, forward_, up_, refresh_, home_, view_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
     // A little air beside the notes' text, set after the font: a new font puts an edit box's margins back.
     SendMessageW(notes_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(scale(6, dpi_), scale(6, dpi_)));
@@ -430,8 +432,10 @@ void App::layout() {
         x += btn + gap;
     }
     x += pad;
-    place(address_, x, y, w - x - pad - filterW - pad, rowHeight_);
-    place(filter_, w - pad - filterW, y, filterW, rowHeight_);
+    int viewX = w - pad - btn, filterX = viewX - pad - filterW;   // the view button at the right end
+    place(address_, x, y, filterX - pad - x, rowHeight_);
+    place(filter_, filterX, y, filterW, rowHeight_);
+    place(view_, viewX, y, btn, rowHeight_);
     y += rowHeight_ + pad;
 
     int splitW = scale(kSplitterWidth, dpi_);
@@ -495,6 +499,15 @@ void App::showTree(bool show) {
     ShowWindow(tree_.hwnd(), show ? SW_SHOWNA : SW_HIDE);
     for (HWND h : {notesBar_, notes_}) ShowWindow(h, notesVisible() ? SW_SHOWNA : SW_HIDE);
     layout();
+}
+
+// Icons or details (5.4), with the button showing the other. A tab's kept scroll place is in rows or in pixels, as the
+// view was: it goes, and the tab shows its focused item instead.
+void App::showIcons(bool icons) {
+    if (icons == list_.icons()) return;
+    list_.showIcons(icons);
+    for (Tab& t : tabs_) t.view.top = -1;
+    SetWindowTextW(view_, icons ? L"\uE8FD" : L"\uE8A9");   // a list, or a grid
 }
 
 // ---------------------------------------------------------------- messages
@@ -584,7 +597,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(wnd_, &ps);
         drawLines(dc);
-        RECT row{}, rc{};   // the tab row goes on behind "+" in the bar's colour (5.2)
+        RECT row{}, rc{};   // the tab row goes on behind "+" in the bar's colour (5.4)
         GetWindowRect(tabBar_, &row);
         MapWindowPoints(nullptr, wnd_, reinterpret_cast<POINT*>(&row), 2);
         GetClientRect(wnd_, &rc);
@@ -595,8 +608,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SYSCOLORCHANGE:   // e.g. a high-contrast theme came or went: the controls hear of it only from here
-        for (HWND h : {back_, forward_, up_, refresh_, home_, address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notes_,
-                       status_})
+        for (HWND h : {back_, forward_, up_, refresh_, home_, view_, address_, filter_, tabBar_, plus_, tree_.hwnd(),
+                       list_.hwnd(), notes_, status_})
             SendMessageW(h, WM_SYSCOLORCHANGE, wp, lp);
         applyColors(highContrastOn());
         applyFrame();   // a high-contrast theme takes the tabs out of the title bar, and gives them back
@@ -652,6 +665,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (id == ID_UP) goUp();
         if (id == ID_REFRESH) refreshAll();
         if (id == ID_HOME) goHome();
+        if (id == ID_VIEW) showIcons(!list_.icons());
         if (id == ID_PLUS) newTab(home(), true);
         focusList();
         return 0;
@@ -1028,7 +1042,7 @@ LRESULT App::onNotify(NMHDR* nm) {
     }
     // Under the mouse a button is the blue Windows' toolbars show pressed, framed, and pressed a deeper one: the
     // theme's own hover blue hardly shows on the gray (5.1). A high-contrast theme keeps its own look.
-    for (HWND b : {back_, forward_, up_, refresh_, home_, plus_}) {
+    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, plus_}) {
         auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(nm);
         if (nm->hwndFrom != b || nm->code != NM_CUSTOMDRAW || cd->dwDrawStage != CDDS_PREPAINT ||
             !(cd->uItemState & CDIS_HOT) || highContrastOn())
@@ -1208,6 +1222,11 @@ bool App::onKey(const Key& key) {
     if (ctrl && k == 'S') { saveTabs(); return true; }
     if (ctrl && k == 'O') { openSavedTabs(); return true; }
     if (ctrl && k == VK_TAB) { switchTab((active_ + (shift ? tabCount - 1 : 1)) % tabCount); return true; }
+    if (ctrl && shift && (k == '3' || k == '6')) {   // Explorer's keys for medium icons and for details (5.4)
+        showIcons(k == '3');
+        setMessage(k == '3' ? L"Icons; Ctrl+Shift+6 shows details" : L"Details; Ctrl+Shift+3 shows icons");
+        return true;
+    }
     if (ctrl && k >= '1' && k <= '9') { switchTab(k == '9' ? tabCount - 1 : std::min(int(k - '1'), tabCount - 1)); return true; }
     if (ctrl && shift && (k == VK_PRIOR || k == VK_NEXT)) { moveTab(active_ + (k == VK_NEXT ? 1 : -1)); return true; }
     if (ctrl && focus == notes_ && (k == VK_PRIOR || k == VK_NEXT)) {   // the note before or after (5.12)

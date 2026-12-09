@@ -41,6 +41,7 @@ const wchar_t kKeys[] =
     L"\n"
     L"Files\n"
     L"  Show or hide hidden files: Ctrl+H\n"
+    L"  Icons or details: Ctrl+Shift+3 or Ctrl+Shift+6\n"
     L"  New folder: Ctrl+Shift+N\n"
     L"  Rename: F2\n"
     L"  Delete: Delete (to the Recycle Bin)\n"

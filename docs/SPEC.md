@@ -281,8 +281,9 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
    opens a new tab.
 2. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's own icons,
    from Windows' icon font, as tall as the text; Refresh does what F5 does), the
-   address bar (it stretches), and the filter box, 120 pixels wide at 100%
-   scaling. The buttons are flat, as in Windows' toolbars: the icon alone on the
+   address bar (it stretches), the filter box, 120 pixels wide at 100%
+   scaling, and at the right end the view button, icons or details (5.4). The
+   buttons are flat, as in Windows' toolbars: the icon alone on the
    window's gray. Under the mouse a button is a clear light blue in a deeper
    blue frame, and pressed all the deeper blue: the blues Windows' toolbars show
    pressed, as their own pale hover blue hardly shows on the gray (a
@@ -303,7 +304,7 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
 The window title is the folder's name alone (`This PC` for This PC), as in
 Explorer; the window's icon says which program it is. Both show on the taskbar
 and in Alt+Tab, and with the tabs in the title bar there only.
-Back, Forward and Up are disabled when they can't do anything. Each of the five
+Back, Forward and Up are disabled when they can't do anything. Each of the six
 buttons, and the filter box, has a tooltip that names it with its key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same as its name.
 
@@ -425,6 +426,14 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   shortcuts, icon files) a moment later, read for the rows on screen, a
   screenful at a time as the list scrolls (4.7); a refresh keeps the icons it
   has while it reads them again. Folders come before files.
+- Icon view: the same items as Windows' 48-pixel icons in a grid, each with
+  its name under it, as Windows draws them (no pictures of the files' content,
+  6). Ctrl+Shift+3 shows it and Ctrl+Shift+6 the details again, as in
+  Explorer; the view button at the toolbar's right end switches between the
+  two, showing a grid for icons and a list for details. The view is the
+  window's, for every tab, and saved (5.11). The icons keep the sort the
+  details had (they have no header to click). A refresh keeps the scroll
+  place; a tab kept in the other view shows its focused item instead.
 - A name that ends in a period or a blank (`data.`, as WSL can make one) is
   listed and opens as itself, read with `\\?\` in front (a plain path drops that
   end); typed as a subfolder's name, or a name or `.` typed in such a folder,
@@ -666,6 +675,7 @@ Anywhere in the window:
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree (5.5) |
 | Ctrl+M | show or hide the notes (5.12) |
+| Ctrl+Shift+3 / Ctrl+Shift+6 | icons / details in the file list (5.4) |
 | Ctrl+` | a terminal in the folder shown (5.3) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
 | Alt+Home | the Home folder (5.1) |
@@ -765,7 +775,7 @@ Saved when the window closes or Windows shuts down, and loaded at start:
 - tree width, the notes' height, and whether the tree and the notes are shown;
 - the note shown (`NotesPage`, from 1; past the last note, the last, 5.12);
 - column widths (stored independent of DPI);
-- sort column and direction;
+- sort column and direction, and whether the list shows icons (`IconView`);
 - show hidden files;
 - Home (`Home=`, 5.1), when one was chosen: written as it is chosen, not as the
   window closes. Before the first one is written, a file in the system's code
@@ -1246,7 +1256,10 @@ result:
 43. In the 10,000-file folder, a scroll of 5 rows the program asks for (a tab's
     place) takes under 25 ms, not the glide's 50. Scrolled down: a file added while
     the window is minimized is listed, and restored, the list is scrolled
-    where it was.
+    where it was. Ctrl+Shift+3 shows the icons, drawn by Windows from its large
+    icon list, the focused file still focused and the button showing a list;
+    scrolled, a refresh keeps the place. The button goes to the details, drawn
+    here again, and back; Ctrl+Shift+6 shows the details, the button a grid.
 44. With three tabs, a press on the first tab that slips just into the next
     moves nothing; pressing `sub` makes it current at once, and dragging it to
     the end or the start of the bar moves it there.
@@ -1376,7 +1389,7 @@ result:
     shortcut (`logs (2).lnk`); a bookmark that can't be written leaves no file
     and says so. A drag held over This PC in the tree is refused: only a folder
     on this PC takes a drop.
-65. The five toolbar buttons and the filter box have the tooltips and accessible
+65. The six toolbar buttons and the filter box have the tooltips and accessible
     names of 5.1. The buttons and "+" are flat: at a corner the gray behind
     them. Told by a drawing notice the mouse is over Back, the window draws it
     204, 232, 255 in a frame of 153, 209, 255, pressed all 153, 209, 255; with
@@ -1540,7 +1553,8 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
   starts without the tree and saves that again. With three notes and
   `NotesPage=2` it starts on the second note and keeps `NotesPage=2`. It saves
   `AskNotes=1` at first and keeps `AskNotes=0`, and writes neither over one
-  written while it was open.
+  written while it was open. With `IconView=1` the list starts with its icons,
+  and keeps `IconView=1`.
 - The first window has the notes to write (5.12), a second only to read,
   showing their file. Brought to the front (by the message a window then gets:
   nothing takes the focus) before the first saved a change, the second shows

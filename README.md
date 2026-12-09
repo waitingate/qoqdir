@@ -1,8 +1,8 @@
 # Qoqdir
 
 A small, fast file explorer for Windows 10 and 11, with tabs, a folder tree and
-a detail list. A slow disk or a dead server never freezes its window. It is made
-to be started from Windows Terminal.
+a detail list, or icons. A slow disk or a dead server never freezes its window.
+It is made to be started from Windows Terminal.
 
 It is one portable exe of about 400 KB, written in C++ and plain Win32: no
 runtime, no installer, and no network code (no updates, no telemetry).
@@ -328,6 +328,7 @@ them.
 | F5, Ctrl+R | refresh the list and the tree (or the Refresh button) |
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree |
+| Ctrl+Shift+3 / Ctrl+Shift+6 | icons / details in the list (or the button at the toolbar's right end) |
 | Ctrl+M | show or hide the notes |
 | Ctrl+Enter in the notes | go to the caret's line: open the folder or run the command |
 | Ctrl+S in the notes | save the notes now |

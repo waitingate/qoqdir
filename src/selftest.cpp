@@ -692,7 +692,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         nullptr, [this] {
             const std::pair<HWND, const wchar_t*> named[] = {
                 {back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"}, {up_, L"Up (Backspace)"},
-                {refresh_, L"Refresh (F5)"}, {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"}};
+                {refresh_, L"Refresh (F5)"}, {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"},
+                {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"}};
             for (auto [h, text] : named) {
                 Com<IAccessible> acc;
                 if (FAILED(AccessibleObjectFromWindow(h, OBJID_CLIENT, IID_PPV_ARGS(acc.put())))) return false;
@@ -704,14 +705,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 SysFreeString(name);
                 if (!ok) return false;
             }
-            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 6;
+            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 7;
         });
     // Drawn into a bitmap, a flat button's corner is the window's gray, where a framed one has its frame or face. The
     // mouse over one frames it, so that one is left out (5.1).
     add(L"the toolbar buttons and the tab bar's \"+\" are flat: the gray behind them round their icon (5.1)", nullptr, [this] {
         const std::pair<HWND, const wchar_t*> buttons[] = {
             {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {home_, L"Home"},
-            {plus_, L"+"}};
+            {view_, L"View"}, {plus_, L"+"}};
         for (auto [h, name] : buttons) {
             Canvas c(h);
             FillRect(c.dc, &c.rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
@@ -5425,6 +5426,51 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(remove that file)", [=, this] { DeleteFileW(path(L"big\\zz minimized.dat").c_str()); refresh(); },
         [=, this] { return idle() && !listed(L"zz minimized.dat"); });
+    // Icons (5.4): Explorer's keys and the view button switch the list. Windows draws the icons, and the scroll place a
+    // refresh keeps is counted in pixels there.
+    auto drawsRows = [this] {   // whether the list has each row drawn here (drawRow)
+        NMLVCUSTOMDRAW cd{};
+        cd.nmcd.hdr = {list_.hwnd(), UINT_PTR(GetDlgCtrlID(list_.hwnd())), UINT(NM_CUSTOMDRAW)};
+        cd.nmcd.dwDrawStage = CDDS_PREPAINT;
+        LRESULT result = 0;
+        list_.onNotify(&cd.nmcd.hdr, &result);
+        return result == CDRF_NOTIFYITEMDRAW;
+    };
+    auto view = [this] { return ListView_GetView(list_.hwnd()); };
+    add(L"Ctrl+Shift+3 shows Windows' large icons, drawn by Windows, the focused file still focused (5.4)",
+        [=, this] {
+            focusRow(L"item 5000.dat");
+            list_.ensureVisible(list_.focused());
+            SetFocus(list_.hwnd());
+            selfTestKey('3', true, true);
+        },
+        [=, this] {
+            return view() == LV_VIEW_ICON && ListView_GetImageList(list_.hwnd(), LVSIL_NORMAL) && !drawsRows() &&
+                   list_.focusedName() == L"item 5000.dat" && windowText(view_) == L"\uE8FD" &&
+                   message() == L"Icons; Ctrl+Shift+6 shows details";
+        });
+    add(L"...where a refresh keeps the scroll place (4.5)",
+        [=, this] {
+            ListView_Scroll(list_.hwnd(), 0, 2000);
+            top = list_.topRow();
+            refresh();
+        },
+        [=, this] {
+            selfTest_->note = L"at " + std::to_wstring(list_.topRow()) + L", was " + std::to_wstring(top);
+            return idle() && top > 0 && list_.topRow() == top;
+        });
+    add(L"the view button shows the details again, drawn here, and then the icons (5.1, 5.4)",
+        [=, this] { SendMessageW(wnd_, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(view_), BN_CLICKED), LPARAM(view_)); },
+        [=, this] {
+            if (view() != LV_VIEW_DETAILS || !drawsRows() || windowText(view_) != L"\uE8A9") return false;
+            SendMessageW(wnd_, WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(view_), BN_CLICKED), LPARAM(view_));
+            return view() == LV_VIEW_ICON && windowText(view_) == L"\uE8FD";
+        });
+    add(L"Ctrl+Shift+6 shows the details again (5.4)", [=, this] { selfTestKey('6', true, true); },
+        [=, this] {
+            return view() == LV_VIEW_DETAILS && drawsRows() && windowText(view_) == L"\uE8A9" &&
+                   message() == L"Details; Ctrl+Shift+3 shows icons";
+        });
     // From This PC: from a folder nearby, the old watch would still see the change through a parent's timestamp.
     add(L"(open This PC, so the next folder is not watched yet)", [=, this] { open(L"", Nav::New); }, [=, this] { return at(L""); });
     auto bigRead = std::make_shared<bool>(false);   // the read was in before the file came

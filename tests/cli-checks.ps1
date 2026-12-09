@@ -320,6 +320,13 @@ Check ($savedShown -and $hidden -and $stays) `
   "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
 Check ($asks -and (Select-String -Path $ini -Pattern '^AskNotes=0$' -Quiet)) `
   "qoqdir.ini says AskNotes=1 to start with, and an AskNotes=0 (Don't ask again) is kept (to start with: $asks)"
+# The list's icons (5.4), shown with Ctrl+Shift+3, are remembered too.
+Set-Content -Path $ini -Value "[Window]`r`nIconView=1"
+$p = StartOnPublic
+$view = if ($p.HasExited) { -1 } else { [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x108F, 0) }   # LVM_GETVIEW
+CloseIt $p
+$kept = Select-String -Path $ini -Pattern '^IconView=1$' -Quiet
+Check ($view -eq 0 -and $kept) "IconView=1 starts with the list's icons, and stays as the window closes (view: $view, kept: $kept)"
 # AskNotes is written when "Don't ask again" is chosen: a window that closes later writes none over one that another
 # window, or the user, wrote meanwhile (5.11).
 Set-Content -Path $ini -Value "[Window]`r`nAskNotes=1"

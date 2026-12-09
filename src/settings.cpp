@@ -118,6 +118,7 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
         widths.push_back(scale(width >= 0 && width <= 10000 ? width : defaults[i], dpi_));
     }
     list_.setColumnWidths(widths);
+    showIcons(iniNumber(L"IconView", 0) != 0);
 
     // Tabs are not remembered: the command line's folders, or Home (5.10), as chosen (read in create).
     for (const auto& folder : cmd.folders) tabs_.push_back(makeTab(folder));
@@ -158,6 +159,7 @@ void App::saveSettings() {
     number(L"Maximized", maximized ? 1 : 0);
     number(L"TreeWidth", treeWidth_);
     number(L"TreeShown", treeShown_ ? 1 : 0);
+    number(L"IconView", list_.icons() ? 1 : 0);
     number(L"NotesShown", notesShown_ ? 1 : 0);
     number(L"NotesHeight", notesHeight_);
     number(L"NotesPage", notePage_ + 1);

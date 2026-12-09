@@ -51,8 +51,13 @@ public:
     int select(const std::vector<std::wstring>& names, const std::wstring& focus);
     int focusRow(int row);   // gives 'row' the keyboard focus (the selection stays); returns it, or -1 if none
     void selectAll();
+    // The scroll position a refresh or a tab switch keeps: the top row in details; in icons, which have no rows to
+    // count, how far down the view is, in pixels.
     int topRow() const;
     void scrollToRow(int row);
+    // Windows' 48 px icons in a grid, drawn by Windows, instead of the details' rows (5.4).
+    void showIcons(bool icons);
+    bool icons() const { return icons_; }
     void ensureVisible(int row);
     void rename(int row);
     bool renaming() const;
@@ -106,6 +111,7 @@ private:
     std::optional<std::wstring> readingFor_;           // the folder a read of own icons is out for
     std::wstring filter_;
     bool showHidden_ = false;
+    bool icons_ = false;
     int total_ = 0;
     SortKey key_ = SortKey::Name;
     bool asc_ = true;
