@@ -84,7 +84,7 @@ cmake -S . -B build -G Ninja      # once; Release unless told otherwise
 cmake --build build
 ```
 
-`qoqdir.exe` is statically linked: one file of about 500 KB, with no DLLs beside
+`qoqdir.exe` is statically linked: one file of about 400 KB, with no DLLs beside
 it. GCC's runtime checks are on, so a bad index or a signed integer overflow
 stops the program and writes the reason to `%TEMP%\qoqdir-crash.log` instead of
 running on with wrong data. A build to step through with `gdb` (it comes with
@@ -101,13 +101,16 @@ the compiler's `bin` on the PATH (section 1):
 
 ```powershell
 $mingw = (Split-Path (Split-Path (Get-Command g++).Source)) -replace '\\', '/'
+$flags = '-std=c++20', '-DNDEBUG', '-DUNICODE', '-D_UNICODE', '-DNOMINMAX', '-D_WIN32_WINNT=0x0A00', '-DWINVER=0x0A00', '-D_GLIBCXX_ASSERTIONS', '-fsanitize=signed-integer-overflow', '-fsanitize-undefined-trap-on-error', "-ffile-prefix-map=$mingw=mingw64", '-fno-exceptions', '-ffunction-sections', '-fdata-sections'
 windres res\qoqdir.rc -O coff -o qoqdir-res.o
-g++ -std=c++20 -O2 -DNDEBUG -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -D_GLIBCXX_ASSERTIONS -fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error "-ffile-prefix-map=$mingw=mingw64" -fno-exceptions -ffunction-sections -fdata-sections -mwindows -municode -static '-Wl,--gc-sections' -s src\main.cpp src\window.cpp src\filelist.cpp src\tree.cpp src\shell.cpp src\folder.cpp src\crashlog.cpp qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
+g++ @flags -O2 -c src\folder.cpp src\filelist.cpp
+g++ @flags -Os -mwindows -municode -static '-Wl,--gc-sections' -s src\main.cpp src\window.cpp src\tree.cpp src\shell.cpp src\crashlog.cpp folder.o filelist.o qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
 ```
 
 That makes `qoqdir.exe` in the repository folder, in under a minute. It is the
 same program as the CMake build, from the flags in `CMakeLists.txt` that shape
-the exe (keep them in step), only linked in another order. The first line finds
+the exe (keep them in step), only linked in another order: `folder.cpp` and
+`filelist.cpp` with `-O2`, the rest with `-Os`. The first line finds
 the compiler's folder for `-ffile-prefix-map`, as CMake does: the runtime
 checks' messages in the exe then name `mingw64/...`, not the compiler's full
 path, which holds your user name when it is under `C:\Users`. PowerShell needs

@@ -10,8 +10,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
-# -O2, not CMake's -O3: as fast here (sorting and filtering are mostly Windows calls), and smaller.
-set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
+# -Os: the exe is a fifth smaller than with -O2 (390 KB, not 486), and as fast where Windows does the work. The two
+# files whose own loops take the time, a folder's sorting and filtering and the drawing of its rows, keep -O2: with
+# -Os, showing a folder and painting it were 3 to 4% slower. scripts/release.ps1 and docs/BUILDING.md say -Os too.
+set(CMAKE_CXX_FLAGS_RELEASE "-Os -DNDEBUG")
+set_source_files_properties(src/folder.cpp src/filelist.cpp PROPERTIES COMPILE_OPTIONS -O2)
 
 add_compile_definitions(UNICODE _UNICODE NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0A00)
 # Any warning fails the build, here and in the build on GitHub alike. GCC builds Qoqdir; clang builds it only to run

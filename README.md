@@ -4,7 +4,7 @@ A small, fast file explorer for Windows 10 and 11, with tabs, a folder tree and
 a detail list. A slow disk or a dead server never freezes its window. It is made
 to be started from Windows Terminal.
 
-It is one portable exe of about 500 KB, written in C++ and plain Win32: no
+It is one portable exe of about 400 KB, written in C++ and plain Win32: no
 runtime, no installer, and no network code (no updates, no telemetry).
 
 ![The Qoqdir window: tabs, a folder tree with bookmarks and the notes under it, and the file list with two files selected](docs/screenshot.png)

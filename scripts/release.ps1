@@ -42,9 +42,9 @@ $tests = "$work\src\tests"
 function Check([string]$step) { if ($LASTEXITCODE) { throw "$step failed" } }
 
 git clone --quiet . "$work\src"; Check 'git clone'
-# Release's -O2, plus -g for the debug copy. Paths in it start at the work folder, and GCC doesn't record its command
-# line, so the debug copy names no folder on this PC.
-$flags = "-O2 -g -DNDEBUG -gno-record-gcc-switches -ffile-prefix-map=$($work -replace '\\', '/')=."
+# Release's -Os (two files keep -O2, CMakeLists.txt), plus -g for the debug copy. Paths in it start at the work folder,
+# and GCC doesn't record its command line, so the debug copy names no folder on this PC.
+$flags = "-Os -g -DNDEBUG -gno-record-gcc-switches -ffile-prefix-map=$($work -replace '\\', '/')=."
 cmake -S "$work\src" -B "$work\build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=$flags"
 Check 'cmake'
 cmake --build "$work\build"; Check 'build'
