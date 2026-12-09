@@ -83,6 +83,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
 - A drag over a tab, or the list, whose folder isn't on a local drive asks a
   worker first (`mayDropOn`, `WM_APP_REACHED`): only a server that answered in
   this drag gets its folder's drop target asked for on the window thread.
+- A start reads the first tab's folder as soon as the window exists, while the
+  controls are made (`readAhead_`): the first `open()` takes that read over.
 - The newest request wins. `open()` bumps `generation_` and older results are
   dropped (all but a tab switch's read a move took over, `kept_`, below); a
   replaced folder read stops within 256 entries. A tab's path, history

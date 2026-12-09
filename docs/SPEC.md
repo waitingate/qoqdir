@@ -211,9 +211,9 @@ Targets on an ordinary SSD laptop with a folder of 10,000 files (faster is fine)
 - The copy or delete itself runs at Windows' speed, the window answering
   meanwhile.
 - The window shows well under a second after the start (the first folder's rows
-  0.32 s, 0.1 s of it Windows starting the process): the first read runs while
-  the Bookmarks watch and the address bar's completion are set up, and a
-  folder's own watch waits until its rows are drawn.
+  about 0.2 s): the first read runs while the window's controls are made, and
+  the Bookmarks watch, the address bar's completion and a folder's own watch
+  wait until its rows are drawn.
 - A tree folder with 20,000 subfolders (`C:\Windows\WinSxS`) goes in a part at a
   time, about 30 ms of work each, so the window never waits half a second (where
   an antivirus hooks every insert, 10,000 at once held it 1.3 s).
