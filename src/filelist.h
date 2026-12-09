@@ -112,6 +112,7 @@ private:
     std::wstring filter_;
     bool showHidden_ = false;
     bool icons_ = false;
+    std::vector<int> widths_;   // the details' column widths, kept while icons show (columnWidths)
     int total_ = 0;
     SortKey key_ = SortKey::Name;
     bool asc_ = true;

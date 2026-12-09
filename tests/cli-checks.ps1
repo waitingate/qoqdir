@@ -266,17 +266,21 @@ $shownMs = WaitFor { $p.Refresh(); if ($p.HasExited -or $p.MainWindowHandle -ne 
 CloseIt $p
 Check ($shownMs -and $shownMs -lt 2000) "its window shows up within 2 s of the start, twice the 1 s it should take ($shownMs ms)"
 # A damaged qoqdir.ini: a number far off any screen gives the default (x + width must not overflow and stop it), 0
-# for X, and the rest is taken as saved. A column width below zero gives that column's default too (5.11): the Name
-# column (the list's first, control 108) is 320 wide at 100%, give or take a pixel of rounding.
+# for X, and the rest is taken as saved. A column width below zero, or of zero (what a window closed in icons once
+# saved), gives that column's default too (5.11): the Name column (the list's first, control 108) is 320 wide at
+# 100%, the date's 150, give or take a pixel of rounding.
 $dw = [QoqdirHelp]::Scaled(820, 0, 0); $dh = [QoqdirHelp]::Scaled(540, 0, 0)
-Set-Content -Path $ini -Value "[Window]`r`nX=2147483000`r`nWidth=$dw`r`nHeight=$dh`r`nColumn0=-1"
+Set-Content -Path $ini -Value "[Window]`r`nX=2147483000`r`nWidth=$dw`r`nHeight=$dh`r`nColumn0=-1`r`nColumn1=0"
 $p = StartOnPublic
 $place = if ($p.HasExited) { 'none: it stopped' } else { [QoqdirHelp]::Place($p.MainWindowHandle) }
 $name = if ($p.HasExited) { -1 } else { [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x101D, 0) }   # LVM_GETCOLUMNWIDTH
+$date = if ($p.HasExited) { -1 } else { [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x101D, 1) }
 CloseIt $p
 Check ($place -eq "0,0,$dw,$dh") "a damaged qoqdir.ini (X=2147483000) falls back to 0 for X and keeps the rest (at $place)"
-Check ([Math]::Abs($name - [QoqdirHelp]::Scaled(320, 0, 0)) -le 1) `
-  "a column width below zero in qoqdir.ini (Column0=-1) gives the column's default (the Name column is $name wide)"
+$defaults = [Math]::Abs($name - [QoqdirHelp]::Scaled(320, 0, 0)) -le 1 -and
+            [Math]::Abs($date - [QoqdirHelp]::Scaled(150, 0, 0)) -le 1
+Check $defaults ("a column width below zero or of zero in qoqdir.ini (Column0=-1, Column1=0) gives the column's " +
+  "default (Name $name, Date $date wide)")
 # A saved width far over any screen: Windows cuts it, and the place it was saved with is then off every monitor.
 Set-Content -Path $ini -Value "[Window]`r`nX=-50000`r`nWidth=100000`r`nHeight=$dh"
 $p = StartOnPublic
@@ -320,13 +324,16 @@ Check ($savedShown -and $hidden -and $stays) `
   "a window closed with the tree shown saves TreeShown=1, and TreeShown=0 starts with it hidden and stays (saved: $savedShown, hidden: $hidden, stays: $stays)"
 Check ($asks -and (Select-String -Path $ini -Pattern '^AskNotes=0$' -Quiet)) `
   "qoqdir.ini says AskNotes=1 to start with, and an AskNotes=0 (Don't ask again) is kept (to start with: $asks)"
-# The list's icons (5.4), shown with Ctrl+Shift+3, are remembered too.
-Set-Content -Path $ini -Value "[Window]`r`nIconView=1"
+# The list's icons (5.4), shown with Ctrl+Shift+3, are remembered too, and the details' column widths with them:
+# the list gives none in icons.
+Set-Content -Path $ini -Value "[Window]`r`nIconView=1`r`nColumn0=400"
 $p = StartOnPublic
 $view = if ($p.HasExited) { -1 } else { [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x108F, 0) }   # LVM_GETVIEW
 CloseIt $p
 $kept = Select-String -Path $ini -Pattern '^IconView=1$' -Quiet
-Check ($view -eq 0 -and $kept) "IconView=1 starts with the list's icons, and stays as the window closes (view: $view, kept: $kept)"
+$width = (Select-String -Path $ini -Pattern '^Column0=(\d+)$').Matches.Groups[1].Value
+Check ($view -eq 0 -and $kept -and [Math]::Abs([int]$width - 400) -le 1) `
+  "IconView=1 starts with icons and stays as the window closes, and so does Column0=400 (view: $view, kept: $kept, $width)"
 # AskNotes is written when "Don't ask again" is chosen: a window that closes later writes none over one that another
 # window, or the user, wrote meanwhile (5.11).
 Set-Content -Path $ini -Value "[Window]`r`nAskNotes=1"

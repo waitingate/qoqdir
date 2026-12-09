@@ -5437,8 +5437,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         return result == CDRF_NOTIFYITEMDRAW;
     };
     auto view = [this] { return ListView_GetView(list_.hwnd()); };
+    auto widths = std::make_shared<std::vector<int>>();   // the details' column widths, which icons keep for them
     add(L"Ctrl+Shift+3 shows Windows' large icons, drawn by Windows, the focused file still focused (5.4)",
         [=, this] {
+            *widths = list_.columnWidths();
             focusRow(L"item 5000.dat");
             list_.ensureVisible(list_.focused());
             SetFocus(list_.hwnd());
@@ -5447,6 +5449,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             return view() == LV_VIEW_ICON && ListView_GetImageList(list_.hwnd(), LVSIL_NORMAL) && !drawsRows() &&
                    list_.focusedName() == L"item 5000.dat" && windowText(view_) == L"\uE8FD" &&
+                   list_.columnWidths() == *widths &&
                    message() == L"Icons; Ctrl+Shift+6 shows details";
         });
     add(L"...where a refresh keeps the scroll place (4.5)",

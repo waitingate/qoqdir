@@ -113,9 +113,9 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     std::vector<int> widths;
     for (int i = 0; i < 4; ++i) {
         // Below zero or wider than any screen, a width is a damaged file's (5.11): the list would take -1 as an
-        // order to fit the column to its text, and has none yet.
+        // order to fit the column to its text, and has none yet. 0 too: 0.3.5 saved that after a close in icons.
         int width = iniNumber(L"Column" + digits(i), defaults[i]);
-        widths.push_back(scale(width >= 0 && width <= 10000 ? width : defaults[i], dpi_));
+        widths.push_back(scale(width > 0 && width <= 10000 ? width : defaults[i], dpi_));
     }
     list_.setColumnWidths(widths);
     showIcons(iniNumber(L"IconView", 0) != 0);

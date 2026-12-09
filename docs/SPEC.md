@@ -774,7 +774,9 @@ Saved when the window closes or Windows shuts down, and loaded at start:
   unless it was maximized meanwhile;
 - tree width, the notes' height, and whether the tree and the notes are shown;
 - the note shown (`NotesPage`, from 1; past the last note, the last, 5.12);
-- column widths (stored independent of DPI);
+- column widths (stored independent of DPI), also when the window closes in
+  icons, which keep the details' widths; a width of 0 or less gives the
+  default;
 - sort column and direction, and whether the list shows icons (`IconView`);
 - show hidden files;
 - Home (`Home=`, 5.1), when one was chosen: written as it is chosen, not as the
@@ -1544,7 +1546,7 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
 - The window shows within 2 s of the start, twice 4.7's 1 s (not the copy's
   first start, which a virus scanner reads first).
 - A damaged `qoqdir.ini` (a place far off any screen, a column width below
-  zero) gives the defaults for those; a width far over any screen's, at a
+  zero or of zero) gives the defaults for those; a width far over any screen's, at a
   place only it reaches a screen from, still opens on a monitor.
 - Started with a place and size (as Open in new window starts one), it opens
   there, not at the saved place. Started with no focus over `Maximized=1`, it
@@ -1554,7 +1556,7 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
   `NotesPage=2` it starts on the second note and keeps `NotesPage=2`. It saves
   `AskNotes=1` at first and keeps `AskNotes=0`, and writes neither over one
   written while it was open. With `IconView=1` the list starts with its icons,
-  and keeps `IconView=1`.
+  and keeps `IconView=1` and the column widths it was given.
 - The first window has the notes to write (5.12), a second only to read,
   showing their file. Brought to the front (by the message a window then gets:
   nothing takes the focus) before the first saved a change, the second shows

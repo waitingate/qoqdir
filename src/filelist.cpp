@@ -320,8 +320,11 @@ void FileList::showIcons(bool icons) {
     if (icons && !ListView_GetImageList(lv_, LVSIL_NORMAL) &&
         SUCCEEDED(SHGetImageList(SHIL_EXTRALARGE, __uuidof(IImageList), reinterpret_cast<void**>(&large))))
         ListView_SetImageList(lv_, reinterpret_cast<HIMAGELIST>(large), LVSIL_NORMAL);
+    if (icons == icons_) return;
+    std::vector<int> widths = columnWidths();   // the details' (columnWidths)
     icons_ = icons;
     ListView_SetView(lv_, icons ? LV_VIEW_ICON : LV_VIEW_DETAILS);
+    setColumnWidths(widths);
     ensureVisible(focused());
 }
 
@@ -339,14 +342,18 @@ void FileList::dropRename() {
     if (HWND box = ListView_GetEditControl(lv_)) SendMessageW(box, WM_KEYDOWN, VK_ESCAPE, 0);
 }
 
+// In icons the list gives no widths: the details' are kept for them, and given back when they show (showIcons).
 std::vector<int> FileList::columnWidths() const {
+    if (icons_) return widths_;
     std::vector<int> w;
     for (int i = 0; i < kColumnCount; ++i) w.push_back(ListView_GetColumnWidth(lv_, i));
     return w;
 }
 
 void FileList::setColumnWidths(const std::vector<int>& widths) {
-    for (int i = 0; i < kColumnCount && i < int(widths.size()); ++i) ListView_SetColumnWidth(lv_, i, widths[i]);
+    if (icons_) widths_ = widths;
+    else
+        for (int i = 0; i < kColumnCount && i < int(widths.size()); ++i) ListView_SetColumnWidth(lv_, i, widths[i]);
 }
 
 void FileList::showSortArrow() {
