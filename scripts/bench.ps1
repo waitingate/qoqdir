@@ -3,9 +3,10 @@
 # with its repaint, a repaint of the whole window, a page scrolled in the list, a step of the mouse wheel there and a
 # Page Down (which Windows shows in steps when list boxes scroll smoothly, as they do by default). Each window starts quietly
 # (SW_SHOWNOACTIVATE), behind whatever has the focus, from its own copy and settings in %TEMP%\qoqdir-bench. The two
-# take turns, round by round, so a busy moment hits both; the table gives medians. A round whose window was minimized
-# meanwhile is not counted (a minimized window paints nothing). Busy programs make every time longer: compare only
-# numbers taken in one run.
+# take turns, round by round, so a busy moment hits both, and go first in turn: an exe timed against a copy of itself
+# painted and scrolled 5 to 11% slower when it always went first. The table gives medians. A round whose window was
+# minimized meanwhile is not counted (a minimized window paints nothing). Busy programs make every time longer: compare
+# only numbers taken in one run.
 #     powershell -File scripts\bench.ps1                     build\qoqdir.exe against the newest release zip
 #     powershell -File scripts\bench.ps1 -Against D:\old\qoqdir.exe -Rounds 15
 param([string]$Exe = 'build\qoqdir.exe', [string]$Against = '', [int]$Rounds = 9)
@@ -160,10 +161,12 @@ function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint) {
 "Timing $($programs.Keys -join ' and ') in $Rounds rounds (a warm-up first)..."
 foreach ($exe in $programs.Values) { foreach ($n in $folders.Keys) { [void](Run $exe $folders[$n] $n ($n -eq '30000')) } }
 $results = @{}
-foreach ($label in $programs.Keys) { $results["$label 3000"] = @(); $results["$label 30000"] = @() }
+$labels = @($programs.Keys)
+foreach ($label in $labels) { $results["$label 3000"] = @(); $results["$label 30000"] = @() }
 for ($round = 0; $round -lt $Rounds; $round++) {
+    $turn = if ($round % 2) { $labels[1], $labels[0] } else { $labels }
     foreach ($n in $folders.Keys) {
-        foreach ($label in $programs.Keys) {
+        foreach ($label in $turn) {
             $r = Run $programs[$label] $folders[$n] $n ($n -eq '30000')
             if ($r) { $results["$label $n"] += $r }
         }
@@ -182,7 +185,6 @@ $lines = @(
     @('USER handles', '30000', 'user', '', 0), @('resize + repaint', '30000', 'resize', 'ms', 1),
     @('repaint of the window', '30000', 'repaint', 'ms', 1), @('page scroll in the list', '30000', 'scroll', 'ms', 1),
     @('wheel step in the list', '30000', 'wheel', 'ms', 1), @('Page Down in the list', '30000', 'pagedown', 'ms', 1))
-$labels = @($programs.Keys)
 ''
 '{0,-26}{1,16}{2,16}{3,10}' -f '', $labels[0], $labels[1], 'change'
 foreach ($line in $lines) {
