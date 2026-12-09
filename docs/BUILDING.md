@@ -187,12 +187,16 @@ before blaming the code.
 another exe): the start until a folder of 3,000 and one of 30,000 items shows,
 the CPU time, memory and GDI/USER handles then, and on the 30,000 a resize with
 its repaint, a repaint of the window, and in the list a page scrolled, a wheel
-step and a Page Down. The two take turns for 9 rounds (`-Rounds`), each going
+step and a Page Down; then a start on the 30,000 in icons (`IconView` in its
+settings) with a repaint, a wheel step and a Page Down there ("n/a" for a
+build without icons). The two take turns for 9 rounds (`-Rounds`), each going
 first in every other round (the same build going first was 5 to 11% slower),
 and the table gives medians. Their windows open behind the one in front, from
 copies in `%TEMP%\qoqdir-bench`; a round whose window got minimized isn't
 counted. Other busy programs make every time longer, so compare only numbers
-from one run. A change made for speed gives its numbers before and after.
+from one run. CPU time goes up in steps of 15.6 ms, Windows' clock: a few
+percent there can be one step either way. A change made for speed gives its
+numbers before and after.
 
 ### Deeper checks
 

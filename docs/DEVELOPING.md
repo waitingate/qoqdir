@@ -42,7 +42,8 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   Its margins were measured against Windows' drawing; a self-test step keeps
   the two the same pixel for pixel (`windowsDraws` lets Windows draw). In
   icons (`showIcons`) Windows draws them all, from its large icon list, and
-  the scroll place `topRow` gives is in pixels, there being no rows.
+  the scroll place `topRow` gives is in pixels, there being no rows. The list
+  gives no column widths then: `columnWidths` keeps the details' for them.
 - The main window, class `App` (`app.h`), in files by job: `app.cpp` its
   controls, messages, keys and moves from folder to folder; `tabs.cpp` the
   tabs, their bar and the title bar, and saved tabs; `notes.cpp` the notes;
