@@ -1,7 +1,8 @@
 # Times a Qoqdir build against another one on this PC: how long a start takes until a folder of 3,000 and one of
 # 30,000 items is shown, the CPU time, memory and GDI/USER handles the window then holds, and on the 30,000 a resize
 # with its repaint, a repaint of the whole window, a page scrolled in the list, a step of the mouse wheel there and a
-# Page Down (which Windows shows in steps when list boxes scroll smoothly, as they do by default). Each window starts quietly
+# Page Down (which Windows shows in steps when list boxes scroll smoothly, as they do by default); then a start on the
+# 30,000 in icons, with the same timings (5.4; "n/a" for a build without icons). Each window starts quietly
 # (SW_SHOWNOACTIVATE), behind whatever has the focus, from its own copy and settings in %TEMP%\qoqdir-bench. The two
 # take turns, round by round, so a busy moment hits both, and go first in turn: an exe timed against a copy of itself
 # painted and scrolled 5 to 11% slower when it always went first. The table gives medians. A round whose window was
@@ -36,6 +37,11 @@ public static class Bench {
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return pi.dwProcessId;
   }
   static IntPtr List(IntPtr window) { return FindWindowEx(window, IntPtr.Zero, "SysListView32", null); }
+  public static int View(IntPtr window) {   // LVM_GETVIEW: 0 icons, 1 details
+    return (int)SendMessage(List(window), 0x108F, IntPtr.Zero, IntPtr.Zero);
+  }
+  [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
+  public static extern bool WritePrivateProfileString(string section, string key, string value, string file);
   public static int Items(IntPtr window) {   // the rows its list holds, -1 before there is one
     IntPtr list = List(window);
     return list == IntPtr.Zero ? -1 : SendMessage(list, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt32();   // LVM_GETITEMCOUNT
@@ -117,11 +123,16 @@ function Folder([string]$name, [int]$files, [int]$folders) {
     $dir
 }
 $folders = [ordered]@{ '3000' = (Folder '3k' 2950 50); '30000' = (Folder '30k' 29800 200) }   # keys as text: a number picks by place
+# What a round starts each program on: the folder, and whether in icons. The paint timings are taken on the 30,000.
+$starts = [ordered]@{ '3000' = @('3000', $false); '30000' = @('30000', $false); 'icons' = @('30000', $true) }
 
 # One start of a program on a folder: the time until its list holds every item, what the window holds a moment later
-# (icons and type names in), and on the big folder the paint timings. $null if the window was minimized meanwhile.
-function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint) {
+# (icons and type names in), and on the big folder the paint timings. $null if the window was minimized meanwhile, or
+# showed no icons when asked for them.
+function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint, [bool]$icons) {
     $env:TEMP = Join-Path (Split-Path $exe) 'temp'; $env:TMP = $env:TEMP
+    $view = if ($icons) { '1' } else { '0' }   # in its settings (5.11)
+    [void][Bench]::WritePrivateProfileString('Window', 'IconView', $view, (Join-Path (Split-Path $exe) 'qoqdir.ini'))
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $id = [Bench]::Start("`"$exe`" --tab=`"$folder`"", (Split-Path $exe))
     if (-not $id) { throw "can't start $exe" }
@@ -140,6 +151,7 @@ function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint) {
     Start-Sleep -Milliseconds 2000
     $p.Refresh()
     $window = $p.MainWindowHandle
+    if ($icons -and [Bench]::View($window) -ne 0) { $shown = $null }
     $r = [ordered]@{ shown = $shown; cpu = $p.TotalProcessorTime.TotalMilliseconds; ws = $p.WorkingSet64 / 1MB
                      private = $p.PrivateMemorySize64 / 1MB; gdi = [Bench]::GetGuiResources($p.Handle, 0)
                      user = [Bench]::GetGuiResources($p.Handle, 1) }
@@ -159,16 +171,19 @@ function Run([string]$exe, [string]$folder, [int]$items, [bool]$paint) {
 }
 
 "Timing $($programs.Keys -join ' and ') in $Rounds rounds (a warm-up first)..."
-foreach ($exe in $programs.Values) { foreach ($n in $folders.Keys) { [void](Run $exe $folders[$n] $n ($n -eq '30000')) } }
+foreach ($exe in $programs.Values) {
+    foreach ($s in $starts.Values) { [void](Run $exe $folders[$s[0]] $s[0] ($s[0] -eq '30000') $s[1]) }
+}
 $results = @{}
 $labels = @($programs.Keys)
-foreach ($label in $labels) { $results["$label 3000"] = @(); $results["$label 30000"] = @() }
+foreach ($label in $labels) { foreach ($k in $starts.Keys) { $results["$label $k"] = @() } }
 for ($round = 0; $round -lt $Rounds; $round++) {
     $turn = if ($round % 2) { $labels[1], $labels[0] } else { $labels }
-    foreach ($n in $folders.Keys) {
+    foreach ($k in $starts.Keys) {
+        $n, $icons = $starts[$k]
         foreach ($label in $turn) {
-            $r = Run $programs[$label] $folders[$n] $n ($n -eq '30000')
-            if ($r) { $results["$label $n"] += $r }
+            $r = Run $programs[$label] $folders[$n] $n ($n -eq '30000') $icons
+            if ($r) { $results["$label $k"] += $r }
         }
     }
 }
@@ -184,7 +199,9 @@ $lines = @(
     @('private memory (30,000)', '30000', 'private', 'MB', 1), @('GDI handles', '30000', 'gdi', '', 0),
     @('USER handles', '30000', 'user', '', 0), @('resize + repaint', '30000', 'resize', 'ms', 1),
     @('repaint of the window', '30000', 'repaint', 'ms', 1), @('page scroll in the list', '30000', 'scroll', 'ms', 1),
-    @('wheel step in the list', '30000', 'wheel', 'ms', 1), @('Page Down in the list', '30000', 'pagedown', 'ms', 1))
+    @('wheel step in the list', '30000', 'wheel', 'ms', 1), @('Page Down in the list', '30000', 'pagedown', 'ms', 1),
+    @('shown, 30,000 in icons', 'icons', 'shown', 'ms', 0), @('repaint, in icons', 'icons', 'repaint', 'ms', 1),
+    @('wheel step, in icons', 'icons', 'wheel', 'ms', 1), @('Page Down, in icons', 'icons', 'pagedown', 'ms', 1))
 ''
 '{0,-26}{1,16}{2,16}{3,10}' -f '', $labels[0], $labels[1], 'change'
 foreach ($line in $lines) {
