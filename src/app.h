@@ -152,6 +152,9 @@ private:
 
     // Navigation
     void open(const std::wstring& path, Nav nav, ViewState view = {}, Origin origin = {});
+    // A folder's read on a worker, its file types and sort with it; posted back as WM_APP_LOADED. `tabsOwn`: the tab's
+    // own folder, which may turn out to be a file (4.3).
+    void read(UINT generation, const std::wstring& path, bool tabsOwn, SortKey key, bool ascending);
     void onLoaded(Listing&& listing, UINT generation);
     struct Pending;
     void onLoadFailed(const Listing& listing, const Pending& p);
@@ -238,6 +241,7 @@ private:
     void openInNewWindow(const std::wstring& dir);
     void loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet);   // quiet: the window takes no focus
     int iniNumber(const std::wstring& key, int fallback) const;   // a window number from qoqdir.ini, bounded
+    std::pair<SortKey, bool> savedSort() const;   // the list's sort as saved: column, and whether ascending
     void saveSettings();
     bool takeNotes();   // their file to write, unless another window has it
     bool followNotes(bool tell);   // reads them, and takes them to write if this window may
@@ -261,7 +265,7 @@ private:
     void selfTestType(const std::wstring& text);
 
     static constexpr UINT_PTR kRefreshTimer = 1, kStatusTimer = 2, kLoadingTimer = 3, kTreeTimer = 4, kNotesTimer = 5,
-                              kSelfTestTimer = 50;
+                              kStartTimer = 6, kSelfTestTimer = 50;
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
 
     HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, home_ = nullptr,
@@ -379,6 +383,8 @@ private:
     };
     std::optional<Typed> heldTyped_;
     UINT generation_ = 0;
+    UINT readAhead_ = 0;          // the first tab's read, begun as the window was made: the first open takes it over
+    std::wstring readAheadPath_;  // ...and its folder
     UINT commands_ = 0;       // commands typed in the address bar: an older one's reply leaves the box alone
     UINT commandsDone_ = 0;   // ...whose replies came back (self-test)
     int loadsDone_ = 0;     // folder reads that reported back (self-test)

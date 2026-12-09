@@ -95,6 +95,11 @@ int App::iniNumber(const std::wstring& key, int fallback) const {
     return end != text && *end == 0 && value >= -100000 && value <= 100000 ? int(value) : fallback;
 }
 
+std::pair<SortKey, bool> App::savedSort() const {
+    int column = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11)
+    return {SortKey(column >= 0 && column <= 3 ? column : 0), iniNumber(L"SortAscending", 1) != 0};
+}
+
 void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) {
     treeWidth_ = iniNumber(L"TreeWidth", 220);
     notesShown_ = iniNumber(L"NotesShown", 1) != 0;
@@ -102,8 +107,8 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     askNotes_ = iniNumber(L"AskNotes", 1) != 0;
     showTree(iniNumber(L"TreeShown", 1) != 0);
     list_.setShowHidden(iniNumber(L"ShowHidden", 0) != 0);
-    int sortCol = iniNumber(L"SortColumn", 0);   // out of range falls back to Name, the default (5.11)
-    list_.setSort(SortKey(sortCol >= 0 && sortCol <= 3 ? sortCol : 0), iniNumber(L"SortAscending", 1) != 0);
+    auto [key, ascending] = savedSort();
+    list_.setSort(key, ascending);
     const int defaults[] = {320, 150, 170, 90};
     std::vector<int> widths;
     for (int i = 0; i < 4; ++i) {
@@ -114,9 +119,8 @@ void App::loadSettings(const CommandLine& cmd, const StartAsk& ask, bool quiet) 
     }
     list_.setColumnWidths(widths);
 
-    // Tabs are not remembered: the command line's folders, or Home (5.10).
+    // Tabs are not remembered: the command line's folders, or Home (5.10), as chosen (read in create).
     for (const auto& folder : cmd.folders) tabs_.push_back(makeTab(folder));
-    if (auto found = iniValues_.find(L"home"); found != iniValues_.end()) chosenHome_ = normalizePath(found->second);
     if (tabs_.empty()) {
         homeStarting_ = !chosenHome_.empty();
         tabs_.push_back(makeTab(home()));

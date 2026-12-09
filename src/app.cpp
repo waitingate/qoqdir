@@ -181,6 +181,17 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
                     at.height, nullptr, nullptr, instance, this);
     if (!wnd_) return false;
     dpi_ = GetDpiForWindow(wnd_);
+    // The first tab's folder is read while the controls are made: the read with its file types took 90 ms, and making
+    // the controls 100 ms, one after the other. showTab() takes this read over (open), as no message is handled before.
+    if (auto found = iniValues_.find(L"home"); found != iniValues_.end()) chosenHome_ = normalizePath(found->second);
+    auto [key, ascending] = savedSort();
+    readAheadPath_ = cmd.folders.empty() ? home() : cmd.folders[0];
+    readAhead_ = ++generation_;
+    g_newestLoad = readAhead_;
+    read(readAhead_, readAheadPath_, true, key, ascending);
+    // Windows sets up its parsing of paths once in a process, the first time one is parsed: 40 ms, which the folder's
+    // watch took on this thread just after the folder showed (onLoaded). Done here meanwhile, on a worker.
+    inBackground([path = readAheadPath_] { pidlFromPath(path); });
 
     auto make = [&](const wchar_t* cls, const wchar_t* text, DWORD style, DWORD exStyle, int id) {
         return CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style, 0, 0, 0, 0, wnd_,
@@ -307,10 +318,9 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     loadSettings(cmd, ask, quiet);
     layout();
     showTab();
-    // Only now, with the first folder's read out: these took 80 ms (the Bookmarks watch 57 of them), which the read
-    // now runs alongside instead of after.
-    bookmarksWatch_ = FolderWatch(wnd_, WM_APP_BOOKMARKS, bookmarks);
-    SHAutoComplete(address_, SHACF_FILESYS_DIRS);
+    // The Bookmarks watch and the address bar's suggestions held the first folder up by 70 ms: they wait till it is
+    // shown, as a rule, or is slow to come.
+    SetTimer(wnd_, kStartTimer, 150, nullptr);
     RegisterDragDrop(list_.hwnd(), listDrop_.get());
     RegisterDragDrop(tabBar_, tabDrop_.get());
     RegisterDragDrop(tree_.hwnd(), treeDrop_.get());
@@ -946,6 +956,10 @@ void App::onTimer(UINT_PTR id) {
     } else if (id == kLoadingTimer) {
         KillTimer(wnd_, kLoadingTimer);
         if (loading()) showLoadMessage(L"Loading…");   // say "Loading..." only if it is slow
+    } else if (id == kStartTimer) {   // what waited for the first folder to show (create)
+        KillTimer(wnd_, kStartTimer);
+        bookmarksWatch_ = FolderWatch(wnd_, WM_APP_BOOKMARKS, tree_.bookmarks());
+        SHAutoComplete(address_, SHACF_FILESYS_DIRS);
     } else if (id == kNotesTimer) {   // the notes to their file, or, in a window that only reads them, from it
         saveNotes();
         if (notes_ && notesFile_ == INVALID_HANDLE_VALUE) followNotes(false);
@@ -1343,7 +1357,10 @@ void App::open(const std::wstring& path, Nav nav, ViewState view, Origin origin)
         kept_ = {};
     }
     g_keptLoad = kept_.generation;
-    UINT generation = ++generation_;
+    // The first tab's folder is being read since the window was made (create).
+    UINT ahead = std::exchange(readAhead_, 0);
+    bool readAhead = ahead && nav == Nav::Switch && samePath(path, readAheadPath_);
+    UINT generation = readAhead ? ahead : ++generation_;
     g_newestLoad = generation;
     pending_ = {generation, nav, std::move(view), tab().id, std::move(origin), std::move(filter)};
     SetTimer(wnd_, kLoadingTimer, 250, nullptr);   // say "Loading..." only if it is slow
@@ -1354,7 +1371,11 @@ void App::open(const std::wstring& path, Nav nav, ViewState view, Origin origin)
         showStatus();
     }
     bool tabsOwn = nav == Nav::Refresh || nav == Nav::Switch;   // the tab's own folder, not one it moves to
-    inBackground([wnd = wnd_, generation, path, tabsOwn, key = list_.sortKey(), ascending = list_.sortAscending()] {
+    if (!readAhead) read(generation, path, tabsOwn, list_.sortKey(), list_.sortAscending());
+}
+
+void App::read(UINT generation, const std::wstring& path, bool tabsOwn, SortKey key, bool ascending) {
+    inBackground([wnd = wnd_, generation, path, tabsOwn, key, ascending] {
         auto replaced = [generation] { return g_newestLoad != generation && g_keptLoad != generation; };
         auto result = std::make_unique<Listing>(tabsOwn ? listTabFolder(path, true, replaced)
                                                         : listFolder(path, true, replaced));
