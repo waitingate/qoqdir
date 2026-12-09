@@ -649,6 +649,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         if (starvedMost >= 1) note += L" (the process waited " + std::to_wstring(int(starvedMost)) + L" ms for the CPU)";
         return note;
     };
+    auto noteWaited = [=, this](const std::wstring& more = L"") {   // waitedMs, said in the step's note
+        int stall = waitedMs();
+        selfTest_->note = waitedNote(stall) + more;
+        return stall;
+    };
     static int rows = 0;               // list rows before a refresh that must wait
     static DWORD dragEffect = 0;       // what a simulated drag was allowed to do
     static std::wstring next;          // the item after the one Delete removes
@@ -1028,6 +1033,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     // The notes under the tree (5.12).
     auto notesFile = [=] { return fileText(dir + L"-notes.txt"); };
+    auto emptyNotes = [&](const wchar_t* name) {   // a step that empties the notes and saves them so
+        add(name,
+            [=, this] {
+                SetWindowTextW(notes_, L"");
+                SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+                saveNotes();
+            },
+            [=] { return notesFile().empty(); });
+    };
     add(L"the notes lie under the folder tree, 190 pixels high at 100% scaling with the strip over them, and start "
         L"empty (5.12)",
         nullptr,
@@ -1208,13 +1222,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('S', true);
         },
         [=, this] { return notesFile() == "x" && message() == L"Notes saved" && !exists(path(L"Bookmarks\\Tabs")); });
-    add(L"(and empty them)",
-        [=, this] {
-            SetWindowTextW(notes_, L"");
-            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
-            saveNotes();
-        },
-        [=] { return notesFile().empty(); });
+    emptyNotes(L"(and empty them)");
     add(L"text dropped on the address bar is put there, its first line only, with the focus, ready for Enter (5.3)",
         [=, this] {
             Com<IDataObject> data = textDrag(L"D:\\logs\r\nmore");
@@ -1341,13 +1349,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             sortNotesBy(kSortNotesDown);
         },
         [=, this] { return windowText(notes_) == L"a\r\nc\r\nb\r\nz" && selection() == L"2-5"; });
-    add(L"(empty the notes again)",
-        [=, this] {
-            SetWindowTextW(notes_, L"");
-            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
-            saveNotes();
-        },
-        [=] { return notesFile().empty(); });
+    emptyNotes(L"(empty the notes again)");
     // Several notes (5.12): the strip over them has a tab for each and "+" last, the one shown chosen.
     auto strip = [this](int notes, int shown) {
         return TabCtrl_GetItemCount(notesBar_) == notes + 1 && TabCtrl_GetCurSel(notesBar_) == shown;
@@ -1772,6 +1774,16 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             renameTo(L"made");
         },
         [=, this] { return idle() && isDirectory(path(L"made")) && !exists(path(L"New folder")) && list_.focusedName() == L"made"; });
+    auto removeNewFolders = [&](const wchar_t* name) {   // a step that cancels the rename, and removes the new folders
+        add(name,
+            [=, this] {
+                cancelRename();
+                RemoveDirectoryW(path(L"New folder").c_str());
+                RemoveDirectoryW(path(L"New folder (2)").c_str());
+                refresh();
+            },
+            [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    };
     add(L"Ctrl+Shift+N while a refresh is pending still selects and renames the new folder afterwards",
         [=, this] {
             SetFocus(list_.hwnd());
@@ -1782,14 +1794,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             // "New folder (2)" if the folder of the earlier step is still there (its rename could not run)
             return idle() && list_.renaming() && list_.focusedName().starts_with(L"New folder");
         });
-    add(L"(cancel that rename and remove the folder)",
-        [=, this] {
-            cancelRename();
-            RemoveDirectoryW(path(L"New folder").c_str());
-            RemoveDirectoryW(path(L"New folder (2)").c_str());
-            refresh();
-        },
-        [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    removeNewFolders(L"(cancel that rename and remove the folder)");
     add(L"with a \"New folder\" there, Ctrl+Shift+N makes \"New folder (2)\" and starts renaming it (5.8)",
         [=, this] {
             CreateDirectoryW(path(L"New folder").c_str(), nullptr);
@@ -1800,14 +1805,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return idle() && list_.renaming() && list_.focusedName() == L"New folder (2)" &&
                    isDirectory(path(L"New folder (2)"));
         });
-    add(L"(cancel that rename and remove both folders)",
-        [=, this] {
-            cancelRename();
-            RemoveDirectoryW(path(L"New folder").c_str());
-            RemoveDirectoryW(path(L"New folder (2)").c_str());
-            refresh();
-        },
-        [=, this] { return idle() && !listed(L"New folder") && !listed(L"New folder (2)"); });
+    removeNewFolders(L"(cancel that rename and remove both folders)");
     // New folder's reply that comes in a later visit to its folder (on a slow share the user went on and came back)
     // leaves that visit as it is: no name box opens there (4.6). The late reply is the test's, posted as its worker
     // posts one, after the list went to sub and back.
@@ -3461,8 +3459,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey('N', true, true);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return GetTickCount64() - selfTest_->startTick >= 1000 && stall < 450;
         });
     // Its reply changes the status bar and could open a name box: it must be in before any later step.
@@ -3491,8 +3488,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         waitsFrom();
     };
     auto answeredSoon = [=, this](const std::wstring& share) {
-        int stall = waitedMs();
-        selfTest_->note = waitedNote(stall);
+        int stall = noteWaited();
         return GetTickCount64() - selfTest_->startTick >= 1500 && stall < 1450 && message() == L"Can't reach " + share;
     };
     add(L"Ctrl+V in a network folder that stopped answering asks its server first, 1 s at most (4.1)",
@@ -3606,8 +3602,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             UpdateWindow(list_.hwnd());
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return GetTickCount64() - selfTest_->startTick >= 1500 && stall < 450;
         });
     add(L"(back to the test folder)", reopenHome, [=, this] { return at(dir); });
@@ -4726,8 +4721,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             });
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return GetTickCount64() - selfTest_->startTick >= 1500 && !tree_.readingBookmarks() && stall < 450;
         });
     backHome(L"(back to the test folder)");
@@ -7428,8 +7422,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return at(path(L"trail ")) && listed(L"inside.txt") && stall < 100;
         });
     add(L"(back)", [=, this] { open(dir, Nav::New); }, [=, this] { return at(dir); });
@@ -7484,8 +7477,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(path(L"loop\\again\\again\\again"), Nav::New);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return at(path(L"loop\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
         });
     add(L"...and Enter on it there goes one deeper (4.1)",
@@ -7495,8 +7487,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return at(path(L"loop\\again\\again\\again\\again")) && listed(L"in.txt") && stall < 100;
         });
     auto selfBeeps = std::make_shared<int>(0);
@@ -7513,8 +7504,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall) + L"; " + message();
+            int stall = noteWaited(L"; " + message());
             return idle() && at(dir) && message().starts_with(L"self: ") && beeps_ == *selfBeeps + 1 && stall < 100;
         });
     add(L"(remove them)",
@@ -7579,8 +7569,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall) + L"; " + message().substr(0, 70);
+            int stall = noteWaited(L"; " + message().substr(0, 70));
             return longEnded(longD, longC, *longBeeps) && stall < 100;
         });
     add(L"(back, and remove that folder)",
@@ -7625,8 +7614,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             open(path(L"locked"), Nav::New);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return at(path(L"locked")) && sizesShown(*lockedSize) && list_.ownIconKnown(L"tool.exe") && stall < 100;
         });
     auto readsThen = std::make_shared<int>(0);
@@ -7637,8 +7625,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_F5);
         },
         [=, this] {
-            int stall = waitedMs();
-            selfTest_->note = waitedNote(stall);
+            int stall = noteWaited();
             return idle() && loadsDone_ > *readsThen && sizesShown(*lockedSize) && stall < 100;
         });
     add(L"(let them go, back, and remove that folder)",
