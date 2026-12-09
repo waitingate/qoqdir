@@ -41,6 +41,9 @@ constexpr size_t kMaxHistory = 100;
 // The newest load, for the load threads: a replaced one stops reading (4.2). Global: a thread can outlive the window.
 std::atomic<UINT> g_newestLoad{0};
 std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it reads on all the same (App::kept_)
+// Set once the window's thread has had Windows make its icon list (create), which a read waits for before it asks for
+// icons: asked for while a worker had Windows make it, the tree got none. Kept for the process, as reads can outlive it.
+HANDLE g_iconsMade = nullptr;
 
 // The rest of Explorer's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
@@ -186,9 +189,12 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     if (auto found = iniValues_.find(L"home"); found != iniValues_.end()) chosenHome_ = normalizePath(found->second);
     auto [key, ascending] = savedSort();
     readAheadPath_ = cmd.folders.empty() ? home() : cmd.folders[0];
+    g_iconsMade = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     readAhead_ = ++generation_;
     g_newestLoad = readAhead_;
     read(readAhead_, readAheadPath_, true, key, ascending);
+    systemImageList();   // while the folder is read
+    SetEvent(g_iconsMade);
     // Windows sets up its parsing of paths once in a process, the first time one is parsed: 40 ms, which the folder's
     // watch took on this thread just after the folder showed (onLoaded). Done here meanwhile, on a worker.
     inBackground([path = readAheadPath_] { pidlFromPath(path); });
@@ -1380,6 +1386,7 @@ void App::read(UINT generation, const std::wstring& path, bool tabsOwn, SortKey 
         auto result = std::make_unique<Listing>(tabsOwn ? listTabFolder(path, true, replaced)
                                                         : listFolder(path, true, replaced));
         if (!replaced()) {   // off the window's thread: the shell's type names and icons, and a big folder's sort
+            WaitForSingleObject(g_iconsMade, INFINITE);
             fillTypes(result->items);
             sortItems(result->items, key, ascending);
             result->sorted = {key, ascending};

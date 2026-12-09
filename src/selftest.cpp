@@ -680,6 +680,13 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"a drive without a disk fails quietly, without Windows' \"No Disk\" box", nullptr,
         [] { return (GetErrorMode() & SEM_FAILCRITICALERRORS) != 0; });
+    // The tree and the list draw Windows' icons from its one list for the process. Asked for by the window while the
+    // first folder's worker asked Windows for its icons too, the tree once got none (5.4, 5.5).
+    add(L"the tree and the list show Windows' icons (5.4, 5.5)", nullptr, [this] {
+        HIMAGELIST icons = systemImageList();
+        return icons && TreeView_GetImageList(tree_.hwnd(), TVSIL_NORMAL) == icons &&
+               ListView_GetImageList(list_.hwnd(), LVSIL_SMALL) == icons;
+    });
     // Screen readers read a button's accessible name, and the filter box's; a tooltip shows it to everyone else (5.1).
     add(L"the toolbar buttons and the filter box say what they do and their keys, to screen readers and in tooltips",
         nullptr, [this] {
