@@ -2299,9 +2299,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         std::wstring reached;
     };
     auto strays = std::make_shared<Strays>();
-    auto replies = [this] {   // what a reply taken for one would change
-        return std::to_wstring(loadsDone_) + L" " + std::to_wstring(commandsDone_) + L" " + std::to_wstring(linksDone_) +
-               L" " + std::to_wstring(newFoldersDone_) + L" " + std::to_wstring(tabs_.size()) + L" " + message();
+    // What a reply taken for one would change. Not the folder reads done: one asked for before, late on a busy PC, can
+    // end meanwhile, and a read taken from the broadcast would be the step's own listing, "stray" no more (untouched).
+    auto replies = [this] {
+        return std::to_wstring(commandsDone_) + L" " + std::to_wstring(linksDone_) + L" " + std::to_wstring(newFoldersDone_) +
+               L" " + std::to_wstring(tabs_.size()) + L" " + message();
     };
     auto repliesBefore = std::make_shared<std::wstring>();
     add(L"a worker's reply number, broadcast with a stray pointer or the address of an object of its type no worker "
