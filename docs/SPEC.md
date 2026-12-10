@@ -470,7 +470,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   again"; the first Backspace that goes up, "Up (Alt+Left goes back)".
 - Rename in place with F2 or the menu: the focused item when selected, else the
   first selected, never one only focused (Ctrl+Down). The name is selected
-  without its extension. Drives can't be renamed here.
+  without its extension. Drives can't be renamed here, nor This PC: the status
+  bar says so.
 - Opening (Enter or double-click):
   - one folder: in this tab; one shortcut (`.lnk`) to a folder: that folder in
     this tab (Ctrl+Enter: a background tab); other shortcuts and `.url` links:
@@ -1192,7 +1193,8 @@ result:
 26. Sorting by Type puts the column in order. A click on a column header sorts
     sizes and dates largest and newest first, names and types A to Z; a second
     click turns the order round. On This PC, F2 on a drive opens no rename box,
-    nor does the list's own rename.
+    nor does the list's own rename; F2 and Rename there, and Rename on a drive
+    or This PC in the tree, say they can't be renamed here.
 27. The Bookmarks folder exists, the tree's first root, "Bookmarks"; empty, it
     keeps its arrow, and F5 lists a folder made in it.
 28. Context menus can be built for This PC, a drive and a file. A shortcut's

@@ -1154,11 +1154,17 @@ bool App::itemVerb(const std::wstring& verb, const MenuItems& m) {
     std::vector<int> rows = list_.selection();
     int focus = list_.focused();
     int row = std::find(rows.begin(), rows.end(), focus) != rows.end() ? focus : rows[0];
-    if (is(verb, L"rename")) list_.rename(row);
+    if (is(verb, L"rename")) renameRow(row);
     else if (is(verb, L"delete")) deleteSelection(GetKeyState(VK_SHIFT) < 0);   // like the Delete key (4.6)
     else if (location) openTargetLocation(list_.pathAt(row));                   // a shortcut's Open file location
     else activate(inNewTab);
     return true;
+}
+
+// Windows' menus offer Rename for a drive, and for This PC, which can't be renamed here: the status bar says so (5.4).
+void App::renameRow(int row) {
+    if (list_.dir().empty()) setMessage(L"Drives can't be renamed here");   // This PC, which lists the drives
+    else list_.rename(row);
 }
 
 // Windows' New > Folder makes the folder, then asks the window's folder view, which only Explorer has, to rename it:
@@ -1339,7 +1345,7 @@ bool App::onKey(const Key& key) {
             std::vector<int> rows = list_.selection();
             int focused = list_.focused();
             bool chosen = !ctrl && std::find(rows.begin(), rows.end(), focused) != rows.end();
-            if (!rows.empty()) list_.rename(chosen ? focused : rows[0]);
+            if (!rows.empty()) renameRow(chosen ? focused : rows[0]);
             return true;
         }
         if (k == VK_ESCAPE && GetWindowTextLengthW(filter_) > 0) { SetWindowTextW(filter_, L""); return true; }
@@ -1782,7 +1788,10 @@ void App::openTargetLocation(const std::wstring& lnk) {
 
 // Rename on a tree node's menu happens in the file list, in the node's parent folder.
 void App::renameNode(const std::wstring& path) {
-    if (parentPath(path).empty()) return;   // This PC, a drive or a share: nothing to rename here
+    if (parentPath(path).empty()) {   // This PC or a drive (renameRow)
+        setMessage(path.empty() ? L"This PC can't be renamed here" : L"Drives can't be renamed here");
+        return;
+    }
     ViewState v = ViewState::selecting(leafName(path));
     v.rename = true;
     open(parentPath(path), Nav::New, v);

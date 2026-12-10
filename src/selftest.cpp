@@ -3225,6 +3225,31 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             cancelRename();
         },
         [=, this] { return at(L"") && selfTest_->note.empty() && !list_.renaming(); });
+    // Windows' menus offer Rename for a drive, and for This PC: the status bar says they can't be (5.4).
+    add(L"F2 or Rename on a drive, in the list or the tree, says drives can't be renamed here; Rename on This PC "
+        L"says it can't be (5.4)",
+        [=, this] {
+            std::wstring told[4];
+            setMessage(L"");
+            focusRow(list_.at(0).name);
+            selfTestKey(VK_F2);
+            told[0] = message();
+            setMessage(L"");
+            itemVerb(L"rename", menuItems());
+            told[1] = message();
+            setMessage(L"");
+            nodeVerb(L"rename", list_.at(0).name, false);
+            told[2] = message();
+            setMessage(L"");
+            nodeVerb(L"rename", L"", false);
+            told[3] = message();
+            setMessage(L"");
+            const std::wstring drives = L"Drives can't be renamed here", pc = L"This PC can't be renamed here";
+            if (told[0] != drives || told[1] != drives || told[2] != drives || told[3] != pc)
+                selfTest_->note = L"F2 '" + told[0] + L"', Rename '" + told[1] + L"', the tree's '" + told[2] +
+                                  L"', This PC's '" + told[3] + L"'";
+        },
+        [=, this] { return at(L"") && selfTest_->note.empty() && !list_.renaming(); });
     add(L"typing . on This PC says Can't find (not handed to Windows, which opens Explorer)",
         [=, this] { setMessage(L""); goTo(L"."); },
         [=, this] {
