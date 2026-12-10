@@ -270,8 +270,10 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args) {
     CommandLine cmd;
     auto addFolder = [&](const std::wstring& text) {
         std::wstring folder = resolveArgument(text);
+        // "" is This PC, which "This PC" names (5.10); blanks or quotes alone name no folder.
+        bool named = !folder.empty() || !trimmed(text, L" \t\"").empty();
         bool known = std::any_of(cmd.folders.begin(), cmd.folders.end(), [&](auto& f) { return samePath(f, folder); });
-        if (!folder.empty() && !known) cmd.folders.push_back(folder);   // each folder once
+        if (named && !known) cmd.folders.push_back(folder);   // each folder once
     };
     for (const std::wstring& arg : args) {
         if (arg.empty() || arg[0] != L'-') addFolder(arg);   // a plain folder

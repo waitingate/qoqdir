@@ -746,7 +746,8 @@ qoqdir [options] [folder ...]
 - A file opens its folder with it selected (`explorer /select,`), found to be a
   file when its tab loads, so a server that is off never holds the start (4.1);
   a folder opened in that tab before then is shown instead.
-- `qoqdir .` opens the terminal's folder; `D:` is `D:\`, `D:work` `D:\work`.
+- `qoqdir .` opens the terminal's folder; `D:` is `D:\`, `D:work` `D:\work`;
+  `qoqdir "This PC"` opens This PC, as the address bar takes it.
 - A folder that can't be opened still gets its tab, "not available" (4.3), as
   network drives may connect later.
 - `-h`, `--help`, `-?` print the help and exit with 0; an unknown option prints
@@ -1005,8 +1006,9 @@ At least these, with concrete examples:
   so are device names (`C:\com1\y`, `aux.log`), but not a share's server or
   share, nor behind `\\?\` (5.4).
 - Command line: folders, `--tab=` and `-t=` (a name starting with `-` too),
-  duplicates dropped (letter case, trailing backslash), `.`, `-h`, `-?`,
-  `--selftest`; unknown options (`-t` without `=`) are errors. A new window's
+  duplicates dropped (letter case, trailing backslash), `.`, "This PC" (blanks
+  or quotes alone name none), `-h`, `-?`, `--selftest`; unknown options (`-t`
+  without `=`) are errors. A new window's
   `--tab=` (5.8) gives its folder back whole, `D:\` included.
 - A new window's place: a title bar down and right, the same size, or the work
   area's top left where it would leave it (past the right edge, the bottom or

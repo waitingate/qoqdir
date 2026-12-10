@@ -317,6 +317,9 @@ int main(int argc, char** argv) {
         CHECK(!parseCommandLine({L"--tab=C:\\A", L"-q"}).error.empty());
         CHECK(!parseCommandLine({L"-n"}).error.empty());               // -n no longer exists
         CHECK(!parseCommandLine({L"-tC:\\A"}).error.empty());          // nor -t without "="
+        // "This PC" is This PC, "", as in the address bar, once; blanks or quotes alone name no folder (5.10).
+        CHECK(parseCommandLine({L"This PC", L"--tab=\"this pc\""}).folders == std::vector<std::wstring>{L""});
+        CHECK(parseCommandLine({L" ", L"\"\"", L"--tab="}).folders.empty());
     }
 
     // tabArgument: the folder a new window gets (5.8) comes back whole through Windows' command-line rules, a root's
