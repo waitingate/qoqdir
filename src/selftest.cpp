@@ -1051,7 +1051,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             [=] { return notesFile().empty(); });
     };
     add(L"the notes lie under the folder tree, 190 pixels high at 100% scaling with the strip over them, and start "
-        L"empty (5.12)",
+        L"empty, the strip reading 1 and + (5.12)",
         nullptr,
         [=, this] {
             RECT tree = rectOf(tree_.hwnd()), bar = rectOf(notesBar_), notes = rectOf(notes_), list = rectOf(list_.hwnd());
@@ -1061,7 +1061,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return IsWindowVisible(notes_) && IsWindowVisible(notesBar_) && notes.bottom - tree.bottom == scale(190, dpi_) &&
                    notes.bottom == list.bottom && bar.top == tree.bottom + scale(kSplitterWidth, dpi_) &&
                    notes.top == bar.bottom && bar.left == tree.left && notes.left == tree.left &&
-                   bar.right == tree.right && notes.right == tree.right && windowText(notes_).empty();
+                   bar.right == tree.right && notes.right == tree.right && windowText(notes_).empty() &&
+                   TabCtrl_GetItemCount(notesBar_) == 2 && TabCtrl_GetCurSel(notesBar_) == 0;
         });
     add(L"the notes have the tree's colour, and a pale line runs between the two and between them and the list (5.2)",
         nullptr,

@@ -240,8 +240,10 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         SetWindowSubclass(notesBar_, tabPaintProc, 2, 1);   // its current tab joined to the notes' white
         notePage_ = std::max(iniNumber(L"NotesPage", 1), 1) - 1;
         followNotes(false);
-        notePage_ = std::min(notePage_, int(notePages_.size()) - 1);   // also when their file was not read; the strip
-        SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);           // is named when the font is set (applyFont)   // from now on: a change is the user's, to be saved
+        // Named here too: a file that was not read, or held nothing (the same as none read before), named no tab.
+        notePage_ = std::min(notePage_, int(notePages_.size()) - 1);
+        showNotesBar();
+        SendMessageW(notes_, EM_SETEVENTMASK, 0, ENM_CHANGE);   // from now on: a change is the user's, to be saved
     }
     status_ = make(STATUSCLASSNAMEW, L"", SBARS_SIZEGRIP, 0, ID_STATUS);
     // Each button's tooltip, and the filter box's, says what it does and its key, and screen readers read the same as
