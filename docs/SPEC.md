@@ -273,7 +273,8 @@ As in Windows' File Explorer, the tabs come first, over the toolbar.
    there is no tab and no button the row is the title bar: a drag there moves
    the window, a double-click maximizes it, a right-click gives the window's
    menu, and its top edge sizes the window; a middle-click on the bar right
-   of the tabs opens a new tab, as "+" does.
+   of the tabs opens a new tab, as "+" does. After "+" a space as wide as one
+   of Windows' caption buttons stays such title bar, however many tabs.
    Maximized, the buttons work up to the screen's top edge, close also in its
    corner, where the mouse stops. Windows 10, which can't colour a caption,
    and a high-contrast theme keep the window's own title bar over the tabs;

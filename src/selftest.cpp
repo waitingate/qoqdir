@@ -2588,6 +2588,36 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             HWND arrows = FindWindowExW(tabBar_, nullptr, UPDOWN_CLASSW, nullptr);
             return tabWidth() == scale(80, dpi_) && arrows && IsWindowVisible(arrows);
         });
+    // In the title bar a space one caption button wide stays after "+", however many tabs: the title bar to drag the
+    // window by, where a middle-click opens a tab as on the bar's empty part (5.1).
+    if (captionTabs_) {
+        auto dragSpace = [=, this] {   // between "+" and Minimize, in screen coordinates
+            RECT plus = rectOf(plus_), buttons = captionButtons();
+            MapWindowPoints(wnd_, nullptr, reinterpret_cast<POINT*>(&buttons), 2);
+            return RECT{plus.right, plus.top, buttons.left, plus.bottom};
+        };
+        add(L"with the tabs past the bar, a space one caption button wide stays between \"+\" and Minimize: the "
+            L"title bar, which a drag moves, and where a middle-click opens a tab (5.1)",
+            [=, this] { *tabsBefore = 0; },
+            [=, this] {
+                RECT space = dragSpace(), buttons = captionButtons();
+                POINT middle{(space.left + space.right) / 2, (space.top + space.bottom) / 2};
+                // Clicked once a double-click's time has passed since the middle-click that closed a tab above: a
+                // quick second one opens none (5.2).
+                if (!*tabsBefore) {
+                    if (GetTickCount64() - selfTest_->startTick <= GetDoubleClickTime()) return false;
+                    *tabsBefore = tabs_.size();
+                    middleClick(middle, false);
+                }
+                LRESULT hit = hitAt(wnd_, middle);
+                selfTest_->note = L"space " + std::to_wstring(space.right - space.left) + L", a button " +
+                                  std::to_wstring((buttons.right - buttons.left) / 3) + L", hit " +
+                                  std::to_wstring(hit) + L", tabs " + std::to_wstring(tabs_.size()) + L" of " +
+                                  std::to_wstring(*tabsBefore);
+                return space.right - space.left >= (buttons.right - buttons.left) / 3 && hit == HTCAPTION &&
+                       tabs_.size() == *tabsBefore + 1;
+            });
+    }
     add(L"(close them)", [=, this] { closeOtherTabs(active_); }, oneTabHome);
     add(L"a tab the control selects by itself (as assistive tools select one) switches to its folder",
         [=, this] {

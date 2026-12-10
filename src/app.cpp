@@ -418,6 +418,8 @@ void App::layout() {
     if (captionTabs_) {
         RECT buttons = captionButtons();
         right = IsRectEmpty(&buttons) ? w : std::clamp(int(buttons.left), 0, w);
+        // Before them a space one of them wide, however many tabs: the title bar to drag the window by.
+        right = std::max(right - (IsRectEmpty(&buttons) ? scale(46, dpi_) : int(buttons.right - buttons.left) / 3), 0);
         row = std::max(pad + tabHeight_, int(buttons.bottom));
         if (row != captionHeight_) {
             captionHeight_ = row;
@@ -575,11 +577,13 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         if (hit == HTLEFT || hit == HTRIGHT) return edge ? (hit == HTLEFT ? HTTOPLEFT : HTTOPRIGHT) : hit;
         return hit != HTCLIENT ? hit : edge ? HTTOP : HTCAPTION;
     }
-    case WM_NCMBUTTONUP:   // in the title bar's part right of the tabs, a new tab as "+" (5.1)
-        if (RECT bar{}; wp == HTCAPTION && GetWindowRect(tabBar_, &bar) &&
-                        PtInRect(&bar, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}) && middleOpens()) {
-            PostMessageW(wnd_, WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
-            return 0;
+    case WM_NCMBUTTONUP:   // in the title bar right of the tabs, up to Windows' caption buttons, a new tab as "+" (5.1)
+        if (RECT bar{}, window{}; wp == HTCAPTION && GetWindowRect(tabBar_, &bar) && GetWindowRect(wnd_, &window)) {
+            bar.right = window.right;   // the caption buttons answer for themselves
+            if (PtInRect(&bar, POINT{GET_X_LPARAM(lp), GET_Y_LPARAM(lp)}) && middleOpens()) {
+                PostMessageW(wnd_, WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
+                return 0;
+            }
         }
         break;
     case WM_DPICHANGED: {
