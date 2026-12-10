@@ -490,7 +490,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   from where pressed, picking rows it touches anywhere. Rows meet edge to edge;
   the header's "Name" stands over the icons, each header over its column.
 - The status bar: `N items` (`N items (of M)` filtered) and, with a selection,
-  `K selected  <total size of the selected files>`.
+  `K selected  <total size of the selected files>`; no count while the folder
+  is still read or not available.
 - Ctrl+Shift+C copies the selection's full paths, quoted, one a line (as Copy as
   path); with nothing selected, the folder's path: "N path(s) copied".
 
@@ -1582,8 +1583,8 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
 - With no `qoqdir.ini` or an empty one, and no notes file or an empty one, it
   starts with the defaults: details, the tree, the notes empty to write with
   their strip. An empty folder shows "0 items", `"This PC"` This PC. With Home
-  on a server that never answers it shows at once and answers, then the user
-  folder in its place, saying why.
+  on a server that never answers it shows at once and answers, with no count
+  yet, then the user folder in its place, saying why.
 - The first window has the notes to write (5.12), a second only to read,
   showing their file. Brought to the front (by the message a window then gets:
   nothing takes the focus) before the first saved a change, the second shows

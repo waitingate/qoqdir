@@ -1981,7 +1981,9 @@ void App::showStatus() {
         bytes += list_.at(row).size;
         ++files;
     }
-    std::wstring s = digits(list_.count()) + (list_.count() == 1 ? L" item" : L" items");
+    // No count while the list shows no folder: one still read (the first, a tab switch's) or not available (4.3).
+    std::wstring s;
+    if (list_.shows(list_.dir())) s = digits(list_.count()) + (list_.count() == 1 ? L" item" : L" items");
     if (list_.count() != list_.total()) s += L" (of " + digits(list_.total()) + L")";
     if (!rows.empty()) {
         s += L"     " + digits(rows.size()) + L" selected";

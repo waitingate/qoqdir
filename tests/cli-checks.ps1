@@ -477,6 +477,7 @@ $deadUp = WaitFor { $dead.Refresh(); $dead.HasExited -or $dead.MainWindowTitle -
 $asked = [Diagnostics.Stopwatch]::StartNew()
 if (-not $dead.HasExited) { [void][QoqdirHelp]::Ask($dead.MainWindowHandle, 108, 0x1004, 0) }   # held while it reads?
 $deadAnswers = -not $dead.HasExited -and $asked.ElapsedMilliseconds -lt 1000
+$loadingCounts = [QoqdirHelp]::StatusText($dead.MainWindowHandle, 0)   # none for a folder not read yet
 $emptyDir = Join-Path $dir 'empty'
 New-Item -ItemType Directory $emptyDir | Out-Null
 $notesAt = Join-Path $dir 'qoqdir-notes.txt'
@@ -516,8 +517,8 @@ $why = "Home `"$deadHome`" is not available"
 $fellBack = WaitFor { $dead.Refresh(); $dead.HasExited -or [QoqdirHelp]::StatusText($dead.MainWindowHandle, 1).StartsWith($why) } 30000
 $userFolder = -not $dead.HasExited -and $dead.MainWindowTitle -eq (Split-Path $env:USERPROFILE -Leaf)
 CloseIt $dead
-Check ($deadUp -and $deadAnswers -and $fellBack -and $userFolder) `
-  "with Home on a server that never answers, the window shows at once and answers, then the user folder and why (shown: $([bool]$deadUp), answers: $deadAnswers, why: $([bool]$fellBack), user folder: $userFolder)"
+Check ($deadUp -and $deadAnswers -and $loadingCounts -eq '' -and $fellBack -and $userFolder) `
+  "with Home on a server that never answers, the window shows at once and answers, counting no items yet, then the user folder and why (shown: $([bool]$deadUp), answers: $deadAnswers, counts '$loadingCounts', why: $([bool]$fellBack), user folder: $userFolder)"
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.
