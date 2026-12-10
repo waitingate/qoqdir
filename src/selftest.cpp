@@ -4321,6 +4321,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (tabs_.size() > 1) closeTab(int(tabs_.size()) - 1);
         },
         [=, this] { return at(dir) && tabs_.size() == 1; });
+    // Windows shows its Open in new tab only in Explorer's own window: a folder's menu has Qoqdir's, as Ctrl+Enter
+    // (5.7). A file's menu has none.
+    add(L"a folder's menu has Open in new tab, which opens it in a background tab; a file's has none (5.7)",
+        [=, this] {
+            auto newTabItem = [](const std::vector<OwnItem>& own) {
+                return std::find_if(own.begin(), own.end(), [](const OwnItem& o) {
+                    return std::wstring_view(o.text).starts_with(L"Open in new tab");
+                });
+            };
+            focusRow(L"file1.txt");
+            std::vector<OwnItem> own = itemOwnItems(menuItems(), list_.selectedItems());
+            selfTest_->note = newTabItem(own) != own.end() ? L"a file's menu has it" : L"";
+            focusRow(L"sub");
+            own = itemOwnItems(menuItems(), list_.selectedItems());
+            auto item = newTabItem(own);
+            if (item == own.end()) {
+                selfTest_->note += L" a folder's has none";
+                return;
+            }
+            size_t before = tabs_.size();
+            item->act();
+            if (tabs_.size() != before + 1 || !samePath(tabs_.back().path, path(L"sub")))
+                selfTest_->note += L" no background tab";
+        },
+        [=, this] { return selfTest_->note.empty() && at(dir); });
+    add(L"(close that tab)", [=, this] { if (tabs_.size() > 1) closeTab(int(tabs_.size()) - 1); },
+        [=, this] { return at(dir) && tabs_.size() == 1; });
     add(L"middle-click in the tree opens a new background tab",
         [=, this] {
             RECT r{};

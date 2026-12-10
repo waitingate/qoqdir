@@ -139,6 +139,7 @@ private:
     MenuItems menuItems() const;
     bool itemVerb(const std::wstring& verb, const MenuItems& m);
     void renameRow(int row);   // F2 and Rename in the list
+    std::vector<OwnItem> itemOwnItems(const MenuItems& m, const std::vector<Item>& items);   // above Windows' items
     bool backgroundVerb(const std::wstring& verb, const std::wstring& dir);   // the empty space's menu (5.8)
     bool nodeVerb(const std::wstring& verb, const std::wstring& path, bool shortcut);   // a tree node's menu
 

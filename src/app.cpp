@@ -1116,8 +1116,7 @@ void App::onContextMenu(HWND from, POINT pt) {
         std::vector<Item> items = list_.selectedItems();
         if (refused(m.dir, items) || !reaches(m.dir)) return;
         showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt, m.dir,
-                 [&](const std::wstring& verb) { return itemVerb(verb, m); },
-                 {{L"Pick", true, [&] { pick(dataObject(wnd_, m.dir, items).get()); }}});
+                 [&](const std::wstring& verb) { return itemVerb(verb, m); }, itemOwnItems(m, items));
         return;
     }
     if (from == tree_.hwnd()) {
@@ -1133,6 +1132,15 @@ void App::onContextMenu(HWND from, POINT pt) {
                  [&](const std::wstring& verb) { return nodeVerb(verb, path, shortcut); });
         tree_.refreshFolder(parentPath(path));   // what a verb Windows ran in place changed there (Create shortcut)
     }
+}
+
+// Windows shows its Open in new tab only in Explorer's own window: here a folder's menu, or a shortcut's, has Qoqdir's,
+// which Ctrl+Enter is (5.7, 5.8).
+std::vector<OwnItem> App::itemOwnItems(const MenuItems& m, const std::vector<Item>& items) {
+    std::vector<OwnItem> own;
+    if (m.opensHere) own.push_back({L"Open in new tab\tCtrl+Enter", true, [this, m] { itemVerb(L"opennewtab", m); }});
+    own.push_back({L"Pick", true, [this, m, items] { pick(dataObject(wnd_, m.dir, items).get()); }});
+    return own;
 }
 
 App::MenuItems App::menuItems() const {
