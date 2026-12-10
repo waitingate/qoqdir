@@ -1443,6 +1443,9 @@ void App::open(const std::wstring& path, Nav nav, ViewState view, Origin origin)
 void App::read(UINT generation, const std::wstring& path, bool tabsOwn, SortKey key, bool ascending) {
     inBackground([wnd = wnd_, generation, path, tabsOwn, key, ascending] {
         auto replaced = [generation] { return g_newestLoad != generation && g_keptLoad != generation; };
+        // This PC's drives ask Windows for their icons as they are listed: not before the window's thread has made
+        // Windows' icon list, or that list is made here meanwhile and the tree gets none (create).
+        if (path.empty()) WaitForSingleObject(g_iconsMade, INFINITE);
         auto result = std::make_unique<Listing>(tabsOwn ? listTabFolder(path, true, replaced)
                                                         : listFolder(path, true, replaced));
         if (!replaced()) {   // off the window's thread: the shell's type names and icons, and a big folder's sort

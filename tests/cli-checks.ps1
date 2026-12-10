@@ -21,6 +21,10 @@ public class QoqdirHelp {
   public static int Ask(IntPtr window, int id, uint message, int which) {
     return SendMessage(GetDlgItem(window, id), message, new IntPtr(which), IntPtr.Zero).ToInt32();
   }
+  // Whether a control gives anything back, a handle or a pointer, that a 32-bit number wouldn't hold.
+  public static bool Has(IntPtr window, int id, uint message, int which) {
+    return SendMessage(GetDlgItem(window, id), message, new IntPtr(which), IntPtr.Zero) != IntPtr.Zero;
+  }
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetDlgItemText(IntPtr h, int id, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, string l);
@@ -504,6 +508,9 @@ foreach ($start in $starts) {
       if (-not [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($win, $part[0]))) { $wrong += "no $($part[1])" }
     }
     if ([QoqdirHelp]::Ask($win, 111, 0x44E, 0) -band 0x800) { $wrong += 'notes only to read' }   # EM_GETOPTIONS
+    # Windows' icons in both: This PC's read, at the start, asks for its drives' icons (5.4, 5.5).
+    if (-not [QoqdirHelp]::Has($win, 107, 0x1108, 0)) { $wrong += 'no icons in the tree' }   # TVM_GETIMAGELIST
+    if (-not [QoqdirHelp]::Has($win, 108, 0x1002, 1)) { $wrong += 'no icons in the list' }   # LVM_GETIMAGELIST, small
     $note = [QoqdirHelp]::ItemText($win, 111)
     if ($note) { $wrong += "notes '$note'" }
     $counts = [QoqdirHelp]::StatusText($win, 0)
