@@ -236,31 +236,39 @@ Get-ChildItem build-cov -Recurse -Filter *.gcda | ForEach-Object { gcov -n $_.Fu
 `#####` in front of them.
 
 AddressSanitizer (SPEC 7.5) stops the program at a read or write past the end
-of a buffer, or into memory already freed, and says where. GCC has none for
-Windows, so this build uses clang from llvm-mingw
+of a buffer, or into memory already freed, and UBSan at undefined behaviour (a
+shift too far, a bad cast, a misaligned pointer); each says where. GCC has
+neither for Windows, so this build uses clang from llvm-mingw
 (https://github.com/mstorsjo/llvm-mingw/releases, the `ucrt-x86_64` zip, 190 MB),
 unpacked into `%LOCALAPPDATA%\Programs` as MinGW-w64 is; no admin rights are
 needed. CMake and Ninja still come from MinGW-w64, at the end of the PATH, so
 that clang's tools come first. A windowed program has nowhere to print a
-report, so `log_path` names a file for it, in quotes (a colon separates the
-options); a file appears only when something is found.
+report, so `log_path` names a file for each, in quotes (a colon separates the
+options); a file appears only when something is found. In this build only a
+signed overflow traps (CMakeLists.txt), as in the exe, so UBSan's other checks
+can say where they tripped.
 
 ```powershell
 $llvm = "$env:LOCALAPPDATA\Programs\llvm-mingw-20261117-ucrt-x86_64"
 $env:PATH = "$llvm\bin;$llvm\x86_64-w64-mingw32\bin;" + $env:PATH + ";$env:LOCALAPPDATA\Programs\mingw64\bin"
-cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=llvm-windres "-DCMAKE_CXX_FLAGS=-O1 -fsanitize=address -fno-omit-frame-pointer" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address"
+cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_RC_COMPILER=llvm-windres "-DCMAKE_CXX_FLAGS=-O1 -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer" "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
 cmake --build build-asan
 $env:ASAN_OPTIONS = "log_path='$PWD\build-asan\asan'"
+$env:UBSAN_OPTIONS = "print_stacktrace=1:log_path='$PWD\build-asan\ubsan'"
 build-asan\unit_tests.exe
+powershell -File tests\cli-checks.ps1 -Exe build-asan\qoqdir.exe
 powershell -File tests\watch-windows.ps1 -Exe build-asan\qoqdir-test.exe
-Get-ChildItem build-asan -Filter asan.*
+Get-ChildItem build-asan -Filter *san.*
 ```
 
-Four checks fail there by design. The unit test that reads past a vector's end
+Some checks fail there by design. The unit test that reads past a vector's end
 on purpose fails twice: clang's library has no check for it, and
-AddressSanitizer reports it instead, in a file of its own. The sort of 10,000
-files is slower than its limit in this build. And AddressSanitizer takes the
-self-test's fault inside a DLL before the crash log can.
+AddressSanitizer reports it instead, in a file of its own. The sorts of 10,000
+and of 100,000 files can be slower than their limits in this build.
+AddressSanitizer takes the self-test's fault inside a DLL before the crash log
+can. And the command-line check whose PATH starts with a server that never
+answers ends with exit code 0xC00000BE, which AddressSanitizer's runtime gives
+a process in that PATH as it ends (the exe ends with 0 there).
 
 Repeated runs (SPEC 7.5) find a step that fails now and then: the whole check
 20 times in a row, the last five with half of the processor's cores kept busy

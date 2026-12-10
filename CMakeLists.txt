@@ -39,8 +39,13 @@ add_compile_definitions(_GLIBCXX_ASSERTIONS)
 # exception nothing caught did. The exception runtime would be some 150 KB of the exe.
 add_compile_options(-fno-exceptions)
 # A signed integer overflow stops it too, instead of giving a wrong number. The crash log then
-# shows exception 0xC000001D (an illegal instruction).
-add_compile_options(-fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error)
+# shows exception 0xC000001D (an illegal instruction). In clang's test build only that check traps, so that UBSan's
+# other checks say where they tripped (docs/BUILDING.md).
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  add_compile_options(-fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error)
+else()
+  add_compile_options(-fsanitize=signed-integer-overflow -fsanitize-trap=signed-integer-overflow)
+endif()
 # The runtime checks put the path of the failing header into the exe. Call the compiler's folder "mingw64" there,
 # wherever it really is: the exe then holds no user name (it may live under C:\Users\<name>) and is the same from any PC.
 get_filename_component(MINGW_ROOT "${CMAKE_CXX_COMPILER}" DIRECTORY)   # .../mingw64/bin

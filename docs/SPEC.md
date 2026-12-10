@@ -1619,13 +1619,20 @@ with the GCC that builds the releases and with MSYS2's current GCC
 
 By hand, after a big change and before a release (`docs/BUILDING.md`, section 3):
 - Coverage: a gcov build runs the unit tests, the command-line checks and the
-  self-test; lines none ran are read for a rule a test could check. 2026-12-03:
-  90% of the shipped code ran; the rest were menus, dialogs, the mouse, other
-  programs' windows (7.2 may not show them) and the crash handlers.
-- AddressSanitizer: the unit tests and the self-test built by clang with it.
-  2026-12-03: nothing found. Four checks fail there by design: the unit test
-  that reads past a vector's end (twice), the sort of 10,000 files (too slow
-  there), and the fault inside a DLL (taken before the crash log).
+  self-test; lines none ran are read for a rule a test could check. 2026-12-11:
+  91% of the shipped code ran; the rest were menus, dialogs, the mouse, other
+  programs' windows (7.2 may not show them), the crash handlers and COM methods
+  Windows requires.
+- AddressSanitizer and UBSan: the unit tests, the command-line checks and the
+  self-test built by clang with them. 2026-12-11: nothing found. Checks that
+  fail there by design: the unit test that reads past a vector's end (twice),
+  the sorts of 10,000 and 100,000 files (too slow there), the fault inside a
+  DLL (taken before the crash log), and the command-line check with a server
+  that never answers first on the PATH (the sanitizer's runtime ends it with
+  0xC00000BE).
+- Warnings: 24 more of GCC's, and its static analyzer (-fanalyzer), 2026-12-11:
+  no bug; the 18 that gave no warning are on (CMakeLists.txt), and the
+  analyzer's 14 were all about library code it misreads.
 - Repeated runs: every check 20 times in a row, the last five with half the
   cores kept busy. 2026-12-03: all 20 passed.
 - Leak run: the self-test with `QOQDIR_SOAK_MINUTES=60` adds an hour of
