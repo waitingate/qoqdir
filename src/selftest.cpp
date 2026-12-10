@@ -7946,6 +7946,53 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             setMessage(L"");
             return whole;
         });
+    // Windows makes the item of Create shortcut, Send to's zip or New's file, and Explorer's own window selects it:
+    // here the one new item is selected once it shows up, unless the selection changed meanwhile (5.8). The command
+    // runs as the menu runs it.
+    auto shortcutsHere = [=] {
+        std::vector<std::wstring> names;
+        for (const Item& it : listFolder(dir, true).items)
+            if (it.name.ends_with(L".lnk")) names.push_back(it.name);
+        return names;
+    };
+    auto makeShortcutOfSelection = [=, this] {
+        ranCommand();
+        invokeVerb(wnd_, itemMenu(wnd_, dir, list_.selectedItems()).get(), "link", dir);
+    };
+    auto rowsBefore = std::make_shared<int>(0);
+    auto shortcutsBefore = std::make_shared<std::vector<std::wstring>>();
+    add(L"(file1.txt selected)",
+        [=, this] {
+            *shortcutsBefore = shortcutsHere();
+            *rowsBefore = list_.count();
+            focusRow(L"file1.txt");
+        },
+        [=, this] { return at(dir) && selectedExactly({L"file1.txt"}); });
+    add(L"the one item a command of Windows' menu makes, as Create shortcut does, is selected once it shows up (5.8)",
+        makeShortcutOfSelection,
+        [=, this] {
+            std::vector<std::wstring> chosen = list_.selectedNames();
+            selfTest_->note = chosen.empty() ? L"" : L"selected " + chosen[0];
+            return chosen.size() == 1 && chosen[0].starts_with(L"file1") && chosen[0].ends_with(L".lnk");
+        }, 10000);
+    add(L"...but not when the selection changed before it showed up (5.8)",
+        [=, this] {
+            focusRow(L"file1.txt");
+            makeShortcutOfSelection();
+            focusRow(L"sub");
+        },
+        [=, this] {
+            std::vector<std::wstring> chosen = list_.selectedNames();
+            selfTest_->note = std::to_wstring(list_.count() - *rowsBefore) + L" new, selected " +
+                              (chosen.empty() ? L"none" : chosen[0]);
+            return idle() && list_.count() == *rowsBefore + 2 && selectedExactly({L"sub"});
+        });
+    add(L"(remove those shortcuts)",
+        [=, this] {
+            for (const std::wstring& name : shortcutsHere())
+                if (std::ranges::find(*shortcutsBefore, name) == shortcutsBefore->end()) DeleteFileW(path(name).c_str());
+        },
+        [=, this] { return idle() && list_.count() == *rowsBefore && shortcutsHere() == *shortcutsBefore; });
     // On an ARM64 PC, where the x64 exe runs under emulation, the thread waits in Windows' own code there, which the
     // walk can't unwind past: the line names that code alone (4.10).
     USHORT processMachine = 0, nativeMachine = 0;

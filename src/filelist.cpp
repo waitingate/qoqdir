@@ -190,6 +190,20 @@ bool FileList::opensHere(const std::wstring& name) const {
     });
 }
 
+// Of what the list would show: not hidden, and through the filter, as update shows them.
+std::vector<std::wstring> FileList::newNames(const Listing& listing, size_t most) const {
+    std::unordered_set<std::wstring_view> held;
+    held.reserve(items_.size());
+    for (const Item& it : items_) held.insert(it.name);
+    ItemFilter filter(filter_);
+    std::vector<std::wstring> fresh;
+    for (const Item& it : listing.items) {
+        bool shown = (showHidden_ || !(it.attrs & FILE_ATTRIBUTE_HIDDEN)) && filter.matches(it);
+        if (shown && !held.contains(it.name) && fresh.size() < most) fresh.push_back(it.name);
+    }
+    return fresh;
+}
+
 std::vector<std::wstring> FileList::treeNames() const {
     std::vector<std::wstring> names;
     for (const Item& it : items_)

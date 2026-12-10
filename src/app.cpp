@@ -1108,15 +1108,21 @@ void App::onContextMenu(HWND from, POINT pt) {
                 own.insert(own.end(), {{L"Open in new window", true, [&] { openInNewWindow(dir); }},
                                        {L"Open in Explorer", true, [&] { openInExplorer(wnd_, dir, false); }},
                                        {L"Search in Explorer", true, [&] { openInExplorer(wnd_, dir, true); }}});
-                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, dir,
-                         [&](const std::wstring& verb) { return backgroundVerb(verb, dir); }, own);
+                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, dir, [&](const std::wstring& verb) {
+                    if (backgroundVerb(verb, dir)) return true;
+                    if (list_.shows(dir)) ranCommand();
+                    return false;
+                }, own);
             }
             return;
         }
         std::vector<Item> items = list_.selectedItems();
         if (refused(m.dir, items) || !reaches(m.dir)) return;
-        showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt, m.dir,
-                 [&](const std::wstring& verb) { return itemVerb(verb, m); }, itemOwnItems(m, items));
+        showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt, m.dir, [&](const std::wstring& verb) {
+            if (itemVerb(verb, m)) return true;
+            if (list_.shows(m.dir) && !isOpenVerb(verb)) ranCommand();   // a document opened makes a lock file
+            return false;
+        }, itemOwnItems(m, items));
         return;
     }
     if (from == tree_.hwnd()) {
@@ -1142,6 +1148,11 @@ std::vector<OwnItem> App::itemOwnItems(const MenuItems& m, const std::vector<Ite
     own.push_back({L"Pick", true, [this, m, items] { pick(dataObject(wnd_, m.dir, items).get()); }});
     return own;
 }
+
+// Windows makes the item of Create shortcut, Send to's zip or New's file, and Explorer's own window selects it: here
+// the one new item the folder's watch brings within 10 s is selected, unless the selection changed meanwhile (onLoaded,
+// 5.8). A zip shows up as Windows begins to write it.
+void App::ranCommand() { made_ = {list_.visit(), list_.selectedNames(), GetTickCount64() + 10000}; }
 
 App::MenuItems App::menuItems() const {
     MenuItems m{list_.dir(), list_.selectedNames()};
@@ -1530,6 +1541,11 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     if (reload) {
         if (!view.asks()) view = currentView();
         if (view.top < 0) view.top = list_.topRow();
+        if (made_.visit == list_.visit() && GetTickCount64() < made_.until && view.select == made_.selected) {
+            std::vector<std::wstring> fresh = list_.newNames(listing, 2);   // a command of Windows' menu made one
+            if (fresh.size() == 1) view = ViewState::selecting(fresh[0]);
+            if (!fresh.empty()) made_ = {};
+        }
     }
     if (moved && !view.asks()) {
         // Going up (or back to a parent) selects the folder you came from.

@@ -642,7 +642,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   menus (Send to, New, Open with, other programs' entries) work. A program a
   menu starts works in the items' folder, as with Enter and in Explorer. A
   folder's or shortcut's menu starts with Open in new tab (Ctrl+Enter), as
-  Windows shows its own only in Explorer.
+  Windows shows its own only in Explorer. The one item a command of Windows'
+  menu makes (Create shortcut, Send to's zip, New's files; not Open, whose
+  program may make a lock file) is selected as Explorer selects it, once it
+  shows up within 10 s, unless the selection changed meanwhile.
 - Properties: Alt+Enter.
 - Drag and drop: files dragged out of the list to any program or folder (copy,
   move, link; a This PC drive copy and link only), and dropped from anywhere on
@@ -1208,7 +1211,8 @@ result:
     folder's place shows that file's folder, the file selected, no filter.
     Open on a program's menu starts it in its own folder, as Enter does. A
     folder's menu has Open in new tab, which opens a background tab; a
-    file's has none.
+    file's has none. The one item Create shortcut makes is selected once it
+    shows up, but not when the selection changed meanwhile.
 29. A file dropped (a drag played in the process) on a second tab is copied into
     its folder; while over it, that tab shows as current, and afterwards the
     real one again. With Ctrl held, a drop that could move copies at once,

@@ -140,6 +140,7 @@ private:
     bool itemVerb(const std::wstring& verb, const MenuItems& m);
     void renameRow(int row);   // F2 and Rename in the list
     std::vector<OwnItem> itemOwnItems(const MenuItems& m, const std::vector<Item>& items);   // above Windows' items
+    void ranCommand();   // a command of Windows' menu runs on the list's folder
     bool backgroundVerb(const std::wstring& verb, const std::wstring& dir);   // the empty space's menu (5.8)
     bool nodeVerb(const std::wstring& verb, const std::wstring& path, bool shortcut);   // a tree node's menu
 
@@ -359,6 +360,11 @@ private:
         UINT visit = 0;             // the list's visit that `view` belongs to (FileList::visit)
         ViewState view;
     } queued_;
+    struct Made {                   // a command of Windows' menu ran on the list's folder (ranCommand)
+        UINT visit = 0;
+        std::vector<std::wstring> selected;
+        ULONGLONG until = 0;
+    } made_;
     std::wstring said_;             // what setMessage last said
     std::wstring loadMessage_;      // what showLoadMessage last said
     bool loadMessageShown_ = false; // the status bar says a load's own message instead (showLoadMessage)
