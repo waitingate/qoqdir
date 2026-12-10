@@ -22,6 +22,13 @@ add_compile_definitions(UNICODE _UNICODE NOMINMAX _WIN32_WINNT=0x0A00 WINVER=0x0
 add_compile_options(-Wall -Wextra -Wshadow -Wconversion -Werror)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   add_compile_options(-Wduplicated-cond -Wduplicated-branches -Wlogical-op)
+  # More that the code meets already, so new code is held to them too. Left out, as they only ask for casts around
+  # Windows' own constants and macros: -Wsign-conversion, -Wcast-align, -Wold-style-cast, -Wuseless-cast,
+  # -Wzero-as-null-pointer-constant, -Wnon-virtual-dtor (COM interfaces).
+  add_compile_options(-Wpedantic -Wnull-dereference -Wcast-qual -Wmissing-declarations -Wsuggest-override
+                      -Wdouble-promotion -Wformat=2 -Wredundant-decls -Woverloaded-virtual -Wextra-semi -Wundef
+                      -Wfloat-equal -Wunused-macros -Wswitch-enum -Wunused-const-variable=1 -Wdeprecated-copy-dtor
+                      -Wmismatched-tags -Wredundant-tags)
 else()
   add_compile_options(-Wno-sign-conversion -Wno-unused-lambda-capture -Wno-microsoft-exception-spec)
 endif()
