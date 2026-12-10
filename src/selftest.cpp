@@ -1814,6 +1814,17 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                    isDirectory(path(L"New folder (2)"));
         });
     removeNewFolders(L"(cancel that rename and remove both folders)");
+    // The empty space's menu is Windows': its New > Folder makes a folder but starts no rename outside Explorer. It is
+    // Qoqdir's own New folder instead, called here as the menu calls it.
+    add(L"New > Folder on the empty space's menu makes \"New folder\" and starts renaming it, as Ctrl+Shift+N (5.8)",
+        [=, this] {
+            SetFocus(list_.hwnd());
+            backgroundVerb(L"NewFolder", dir);
+        },
+        [=, this] {
+            return idle() && list_.renaming() && list_.focusedName() == L"New folder" && isDirectory(path(L"New folder"));
+        });
+    removeNewFolders(L"(cancel that rename and remove the folder)");
     // New folder's reply that comes in a later visit to its folder (on a slow share the user went on and came back)
     // leaves that visit as it is: no name box opens there (4.6). The late reply is the test's, posted as its worker
     // posts one, after the list went to sub and back.

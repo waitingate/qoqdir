@@ -624,9 +624,10 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   USB sticks).
 - Rename: F2 (5.4). Windows asks about a name taken ("b (2).txt") and a changed
   extension, as in Explorer (checked by hand).
-- New folder: Ctrl+Shift+N makes "New folder" (or "New folder (2)"...) off the
-  window's thread (4.1), then selects and renames it (4.6); when it can't, the
-  status bar says why.
+- New folder: Ctrl+Shift+N, or New > Folder on the empty space's menu (Windows'
+  own would start no rename outside Explorer), makes "New folder" (or "New
+  folder (2)"...) off the window's thread (4.1), then selects and renames it
+  (4.6); when it can't, the status bar says why.
 - Context menus: on items, Windows' full menu for the selection (Shift: the
   extended one); on empty space, Paste and Paste shortcut (greyed with no files
   copied; Paste is Ctrl+V), Open in new window (a second Qoqdir window, a title
@@ -1114,7 +1115,8 @@ result:
    why. The user's own folder is never listed.
 7. Ctrl+Shift+N makes "New folder" with its name box open; a name and Enter
    rename it, selected. Beside one it makes "New folder (2)". Its reply in a
-   later visit to the folder opens no name box.
+   later visit to the folder opens no name box. The empty space's New > Folder,
+   called as the menu calls it, makes "New folder" with its name box open too.
 8. F2 on `name.txt` selects only `name`; a new name keeps `.txt`. Rename on the
    item menu, with the focus moved off the selected file, renames the selected
    file, as F2 does. The same name, or none, renames nothing.

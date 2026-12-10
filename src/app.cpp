@@ -1102,7 +1102,8 @@ void App::onContextMenu(HWND from, POINT pt) {
                 own.insert(own.end(), {{L"Open in new window", true, [&] { openInNewWindow(dir); }},
                                        {L"Open in Explorer", true, [&] { openInExplorer(wnd_, dir, false); }},
                                        {L"Search in Explorer", true, [&] { openInExplorer(wnd_, dir, true); }}});
-                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, nullptr, own);
+                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt,
+                         [&](const std::wstring& verb) { return backgroundVerb(verb, dir); }, own);
             }
             return;
         }
@@ -1151,6 +1152,15 @@ bool App::itemVerb(const std::wstring& verb, const MenuItems& m) {
     else if (is(verb, L"delete")) deleteSelection(GetKeyState(VK_SHIFT) < 0);   // like the Delete key (4.6)
     else if (location) openTargetLocation(list_.pathAt(row));                   // a shortcut's Open file location
     else activate(inNewTab);
+    return true;
+}
+
+// Windows' New > Folder makes the folder, then asks the window's folder view, which only Explorer has, to rename it:
+// here it is Qoqdir's own New folder, which starts the rename as Ctrl+Shift+N does (5.8). Not when the folder shown
+// changed while the menu was open.
+bool App::backgroundVerb(const std::wstring& verb, const std::wstring& dir) {
+    if (!is(verb, L"NewFolder")) return false;
+    if (list_.shows(dir)) newFolder();
     return true;
 }
 
