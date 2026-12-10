@@ -1579,6 +1579,11 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
   shown, a Home chosen in a UTF-16 file, each sort column) the window starts
   as the file says (place, tree, notes, view, rows, sort arrow, column widths)
   and its close saves every value again, a pixel of rounding aside.
+- With no `qoqdir.ini` or an empty one, and no notes file or an empty one, it
+  starts with the defaults: details, the tree, the notes empty to write with
+  their strip. An empty folder shows "0 items", `"This PC"` This PC. With Home
+  on a server that never answers it shows at once and answers, then the user
+  folder in its place, saying why.
 - The first window has the notes to write (5.12), a second only to read,
   showing their file. Brought to the front (by the message a window then gets:
   nothing takes the focus) before the first saved a change, the second shows

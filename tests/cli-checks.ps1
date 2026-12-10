@@ -100,26 +100,37 @@ public class QoqdirHelp {
   [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr p, IntPtr at, IntPtr size, uint type);
   [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr p, IntPtr at, byte[] b, IntPtr n, out IntPtr done);
   [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr at, byte[] b, IntPtr n, out IntPtr done);
-  // Which column of the list (108) has the sort arrow, and which way ("3 down"). The header is asked for its items'
-  // format (HDM_GETITEMW) with an HDITEMW in the window's own process: a pointer means nothing in another one.
+  // Sends a control a message whose lParam points to the bytes given, copied into the window's own process (a pointer
+  // means nothing in another one), and gives them back as the control left them.
+  static byte[] AskWithBuffer(IntPtr control, uint message, int which, byte[] data) {
+    uint pid; GetWindowThreadProcessId(control, out pid);
+    IntPtr p = OpenProcess(0x38, false, pid);   // PROCESS_VM_OPERATION, _VM_READ, _VM_WRITE
+    IntPtr at = VirtualAllocEx(p, IntPtr.Zero, new IntPtr(data.Length), 0x3000, 4);   // MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+    if (at != IntPtr.Zero) {
+      IntPtr n;
+      WriteProcessMemory(p, at, data, new IntPtr(data.Length), out n);
+      SendMessage(control, message, new IntPtr(which), at);
+      ReadProcessMemory(p, at, data, new IntPtr(data.Length), out n);
+      VirtualFreeEx(p, at, IntPtr.Zero, 0x8000);   // MEM_RELEASE
+    }
+    CloseHandle(p);
+    return data;
+  }
+  // Which column of the list (108) has the sort arrow, and which way ("3 down"): its header's items' format.
   public static string SortArrow(IntPtr window) {
     IntPtr header = SendMessage(GetDlgItem(window, 108), 0x101F, IntPtr.Zero, IntPtr.Zero);   // LVM_GETHEADER
-    uint pid; GetWindowThreadProcessId(header, out pid);
-    IntPtr p = OpenProcess(0x38, false, pid);   // PROCESS_VM_OPERATION, _VM_READ, _VM_WRITE
-    IntPtr at = VirtualAllocEx(p, IntPtr.Zero, new IntPtr(80), 0x3000, 4);   // MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
-    string found = "none"; IntPtr n;
-    for (int i = 0; at != IntPtr.Zero && i < 4; i++) {
-      var item = new byte[80]; item[0] = 4;   // mask: HDI_FORMAT
-      WriteProcessMemory(p, at, item, new IntPtr(80), out n);
-      SendMessage(header, 0x120B, new IntPtr(i), at);
-      ReadProcessMemory(p, at, item, new IntPtr(80), out n);
-      int fmt = BitConverter.ToInt32(item, 28);   // after mask, cxy, pszText, hbm and cchTextMax, on 64 bits
-      if ((fmt & 0x400) != 0) found = i + " up";     // HDF_SORTUP
-      if ((fmt & 0x200) != 0) found = i + " down";   // HDF_SORTDOWN
+    for (int i = 0; i < 4; i++) {
+      var item = new byte[80]; item[0] = 4;   // an HDITEMW asking for HDI_FORMAT
+      int fmt = BitConverter.ToInt32(AskWithBuffer(header, 0x120B, i, item), 28);   // HDM_GETITEMW; fmt on 64 bits
+      if ((fmt & 0x400) != 0) return i + " up";     // HDF_SORTUP
+      if ((fmt & 0x200) != 0) return i + " down";   // HDF_SORTDOWN
     }
-    if (at != IntPtr.Zero) VirtualFreeEx(p, at, IntPtr.Zero, 0x8000);   // MEM_RELEASE
-    CloseHandle(p);
-    return found;
+    return "none";
+  }
+  // What a part of the status bar (109) says: the counts (0), or a message (1). SB_GETTEXTW.
+  public static string StatusText(IntPtr window, int part) {
+    byte[] text = AskWithBuffer(GetDlgItem(window, 109), 0x40D, part, new byte[8192]);
+    return Encoding.Unicode.GetString(text).Split('\0')[0];
   }
 }
 '@
@@ -451,6 +462,62 @@ foreach ($state in $states) {
   Check (-not $wrong) "with $($state.Name), a window starts so and saves each setting as it was$(if ($wrong) { ": $($wrong -join '; ')" })"
 }
 [IO.File]::WriteAllText($ini, $iniBefore)
+
+# Each way a window finds its files as it starts (5.10 to 5.12). With no qoqdir.ini or an empty one, and no notes
+# file or an empty one: the defaults, details with the tree and the notes shown, the notes empty, to write, with their
+# strip. An empty folder and This PC show as they are. A Home on a server that never answers shows the window at
+# once, answering, then the user folder in its place and why; begun first, with a copy of its own, and judged last.
+$deadDir = Join-Path $dir 'dead-home'
+New-Item -ItemType Directory $deadDir | Out-Null
+Copy-Item $Exe $deadDir
+$deadHome = "\\192.0.2.$(Get-Random -Minimum 100 -Maximum 255)\share"
+Set-Content -Path (Join-Path $deadDir 'qoqdir.ini') -Value "[Window]`r`nHome=$deadHome" -Encoding Unicode
+$dead = StartQuiet (Join-Path $deadDir (Split-Path $Exe -Leaf)) @()
+$deadUp = WaitFor { $dead.Refresh(); $dead.HasExited -or $dead.MainWindowTitle -eq 'share' } 2000
+$asked = [Diagnostics.Stopwatch]::StartNew()
+if (-not $dead.HasExited) { [void][QoqdirHelp]::Ask($dead.MainWindowHandle, 108, 0x1004, 0) }   # held while it reads?
+$deadAnswers = -not $dead.HasExited -and $asked.ElapsedMilliseconds -lt 1000
+$emptyDir = Join-Path $dir 'empty'
+New-Item -ItemType Directory $emptyDir | Out-Null
+$notesAt = Join-Path $dir 'qoqdir-notes.txt'
+$starts = @(
+  @{ Name = 'no qoqdir.ini and no notes file'; Ini = $null; Notes = $null; Folder = $round; Title = 'round'; Rows = 2 },
+  @{ Name = 'an empty qoqdir.ini and an empty notes file'; Ini = ''; Notes = ''; Folder = $round; Title = 'round'; Rows = 2 },
+  @{ Name = 'an empty folder'; Ini = ''; Notes = ''; Folder = $emptyDir; Title = 'empty'; Rows = 0 },
+  @{ Name = 'This PC'; Ini = ''; Notes = ''; Folder = 'This PC'; Title = 'This PC'; Rows = -1 }   # its drives
+)
+foreach ($start in $starts) {
+  Remove-Item -LiteralPath $ini, $notesAt -ErrorAction SilentlyContinue
+  if ($null -ne $start.Ini) { [IO.File]::WriteAllText($ini, $start.Ini) }
+  if ($null -ne $start.Notes) { [IO.File]::WriteAllText($notesAt, $start.Notes) }
+  $p = StartQuiet $copy @("--tab=`"$($start.Folder)`"")
+  $up = WaitFor { $p.Refresh(); $p.HasExited -or ($p.MainWindowTitle -eq $start.Title -and $(
+                  $rows = [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x1004, 0)   # LVM_GETITEMCOUNT
+                  if ($start.Rows -lt 0) { $rows -gt 0 } else { $rows -eq $start.Rows })) } 5000
+  $wrong = @()
+  if ($p.HasExited -or -not $up) { $wrong += "shows '$($p.MainWindowTitle)'" } else {
+    $win = $p.MainWindowHandle
+    $view = [QoqdirHelp]::Ask($win, 108, 0x108F, 0)   # LVM_GETVIEW
+    if ($view -ne 1) { $wrong += "view $view" }
+    foreach ($part in @(@(107, 'tree'), @(111, 'notes'), @(112, "notes' strip"))) {
+      if (-not [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($win, $part[0]))) { $wrong += "no $($part[1])" }
+    }
+    if ([QoqdirHelp]::Ask($win, 111, 0x44E, 0) -band 0x800) { $wrong += 'notes only to read' }   # EM_GETOPTIONS
+    $note = [QoqdirHelp]::ItemText($win, 111)
+    if ($note) { $wrong += "notes '$note'" }
+    $counts = [QoqdirHelp]::StatusText($win, 0)
+    if ($start.Rows -ge 0 -and $counts -ne "$($start.Rows) items") { $wrong += "status '$counts'" }
+  }
+  CloseIt $p
+  Check (-not $wrong) "with $($start.Name), a window starts with the defaults and shows its folder$(if ($wrong) { ": $($wrong -join '; ')" })"
+}
+[IO.File]::WriteAllText($ini, $iniBefore)
+$why = "Home `"$deadHome`" is not available"
+$fellBack = WaitFor { $dead.Refresh(); $dead.HasExited -or [QoqdirHelp]::StatusText($dead.MainWindowHandle, 1).StartsWith($why) } 30000
+$userFolder = -not $dead.HasExited -and $dead.MainWindowTitle -eq (Split-Path $env:USERPROFILE -Leaf)
+CloseIt $dead
+Check ($deadUp -and $deadAnswers -and $fellBack -and $userFolder) `
+  "with Home on a server that never answers, the window shows at once and answers, then the user folder and why (shown: $([bool]$deadUp), answers: $deadAnswers, why: $([bool]$fellBack), user folder: $userFolder)"
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.
