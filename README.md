@@ -373,7 +373,9 @@ Dropping files:
 Right-click menus:
 
 - On files: Windows' full context menu, so Send to, Open with and the entries of
-  other programs are all there.
+  other programs are all there. A folder's menu starts with Open in new tab. A
+  program started from the menu runs in its own folder, and a shortcut, zip or
+  new file that a command makes is selected once it shows up, as in Explorer.
 - On the empty space: Open in new window, which opens the folder in a second
   Qoqdir window. For what Qoqdir doesn't do, thumbnails and searching inside
   subfolders, the same menu has Open in Explorer and Search in Explorer, which

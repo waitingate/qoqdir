@@ -155,10 +155,11 @@ What each one is:
   of them; for any other, a stand-in goes beside a copy of the exe, which must
   still start. It needs MinGW's `objdump` on the PATH.
 - `tests\cli-checks.ps1` starts a copy of the exe in a temp folder (so your
-  settings stay untouched) with several command lines, a damaged `qoqdir.ini`, a
-  folder it can't write to, and a PATH that starts with a folder on a server
-  that never answers (that check waits about half a minute for Windows to give
-  up on it).
+  settings stay untouched) with several command lines, a damaged `qoqdir.ini`,
+  every setting in four states, no settings or notes files or empty ones, an
+  empty folder, This PC, a folder it can't write to, and a PATH and a Home on
+  servers that never answer (those checks wait for Windows to give up on them,
+  10 s to half a minute, beside the others).
 - `tests\watch-windows.ps1` runs the self-test and lists every window that pops
   up meanwhile, from any program. It only reports: it never closes a window. A
   run still going after 30 minutes (a step waiting on a box of its own) is
