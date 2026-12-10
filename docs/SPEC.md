@@ -1572,6 +1572,11 @@ crash or a hang (in the checks' own temp folder, never the user's crash log):
   `AskNotes=1` at first and keeps `AskNotes=0`, and writes neither over one
   written while it was open. With `IconView=1` the list starts with its icons,
   and keeps `IconView=1` and the column widths it was given.
+- Every setting comes back: in four states (details or icons, the tree and the
+  notes shown or hidden, `Maximized=1`, the second of two notes, hidden files
+  shown, a Home chosen in a UTF-16 file, each sort column) the window starts
+  as the file says (place, tree, notes, view, rows, sort arrow, column widths)
+  and its close saves every value again, a pixel of rounding aside.
 - The first window has the notes to write (5.12), a second only to read,
   showing their file. Brought to the front (by the message a window then gets:
   nothing takes the focus) before the first saved a change, the second shows

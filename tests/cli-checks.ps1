@@ -95,6 +95,32 @@ public class QoqdirHelp {
     }, IntPtr.Zero);
     return found;
   }
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr p, IntPtr at, IntPtr size, uint type, uint protect);
+  [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr p, IntPtr at, IntPtr size, uint type);
+  [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr p, IntPtr at, byte[] b, IntPtr n, out IntPtr done);
+  [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr at, byte[] b, IntPtr n, out IntPtr done);
+  // Which column of the list (108) has the sort arrow, and which way ("3 down"). The header is asked for its items'
+  // format (HDM_GETITEMW) with an HDITEMW in the window's own process: a pointer means nothing in another one.
+  public static string SortArrow(IntPtr window) {
+    IntPtr header = SendMessage(GetDlgItem(window, 108), 0x101F, IntPtr.Zero, IntPtr.Zero);   // LVM_GETHEADER
+    uint pid; GetWindowThreadProcessId(header, out pid);
+    IntPtr p = OpenProcess(0x38, false, pid);   // PROCESS_VM_OPERATION, _VM_READ, _VM_WRITE
+    IntPtr at = VirtualAllocEx(p, IntPtr.Zero, new IntPtr(80), 0x3000, 4);   // MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE
+    string found = "none"; IntPtr n;
+    for (int i = 0; at != IntPtr.Zero && i < 4; i++) {
+      var item = new byte[80]; item[0] = 4;   // mask: HDI_FORMAT
+      WriteProcessMemory(p, at, item, new IntPtr(80), out n);
+      SendMessage(header, 0x120B, new IntPtr(i), at);
+      ReadProcessMemory(p, at, item, new IntPtr(80), out n);
+      int fmt = BitConverter.ToInt32(item, 28);   // after mask, cxy, pszText, hbm and cchTextMax, on 64 bits
+      if ((fmt & 0x400) != 0) found = i + " up";     // HDF_SORTUP
+      if ((fmt & 0x200) != 0) found = i + " down";   // HDF_SORTDOWN
+    }
+    if (at != IntPtr.Zero) VirtualFreeEx(p, at, IntPtr.Zero, 0x8000);   // MEM_RELEASE
+    CloseHandle(p);
+    return found;
+  }
 }
 '@
 
@@ -348,6 +374,83 @@ CloseIt $p
 $kept1 = Select-String -Path $ini -Pattern '^AskNotes=1$' -Quiet
 Check ($kept0 -and $kept1) `
   "a window that closes leaves an AskNotes written while it was open (0 kept: $kept0, 1 kept: $kept1)"
+
+# Every setting in qoqdir.ini (5.11) comes back as it was, in each state a window closes in: details or icons, the
+# tree and the notes shown or hidden (the notes go with the tree, 5.12), maximized, on the second of two notes, a Home
+# chosen (the file then in UTF-16, as Home is written). Started with the file as such a close leaves it, the window
+# shows that state, and its close writes the same values again. Sizes are kept at 100% scaling: a pixel of rounding
+# either way.
+$iniBefore = Get-Content -Raw $ini
+$round = Join-Path $dir 'round'
+New-Item -ItemType Directory $round | Out-Null
+[IO.File]::WriteAllText((Join-Path $round 'big.txt'), ('x' * 3000))
+[IO.File]::WriteAllText((Join-Path $round 'small.txt'), 'x')
+[IO.File]::WriteAllText((Join-Path $round 'hidden.txt'), 'x')
+(Get-Item (Join-Path $round 'hidden.txt')).Attributes = 'Hidden'
+[IO.File]::WriteAllText((Join-Path $dir 'qoqdir-notes.txt'), "first`fsecond")
+$sw = [QoqdirHelp]::Scaled(900, 130, 100); $sh = [QoqdirHelp]::Scaled(620, 130, 100)
+$states = @(
+  @{ Name = 'details, the tree and the notes shown, on the second note, hidden files shown, Home chosen, by size'
+     Ini = [ordered]@{ X = 130; Y = 100; Width = $sw; Height = $sh; Maximized = 0; TreeWidth = 260; TreeShown = 1
+                       IconView = 0; NotesShown = 1; NotesHeight = 150; NotesPage = 2; AskNotes = 0; ShowHidden = 1
+                       SortColumn = 3; SortAscending = 0; Column0 = 300; Column1 = 170; Column2 = 140; Column3 = 90
+                       Home = $round } },
+  @{ Name = 'icons, the tree and the notes hidden, Maximized=1, by type'
+     Ini = [ordered]@{ X = 140; Y = 110; Width = $sw; Height = $sh; Maximized = 1; TreeWidth = 300; TreeShown = 0
+                       IconView = 1; NotesShown = 0; NotesHeight = 220; NotesPage = 1; AskNotes = 1; ShowHidden = 0
+                       SortColumn = 2; SortAscending = 1; Column0 = 350; Column1 = 180; Column2 = 150; Column3 = 100 } },
+  @{ Name = 'details, the tree hidden and with it the notes (on the second), by name'
+     Ini = [ordered]@{ X = 150; Y = 120; Width = $sw; Height = $sh; Maximized = 0; TreeWidth = 240; TreeShown = 0
+                       IconView = 0; NotesShown = 1; NotesHeight = 170; NotesPage = 2; AskNotes = 0; ShowHidden = 0
+                       SortColumn = 0; SortAscending = 1; Column0 = 330; Column1 = 160; Column2 = 130; Column3 = 80 } },
+  @{ Name = 'icons, the tree shown and the notes hidden, hidden files shown, Home chosen, newest first'
+     Ini = [ordered]@{ X = 160; Y = 130; Width = $sw; Height = $sh; Maximized = 0; TreeWidth = 280; TreeShown = 1
+                       IconView = 1; NotesShown = 0; NotesHeight = 200; NotesPage = 1; AskNotes = 1; ShowHidden = 1
+                       SortColumn = 1; SortAscending = 0; Column0 = 310; Column1 = 190; Column2 = 160; Column3 = 110
+                       Home = $round } }
+)
+foreach ($state in $states) {
+  $s = $state.Ini
+  Set-Content -Path $ini -Value (@('[Window]') + @($s.Keys | ForEach-Object { "$_=$($s[$_])" })) -Encoding Unicode
+  $p = StartQuiet $copy $(if ($s.Home) { @() } else { @("--tab=`"$round`"") })   # Home, if one is chosen
+  $count = if ($s.ShowHidden) { 3 } else { 2 }
+  $up = WaitFor { $p.Refresh(); $p.HasExited -or ($p.MainWindowTitle -eq 'round' -and
+                  [QoqdirHelp]::Ask($p.MainWindowHandle, 108, 0x1004, 0) -eq $count) } 5000   # LVM_GETITEMCOUNT
+  $wrong = @()
+  if ($p.HasExited -or -not $up) { $wrong += "shows '$($p.MainWindowTitle)'" } else {
+    $win = $p.MainWindowHandle
+    $at = [QoqdirHelp]::Place($win)
+    if ($at -ne "$($s.X),$($s.Y),$($s.X + $s.Width),$($s.Y + $s.Height)") { $wrong += "at $at" }
+    $tree = [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($win, 107))
+    if ($tree -ne [bool]$s.TreeShown) { $wrong += "tree shown: $tree" }
+    $notes = [QoqdirHelp]::IsWindowVisible([QoqdirHelp]::GetDlgItem($win, 111))
+    if ($notes -ne [bool]($s.TreeShown -and $s.NotesShown)) { $wrong += "notes shown: $notes" }   # they go with the tree
+    $note = [QoqdirHelp]::ItemText($win, 111)
+    if ($notes -and $note -ne @('first', 'second')[$s.NotesPage - 1]) { $wrong += "note '$note'" }
+    $view = [QoqdirHelp]::Ask($win, 108, 0x108F, 0)   # LVM_GETVIEW: 0 icons, 1 details
+    if ($view -ne 1 - $s.IconView) { $wrong += "view $view" }
+    $arrow = [QoqdirHelp]::SortArrow($win)
+    if ($arrow -ne "$($s.SortColumn) $(if ($s.SortAscending) { 'up' } else { 'down' })") { $wrong += "sort arrow $arrow" }
+    if (-not $s.IconView) {
+      foreach ($i in 0..3) {
+        $width = [QoqdirHelp]::Ask($win, 108, 0x101D, $i)   # LVM_GETCOLUMNWIDTH
+        if ([Math]::Abs($width - [QoqdirHelp]::Scaled($s["Column$i"], $s.X, $s.Y)) -gt 1) { $wrong += "column $i $width wide" }
+      }
+    }
+  }
+  CloseIt $p
+  $saved = @{}
+  foreach ($line in Get-Content $ini) { if ($line -match '^([^=]+)=(.*)$') { $saved[$Matches[1]] = $Matches[2] } }
+  foreach ($key in $s.Keys) {
+    $same = if ($key -eq 'Home') { $saved[$key] -eq $s[$key] }
+            elseif ($key -match '^(Column\d|TreeWidth|NotesHeight)$') { [Math]::Abs([int]$saved[$key] - $s[$key]) -le 1 }
+            else { $saved[$key] -eq "$($s[$key])" }
+    if (-not $same) { $wrong += "$key=$($saved[$key]) saved" }
+  }
+  if (-not $s.Contains('Home') -and $saved.Contains('Home')) { $wrong += "Home=$($saved.Home) saved" }
+  Check (-not $wrong) "with $($state.Name), a window starts so and saves each setting as it was$(if ($wrong) { ": $($wrong -join '; ')" })"
+}
+[IO.File]::WriteAllText($ini, $iniBefore)
 
 # The notes (5.12, control 111): the first window has them to write, and one started while it is open only to read
 # (the box's ECO_READONLY option), so that no second window can write over the first one's text.
