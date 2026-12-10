@@ -288,8 +288,21 @@ Com<IContextMenu> backgroundMenu(HWND owner, const std::wstring& dir) {
     return cm;
 }
 
-void showMenu(HWND owner, IContextMenu* cm, POINT pt, const std::function<bool(const std::wstring&)>& intercept,
-              const std::vector<OwnItem>& own) {
+namespace {
+// Runs a menu's command. A program it starts works in `dir`, the items' folder, as one Enter starts does and as in
+// Explorer: else Windows starts it in Qoqdir's own working folder, System32 (main) (5.8).
+void invoke(HWND owner, IContextMenu* cm, CMINVOKECOMMANDINFOEX& ici, const std::wstring& dir) {
+    ici.cbSize = sizeof ici;
+    ici.fMask |= CMIC_MASK_UNICODE;
+    ici.hwnd = owner;
+    ici.nShow = SW_SHOWNORMAL;
+    if (!dir.empty()) ici.lpDirectoryW = dir.c_str();
+    cm->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&ici));
+}
+}  // namespace
+
+void showMenu(HWND owner, IContextMenu* cm, POINT pt, const std::wstring& dir,
+              const std::function<bool(const std::wstring&)>& intercept, const std::vector<OwnItem>& own) {
     if (!cm) return;
     Menu menu(CreatePopupMenu());
     if (!menu) return;
@@ -315,16 +328,13 @@ void showMenu(HWND owner, IContextMenu* cm, POINT pt, const std::function<bool(c
     if (intercept && intercept(verb)) return;
 
     CMINVOKECOMMANDINFOEX ici{};
-    ici.cbSize = sizeof ici;
-    ici.fMask = CMIC_MASK_UNICODE | CMIC_MASK_PTINVOKE;
+    ici.fMask = CMIC_MASK_PTINVOKE;
     if (GetKeyState(VK_CONTROL) < 0) ici.fMask |= CMIC_MASK_CONTROL_DOWN;
     if (GetKeyState(VK_SHIFT) < 0) ici.fMask |= CMIC_MASK_SHIFT_DOWN;
-    ici.hwnd = owner;
     ici.lpVerb = MAKEINTRESOURCEA(id - kFirstCmd);
     ici.lpVerbW = MAKEINTRESOURCEW(id - kFirstCmd);
-    ici.nShow = SW_SHOWNORMAL;
     ici.ptInvoke = pt;
-    cm->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&ici));
+    invoke(owner, cm, ici, dir);
 }
 
 bool forwardMenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) {
@@ -333,19 +343,15 @@ bool forwardMenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result) {
     return g_menu2 && SUCCEEDED(g_menu2->HandleMenuMsg(msg, wp, lp));
 }
 
-void invokeVerb(HWND owner, IContextMenu* cm, const char* verb) {
+void invokeVerb(HWND owner, IContextMenu* cm, const char* verb, const std::wstring& dir) {
     if (!cm) return;
     Menu menu(CreatePopupMenu());
     if (!menu || FAILED(cm->QueryContextMenu(menu.get(), 0, kFirstCmd, kLastCmd, CMF_NORMAL))) return;
     std::wstring verbW(verb, verb + strlen(verb));
     CMINVOKECOMMANDINFOEX ici{};
-    ici.cbSize = sizeof ici;
-    ici.fMask = CMIC_MASK_UNICODE;
-    ici.hwnd = owner;
     ici.lpVerb = verb;
     ici.lpVerbW = verbW.c_str();
-    ici.nShow = SW_SHOWNORMAL;
-    cm->InvokeCommand(reinterpret_cast<CMINVOKECOMMANDINFO*>(&ici));
+    invoke(owner, cm, ici, dir);
 }
 
 // ---------------------------------------------------------------- file operations
@@ -394,7 +400,7 @@ bool pasteInto(HWND owner, const std::wstring& dir, bool shortcuts) {
     if (!OpenClipboard(owner)) return false;
     CloseClipboard();
     // Same code path as Explorer's Paste (and Paste shortcut), with Windows' progress UI.
-    invokeVerb(owner, backgroundMenu(owner, dir).get(), shortcuts ? "pastelink" : "paste");
+    invokeVerb(owner, backgroundMenu(owner, dir).get(), shortcuts ? "pastelink" : "paste", dir);
     return true;
 }
 

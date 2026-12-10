@@ -54,12 +54,13 @@ struct OwnItem {
     bool enabled;
     std::function<void()> act;
 };
-// 'intercept' sees the chosen verb first and returns true if it handled it. 'own' items come first.
-void showMenu(HWND owner, IContextMenu* menu, POINT screenPt,
+// 'intercept' sees the chosen verb first and returns true if it handled it. 'own' items come first. A program
+// Windows' command starts works in `dir`, the items' folder ("" for none).
+void showMenu(HWND owner, IContextMenu* menu, POINT screenPt, const std::wstring& dir,
               const std::function<bool(const std::wstring& verb)>& intercept, const std::vector<OwnItem>& own = {});
 // Forwards owner-drawn submenu messages (Send to, Open with) while a menu is open.
 bool forwardMenuMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT* result);
-void invokeVerb(HWND owner, IContextMenu* menu, const char* verb);
+void invokeVerb(HWND owner, IContextMenu* menu, const char* verb, const std::wstring& dir);
 
 // ---------------------------------------------------------------- file operations
 

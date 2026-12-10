@@ -1108,14 +1108,14 @@ void App::onContextMenu(HWND from, POINT pt) {
                 own.insert(own.end(), {{L"Open in new window", true, [&] { openInNewWindow(dir); }},
                                        {L"Open in Explorer", true, [&] { openInExplorer(wnd_, dir, false); }},
                                        {L"Search in Explorer", true, [&] { openInExplorer(wnd_, dir, true); }}});
-                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt,
+                showMenu(wnd_, backgroundMenu(wnd_, dir).get(), pt, dir,
                          [&](const std::wstring& verb) { return backgroundVerb(verb, dir); }, own);
             }
             return;
         }
         std::vector<Item> items = list_.selectedItems();
         if (refused(m.dir, items) || !reaches(m.dir)) return;
-        showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt,
+        showMenu(wnd_, itemMenu(wnd_, m.dir, items).get(), pt, m.dir,
                  [&](const std::wstring& verb) { return itemVerb(verb, m); },
                  {{L"Pick", true, [&] { pick(dataObject(wnd_, m.dir, items).get()); }}});
         return;
@@ -1129,7 +1129,7 @@ void App::onContextMenu(HWND from, POINT pt) {
             GetWindowRect(tree_.hwnd(), &r);
             pt = {r.left + scale(24, dpi_), r.top + scale(24, dpi_)};
         }
-        showMenu(wnd_, itemMenu(wnd_, path).get(), pt,
+        showMenu(wnd_, itemMenu(wnd_, path).get(), pt, parentPath(path),
                  [&](const std::wstring& verb) { return nodeVerb(verb, path, shortcut); });
         tree_.refreshFolder(parentPath(path));   // what a verb Windows ran in place changed there (Create shortcut)
     }
@@ -1285,7 +1285,7 @@ bool App::onKey(const Key& key) {
         if (refused(list_.dir(), items) || !reaches(list_.dir())) return true;
         Com<IContextMenu> menu = items.empty() ? itemMenu(wnd_, list_.dir()) : itemMenu(wnd_, list_.dir(), items);
         ++propertiesAsked_;
-        invokeVerb(wnd_, menu.get(), "properties");
+        invokeVerb(wnd_, menu.get(), "properties", list_.dir());
         return true;
     }
     if (k == VK_TAB && !ctrl && !alt) {

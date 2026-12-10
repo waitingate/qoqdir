@@ -638,7 +638,8 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   Properties...), which lacks the Pastes Explorer adds itself. Ctrl+C marks the
   files "copy or link", as Explorer does, or Windows refuses Paste shortcut. The
   Menu key or Shift+F10 opens the focused item's menu. Owner-drawn and cascading
-  menus (Send to, New, Open with, other programs' entries) work.
+  menus (Send to, New, Open with, other programs' entries) work. A program a
+  menu starts works in the items' folder, as with Enter and in Explorer.
 - Properties: Alt+Enter.
 - Drag and drop: files dragged out of the list to any program or folder (copy,
   move, link; a This PC drive copy and link only), and dropped from anywhere on
@@ -1201,6 +1202,7 @@ result:
     <file>`) shows its folder with the file selected, in one read, also when a
     failed move overtakes that read. A refresh that finds a file in its
     folder's place shows that file's folder, the file selected, no filter.
+    Open on a program's menu starts it in its own folder, as Enter does.
 29. A file dropped (a drag played in the process) on a second tab is copied into
     its folder; while over it, that tab shows as current, and afterwards the
     real one again. With Ctrl held, a drop that could move copies at once,

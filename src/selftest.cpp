@@ -6047,6 +6047,18 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_RETURN);
         },
         [=, this] { return fileText(said).starts_with(toUtf8(dir) + "\n"); }, 20000);
+    // Windows' menu starts a program in the working folder it is told, else in Qoqdir's own, System32 (main): told the
+    // items' folder, the program works there, as one Enter starts does and as in Explorer (5.8).
+    add(L"Open on a program's menu starts it in its own folder too, as Enter does (5.8)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            invokeVerb(wnd_, itemMenu(wnd_, path(kProbe)).get(), "open", dir);
+        },
+        [=, this] {
+            std::string text = fileText(said), first = text.substr(0, text.find('\n'));
+            selfTest_->note = text.empty() ? L"" : L"started in " + std::wstring(first.begin(), first.end());
+            return text.starts_with(toUtf8(dir) + "\n");
+        }, 20000);
     // A program's bookmark: arrowing onto it in the tree starts nothing, so Enter has to (5.5).
     add(L"(a bookmark of that program)", [=, this] { makeShortcut(path(L"Bookmarks\\probe.lnk"), path(kProbe)); },
         [=] { return bookmarkNodes() == L"one,two,probe,sub"; });
