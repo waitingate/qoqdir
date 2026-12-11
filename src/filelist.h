@@ -89,7 +89,8 @@ public:
 
 private:
     void drawRow(const NMLVCUSTOMDRAW& cd);   // a row as Windows would draw it, cheaper
-    bool kernedPairs(HDC dc, const std::wstring& text);   // whether it holds two letters the DC's font kerns
+    void readFont(HDC dc);                          // the font the rows are drawn in (font_)
+    bool kerned(const std::wstring& text) const;   // whether it holds two letters that font kerns
     void update(bool keepSelection, const std::function<void()>& change);
     void showSortArrow();
     int iconOf(const Item& it) const;   // its own icon if read by now, else its type's
@@ -124,8 +125,18 @@ private:
     RECT cells_[5]{};
     RECT firstBounds_{};
     int firstRow_ = -1;
-    HGDIOBJ kernFont_ = nullptr;      // the font the rows were last drawn in, and the pairs it kerns (first << 16 | second)
+    // The font the rows were last drawn in, as readFont found it: its handle, height and average width (a new font
+    // after a DPI change can have an old one's handle), each character's advance below U+0300, and the pairs it kerns
+    // (first << 16 | second).
+    struct Font {
+        HGDIOBJ handle = nullptr;
+        LONG height = 0, average = 0;
+    } font_;
+    std::vector<int> advances_;
     std::vector<uint32_t> kerns_;
+    // What all rows of a paint share, asked once at its start: the text's colour, and the margins round it.
+    COLORREF paintText_ = 0;
+    int paintBorder_ = 0, paintEdge_ = 0;
     int overRow_ = -1;                         // the row a drag is over (dropFolder), or -1
     std::optional<std::wstring> dropFolder_;   // ...the folder it takes the drop into, if any
     bool dropLit_ = false;                     // ...and whether it lights up: not for one the files are in

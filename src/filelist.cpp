@@ -436,6 +436,7 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
         ListView_GetSubItemRect(lv_, row, 0, LVIR_ICON, &cells_[0]);
         for (int col = 0; col < kColumnCount; ++col) ListView_GetSubItemRect(lv_, row, col, LVIR_LABEL, &cells_[col + 1]);
         for (RECT& cell : cells_) OffsetRect(&cell, -firstBounds_.left, -firstBounds_.top);
+        readFont(dc);   // the rows' font: the list sets it for each, the same for all of a paint
     }
     RECT bounds = firstBounds_;   // rows are one height apart
     OffsetRect(&bounds, 0, (row - firstRow_) * (firstBounds_.bottom - firstBounds_.top));
@@ -457,12 +458,9 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
                    icon.top + (icon.bottom - icon.top - cy) / 2, ILD_TRANSPARENT);
     if (hasOwnIcon(it)) wantIcon(it.name);   // a drawn row asks for its own icon, as Windows' request for it did
     SetBkMode(dc, TRANSPARENT);
-    SetTextColor(dc, !plain || !marked ? ListView_GetTextColor(lv_)
+    SetTextColor(dc, !plain || !marked ? paintText_
                      : GetSysColor(focused ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
-    // Windows' own margins round a cell's text, as measured against its drawing at 100% and 150% (the same pixels at
-    // both): two of the system's borders and two of its edges, in these sums.
-    UINT dpi = GetDpiForWindow(lv_);
-    int border = 2 * GetSystemMetricsForDpi(SM_CXBORDER, dpi), edge = 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi);
+    int border = paintBorder_, edge = paintEdge_;
     for (int col = 0; col < kColumnCount; ++col) {
         RECT r = cellAt(col + 1);
         r.left += col ? edge + border : border;
@@ -473,16 +471,25 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
                             : col == 2 ? it.typeText()
                             : it.isDir() ? L"" : formatSize(it.size);
         // DrawText lays a text out, and cuts it with "…": done for every cell, that was most of Windows' cost. Here a
-        // text that one measure finds fits, with no character that needs shaping (from U+0300 on: combining marks,
-        // scripts written right to left...), goes straight to ExtTextOut, its kerned pairs (the font's, found by
-        // kernedPairs) spaced by GetCharacterPlacement as DrawText would. Any other is DrawText's, as Windows draws it.
-        int fit = 0;
-        SIZE size{};
-        GetTextExtentExPointW(dc, text.c_str(), int(text.size()), r.right - r.left, &fit, nullptr, &size);
-        bool fits = fit == int(text.size());
-        if (fits && std::all_of(text.begin(), text.end(), [](wchar_t c) { return c < 0x300; })) {
+        // text that fits, with no character that needs shaping (from U+0300 on: combining marks, scripts written right
+        // to left...), goes straight to ExtTextOut, its kerned pairs (the font's, found by readFont) spaced by
+        // GetCharacterPlacement as DrawText would. Any other is DrawText's, as Windows draws it. Such a text's width is
+        // its characters' advances added up, as GetTextExtentExPoint adds them, without that call into the kernel
+        // for each cell: a third of drawing a page.
+        bool simple = std::all_of(text.begin(), text.end(), [](wchar_t c) { return c < 0x300; });
+        SIZE size{0, font_.height};
+        bool fits = true;
+        if (simple) {
+            for (wchar_t c : text) size.cx += advances_[c];
+            fits = size.cx <= r.right - r.left;
+        } else {
+            int fit = 0;
+            GetTextExtentExPointW(dc, text.c_str(), int(text.size()), r.right - r.left, &fit, nullptr, &size);
+            fits = fit == int(text.size());
+        }
+        if (fits && simple) {
             std::vector<int> advances;
-            if (kernedPairs(dc, text)) {
+            if (kerned(text)) {
                 advances.resize(text.size());
                 GCP_RESULTSW gcp{};
                 gcp.lStructSize = sizeof gcp;
@@ -514,18 +521,25 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
     }
 }
 
-// The font's pairs are read once for each font the rows are drawn in. One of another size, in the same face, kerns the
-// same pairs, give or take some by no pixel: a handle that a new font took over from an old one does no harm.
-bool FileList::kernedPairs(HDC dc, const std::wstring& text) {
-    if (HGDIOBJ font = GetCurrentObject(dc, OBJ_FONT); font != kernFont_) {
-        kernFont_ = font;
-        std::vector<KERNINGPAIR> pairs(GetKerningPairsW(dc, 0, nullptr));
-        if (!pairs.empty()) pairs.resize(GetKerningPairsW(dc, DWORD(pairs.size()), pairs.data()));
-        kerns_.clear();
-        for (const KERNINGPAIR& p : pairs)
-            if (p.iKernAmount) kerns_.push_back(uint32_t(p.wFirst) << 16 | p.wSecond);
-        std::sort(kerns_.begin(), kerns_.end());
-    }
+// The font's advances and pairs are read once for each font the rows are drawn in, told apart by handle, height and
+// average width.
+void FileList::readFont(HDC dc) {
+    TEXTMETRICW tm{};
+    GetTextMetricsW(dc, &tm);
+    Font now{GetCurrentObject(dc, OBJ_FONT), tm.tmHeight, tm.tmAveCharWidth};
+    if (now.handle == font_.handle && now.height == font_.height && now.average == font_.average) return;
+    font_ = now;
+    advances_.assign(0x300, 0);
+    GetCharWidth32W(dc, 0, 0x2FF, advances_.data());
+    std::vector<KERNINGPAIR> pairs(GetKerningPairsW(dc, 0, nullptr));
+    if (!pairs.empty()) pairs.resize(GetKerningPairsW(dc, DWORD(pairs.size()), pairs.data()));
+    kerns_.clear();
+    for (const KERNINGPAIR& p : pairs)
+        if (p.iKernAmount) kerns_.push_back(uint32_t(p.wFirst) << 16 | p.wSecond);
+    std::sort(kerns_.begin(), kerns_.end());
+}
+
+bool FileList::kerned(const std::wstring& text) const {
     for (size_t i = 1; i < text.size(); ++i)
         if (std::binary_search(kerns_.begin(), kerns_.end(), uint32_t(text[i - 1]) << 16 | text[i])) return true;
     return false;
@@ -584,6 +598,12 @@ bool FileList::onNotify(NMHDR* nm, LRESULT* result) {
         if (cd->nmcd.dwDrawStage == CDDS_PREPAINT && !icons_) {
             *result = CDRF_NOTIFYITEMDRAW;
             firstRow_ = -1;   // the rows and columns may have moved since the last paint
+            // Windows' own margins round a cell's text, as measured against its drawing at 100% and 150% (the same
+            // pixels at both): two of the system's borders and two of its edges, in drawRow's sums.
+            UINT dpi = GetDpiForWindow(lv_);
+            paintBorder_ = 2 * GetSystemMetricsForDpi(SM_CXBORDER, dpi);
+            paintEdge_ = 2 * GetSystemMetricsForDpi(SM_CXEDGE, dpi);
+            paintText_ = ListView_GetTextColor(lv_);
         }
         if (cd->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && !windowsDraws && int(cd->nmcd.dwItemSpec) < count()) {
             drawRow(*cd);
