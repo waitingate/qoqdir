@@ -116,6 +116,26 @@ checks' messages in the exe then name `mingw64/...`, not the compiler's full
 path, which holds your user name when it is under `C:\Users`. PowerShell needs
 the quotes around `-Wl,--gc-sections`, as it reads a comma as a list.
 
+In Windows' Command Prompt (cmd), the same build:
+
+```bat
+set "PATH=%LOCALAPPDATA%\Programs\mingw64\bin;%PATH%"
+for %i in (g++.exe) do set "mingw=%~dp$PATH:i"
+set "mingw=%mingw:~0,-5%"
+set "mingw=%mingw:\=/%"
+set flags=-std=c++20 -DNDEBUG -DUNICODE -D_UNICODE -DNOMINMAX -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -D_GLIBCXX_ASSERTIONS -fsanitize=signed-integer-overflow -fsanitize-undefined-trap-on-error -ffile-prefix-map=%mingw%=mingw64 -fno-exceptions -ffunction-sections -fdata-sections
+windres res\qoqdir.rc -O coff -o qoqdir-res.o
+g++ %flags% -O2 -c src\folder.cpp src\filelist.cpp
+g++ %flags% -Os -mwindows -municode -static -Wl,--gc-sections -s src\main.cpp src\window.cpp src\tree.cpp src\shell.cpp src\crashlog.cpp folder.o filelist.o qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
+```
+
+The first line puts the compiler of section 1 on the PATH; leave it out when
+another one is there already. The next three find the folder of the `g++` on
+the PATH, without its `\bin\` and with `/` for `\`, for `-ffile-prefix-map` as
+above. In a `.bat` file, write `%%i` and `%%~dp$PATH:i` for `%i` and
+`%~dp$PATH:i`. cmd needs no quotes around `-Wl,--gc-sections`. Both ways make
+the same exe; only the time stamped in it differs.
+
 ## 3. Test
 
 Run every check before calling a change done:
