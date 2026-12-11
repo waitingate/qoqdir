@@ -36,9 +36,11 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   like Explorer. Don't write your own. `uiObject` looks items up through their
   parent folder once, because looking up each full path costs about 9 ms a file.
 - `filelist.cpp`, `tree.cpp`: the two controls. The list's rows are drawn in
-  its custom draw (`drawRow`), as Windows draws them, faster: a text that fits
-  and needs no shaping goes to `ExtTextOut`, spaced by `GetCharacterPlacement`
-  only where the font kerns a pair (`kernedPairs`); `DrawText` gets the rest.
+  its custom draw (`drawRow`), as Windows draws them, faster: a text that needs
+  no shaping is measured by adding up the font's advances (`readFont` reads
+  them and the pairs it kerns once for each font) and, if it fits, goes to
+  `ExtTextOut`, spaced by `GetCharacterPlacement` only where the font kerns a
+  pair; `DrawText` gets the rest.
   Its margins were measured against Windows' drawing; a self-test step keeps
   the two the same pixel for pixel (`windowsDraws` lets Windows draw). In
   icons (`showIcons`) Windows draws them all, from its large icon list, and
