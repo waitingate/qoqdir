@@ -116,7 +116,9 @@ static void paintTabs(HWND bar, HDC dc, bool toContent) {
         SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
         RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
         DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
-        if (current && !toContent && n > 1) {   // the × that closes it (5.7); the name was cut short of it (showTabs)
+        // The × that closes the window's current tab, the one with the bullet: a drag over another shows that one as
+        // current too (tabDropTarget). Only its name was cut short of the × (showTabs) (5.7).
+        if (current && !toContent && n > 1 && std::wstring_view(text).starts_with(L"• ")) {
             RECT close = tabCloseBox(bar, i);
             DrawTextW(dc, L"×", 1, &close, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
         }

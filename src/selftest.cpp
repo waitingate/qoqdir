@@ -2399,6 +2399,34 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             if (caption(i).starts_with(L"• ") != (i == active_)) return false;
         return true;
     });
+    // A drag over another tab shows that one as current while it is there (tabDropTarget): the × stays on the tab with
+    // the bullet, whose name alone is cut short of it (5.7). The other is named "a" here, so no name reaches its × box.
+    add(L"a drag over another tab, shown as current meanwhile, gives it no ×: the current tab keeps it (5.7)", nullptr,
+        [=, this] {
+            auto inked = [&](int index) {   // whether the black of a × is in that tab's × box
+                Canvas c(tabBar_);
+                c.print();
+                RECT x = tabCloseBox(tabBar_, index);
+                for (LONG px = x.left; px < x.right; ++px)
+                    for (LONG py = x.top; py < x.bottom; ++py)
+                        if (GetGValue(c.at(px, py)) < 100) return true;
+                return false;
+            };
+            wchar_t a[] = L"a";
+            TCITEMW item{};
+            item.mask = TCIF_TEXT;
+            item.pszText = a;
+            TabCtrl_SetItem(tabBar_, 1, &item);
+            bool own = inked(0);
+            POINTL over = tabPoint(1);
+            POINT pt{over.x, over.y};
+            tabDropTarget(&pt);
+            bool hovered = inked(1);
+            tabDropTarget(nullptr);
+            showTabs();   // its own name back
+            selfTest_->note = std::wstring(L"current: ") + (own ? L"×" : L"none") + L", hovered: " + (hovered ? L"×" : L"none");
+            return own && !hovered;
+        });
     // With more tabs than the bar holds, a wheel step does not build the bar anew: only the two names whose bullet
     // moves change, and the bar scrolls no further than the new current tab needs. Built anew at each step, the bar
     // jumped the current tab to its far left, and a fast wheel blurred all the names (5.2).

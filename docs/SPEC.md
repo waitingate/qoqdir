@@ -626,7 +626,8 @@ buttons and the filter box has a tooltip with its name and key ("Back
 - Ctrl+W, a middle-click, the tab's menu or the current tab's × closes a tab;
   the last one can't be closed, and shows no ×. A second quick middle-click
   where a closed last tab was opens nothing. Only the current tab has a ×, at
-  its right end, its name cut short of it. A slip can't close a tab with it:
+  its right end, its name cut short of it; a tab that files are dragged over
+  looks current meanwhile but gets none. A slip can't close a tab with it:
   the × closes only when the button goes down and comes up on it, and not
   for a double-click's time after the current tab changed, so neither the
   click that made a tab current nor a second click after a close (the next
@@ -1382,7 +1383,8 @@ expected result:
     time, a press on the current tab's × that comes up off it closes nothing;
     a click on it closes the tab, and a click at once on the next tab's ×
     there closes nothing; the status bar names Ctrl+Shift+T, which brings the
-    tab back.
+    tab back. Drawn while a drag is over another tab, the × is on the current
+    tab only.
 46. Ctrl+T from the first tab adds the new tab at the end. A worker reply
     number broadcast with a stray pointer, or with an object no worker handed
     over, does nothing; the window's own message numbers broadcast empty close,
