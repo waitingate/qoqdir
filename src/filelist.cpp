@@ -443,13 +443,13 @@ int FileList::rowAt(POINT screenPt) const {
 }
 
 std::optional<std::wstring> FileList::dropFolder(const POINT* screenPt, const std::vector<std::wstring>& dragged) {
-    int row = screenPt && localFolder(dir_, false) ? rowAt(*screenPt) : -1;
+    int row = screenPt && !dir_.empty() ? rowAt(*screenPt) : -1;   // This PC's drives take none
     if (row != overRow_) {   // a new row: what it takes is worked out once, as the tree does for a node
         int lit = litRow();
         overRow_ = row;
         dropFolder_.reset();
         if (row >= 0 && at(row).isDir()) dropFolder_ = pathAt(row);
-        else if (row >= 0 && isShortcut(at(row).name)) dropFolder_ = localFolder(pathAt(row), true);
+        else if (row >= 0 && isShortcut(at(row).name)) dropFolder_ = dropFolderOf(pathAt(row), true);
         dropLit_ = dropFolder_ && !dropBack(*dropFolder_, dragged);
         for (int r : {lit, litRow()})
             if (r >= 0) ListView_RedrawItems(lv_, r, r);

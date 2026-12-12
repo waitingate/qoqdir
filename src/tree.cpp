@@ -331,7 +331,7 @@ std::optional<std::wstring> FolderTree::dropTarget(const POINT* screenPt) {
     if (node != TreeView_GetDropHilight(tv_)) {
         TreeView_SelectDropTarget(tv_, node);
         openAt_ = GetTickCount64() + 700;
-        dropFolder_ = node ? localFolder(pathOf(node), shortcutNode(node)) : std::nullopt;
+        dropFolder_ = node ? dropFolderOf(pathOf(node), shortcutNode(node)) : std::nullopt;
     } else if (node && openAt_ && GetTickCount64() >= openAt_) {
         // Read as its arrow would read it. Not TVM_EXPAND, which tells nothing about a node opened and closed before.
         if (!TreeView_GetChild(tv_, node)) startReading(node);

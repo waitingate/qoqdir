@@ -207,6 +207,7 @@ private:
     void moveTab(int to);   // the current tab: Ctrl+Shift+PgUp / PgDn, or dragged along the bar
     void dragTab(int over, int x);
     std::optional<std::wstring> tabDropTarget(const POINT* screenPt);
+    std::optional<std::wstring> listDropTarget(const POINT* screenPt, const std::vector<std::wstring>& dragged);
     bool mayDropOn(const std::wstring& dir);   // whether a drag's drop may go there now (reached_)
     void onReached(const std::wstring& dir, bool answers);   // a worker asked a folder's server for a drag (mayDropOn)
     void dragEnded();

@@ -196,6 +196,23 @@ void makeShortcut(const std::wstring& lnk, const std::wstring& target, const Lin
     if (Com<IPersistFile> file = link.as<IPersistFile>()) file->Save(lnk.c_str(), TRUE);
 }
 
+// A shortcut to a folder on a server, written byte by byte: saved through Windows, it would ask that server first (11 s
+// for one that is off). A header that says folder, then the target's item IDs, made without asking (MS-SHLLINK).
+void writeServerShortcut(const std::wstring& lnk, const std::wstring& folder) {
+    Pidl target(SHSimpleIDListFromPath(folder.c_str()));
+    if (!target) return;
+    std::string bytes(0x4C, '\0');
+    auto put = [&](size_t at, DWORD value) { memcpy(&bytes[at], &value, 4); };
+    put(0, 0x4C);
+    memcpy(&bytes[4], &CLSID_ShellLink, 16);
+    put(0x14, 0x81);   // item IDs follow; Unicode
+    put(0x18, FILE_ATTRIBUTE_DIRECTORY);
+    put(0x3C, SW_SHOWNORMAL);
+    WORD size = WORD(ILGetSize(target.get()));
+    bytes.append(reinterpret_cast<const char*>(&size), 2).append(reinterpret_cast<const char*>(target.get()), size);
+    writeFile(lnk, bytes.append(4, '\0'));   // and no more
+}
+
 // The self-test's tick: one step of Windows' clock (15.6 ms). Each step costs a tick at least, and a step that waits is
 // looked at once a tick; Windows rounds a longer interval up to whole steps of its clock.
 constexpr UINT kTickMs = 16;
@@ -3798,9 +3815,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
-    // So is one over a folder's row there: no row of a folder on the network takes a drop (5.8), as each would be asked
-    // about on the window thread as the pointer crosses it (4.1).
-    add(L"...and so is one over a folder's row there (5.8)",
+    // So is one over a folder's row there, whose drop target would be asked for on the window thread too (4.1).
+    add(L"...and so is one over a folder's row there (4.1, 5.8)",
         [=, this] {
             deadShare(L"\\\\192.0.2.17\\share", false);
             Listing shown;
@@ -3822,6 +3838,32 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms";
         },
         [] { return dragEffect == DROPEFFECT_NONE && keyMs < 100; });
+    // Once its server answers, the row takes the drop as one on this PC does: asked for after the folder shown, so a
+    // share that is off is asked once, not once for each row the pointer crosses (4.1, 5.8).
+    auto rowSeen = std::make_shared<std::wstring>();
+    add(L"...which takes a drop once a worker has found the server answering for the folder shown, and then for the row, "
+        L"in that drag only (4.1, 5.8)",
+        [=, this] {
+            POINTL over = rowPoint(L"d");
+            POINT pt{over.x, over.y};
+            const std::wstring share = L"\\\\192.0.2.17\\share", row = share + L"\\d";
+            auto goesIn = [&]() -> std::wstring {
+                std::optional<std::wstring> to = listDropTarget(&pt, {});
+                return !to ? L"refused" : *to == row ? L"the row" : *to;
+            };
+            std::wstring seen = goesIn();   // a worker asks the server about the folder shown
+            onReached(share, true);         // as when it answers
+            seen += L", " + goesIn();       // and now about the row
+            onReached(row, true);
+            seen += L", " + goesIn();
+            listDropTarget(nullptr, {});   // the drag ends: answers after it are none for the next
+            onReached(share, true);
+            onReached(row, true);
+            seen += L", " + goesIn();
+            listDropTarget(nullptr, {});
+            *rowSeen = selfTest_->note = seen;
+        },
+        [=] { return *rowSeen == L"refused, refused, the row, refused"; });
     // Properties, a drag out of the list and the end of a rename ask the server first too: each asks Windows about the
     // folder on the window thread (4.1). Properties is for the folder the tab shows: here the tab is on that share too.
     add(L"...and so does Alt+Enter on a file there (4.1)",
@@ -4871,7 +4913,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] {
             return dragEffect == DROPEFFECT_NONE && !TreeView_GetDropHilight(tree_.hwnd()) &&
-                   statusMessage() == L"Only a folder on this PC takes a drop";
+                   statusMessage() == L"Only a folder takes a drop";
         });
     add(L"...and that goes from the status bar when the drag moves on to a folder that takes it (5.5)",
         [=, this] {
@@ -4900,7 +4942,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = said + L" -> " + statusMessage();
             listDrop_->DragLeave();
         },
-        [=, this] { return selfTest_->note == L"Only a folder on this PC takes a drop -> "; });
+        [=, this] { return selfTest_->note == L"Only a folder takes a drop -> "; });
     add(L"(the folder two opened first, as by its arrow)",
         [=, this] {
             // With the 10,000 subfolders a later step expands (made at the start), or empty.
@@ -4946,6 +4988,49 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             treeDrop_->Drop(data.get(), MK_LBUTTON, shortcut, &effect);
         },
         [=, this] { return dragEffect == DROPEFFECT_COPY && exists(path(L"sub\\renamed.txt")); }, 10000);
+    // One to a folder on the network is that folder's too, but its drop target would be asked for on the window thread:
+    // as on a tab, the drag waits for a worker to find the server answering, and is refused meanwhile (4.1, 5.5).
+    const std::wstring farShare = L"\\\\192.0.2.19\\share\\f";
+    auto farNode = [=, this] {
+        HTREEITEM node = TreeView_GetChild(tree_.hwnd(), one());
+        while (node && nodeText(node) != L"far") node = TreeView_GetNextSibling(tree_.hwnd(), node);
+        return node;
+    };
+    add(L"(a bookmark in the folder one to a folder on a share whose server is off)",
+        [=, this] {
+            writeServerShortcut(path(L"Bookmarks\\one\\far.lnk"), farShare);
+            tree_.refreshFolder(path(L"Bookmarks\\one"));
+        },
+        [=, this] { return nodeTexts(TreeView_GetChild(tree_.hwnd(), one())) == L"deep,new,far,sub"; });
+    add(L"a drag over a bookmark to a folder on a server that is off is refused at once, not waited for, though that "
+        L"folder is where a drop there goes (4.1, 5.5)",
+        [=, this] {
+            POINTL over = nodePoint(farNode());
+            POINT pt{over.x, over.y};
+            Com<IDataObject> data = dataObject(wnd_, path(L"file1.txt"));
+            dragEffect = DROPEFFECT_COPY;
+            keyMs = 1e9;
+            if (!data) return noData();
+            t0 = nowMs();
+            treeDrop_->DragEnter(data.get(), MK_LBUTTON, over, &dragEffect);
+            DWORD moved = DROPEFFECT_COPY;
+            treeDrop_->DragOver(MK_LBUTTON, over, &moved);
+            dragEffect |= moved;
+            treeDrop_->DragLeave();
+            keyMs = nowMs() - t0;
+            std::optional<std::wstring> goes = tree_.dropTarget(&pt);
+            tree_.dropTarget(nullptr);
+            selfTest_->note = L"took " + std::to_wstring(int(keyMs)) + L" ms, goes to " + goes.value_or(L"none");
+        },
+        [=, this] {
+            return dragEffect == DROPEFFECT_NONE && keyMs < 100 && selfTest_->note.ends_with(L" goes to " + farShare);
+        });
+    add(L"(that bookmark removed)",
+        [=, this] {
+            DeleteFileW(path(L"Bookmarks\\one\\far.lnk").c_str());
+            tree_.refreshFolder(path(L"Bookmarks\\one"));
+        },
+        [=, this] { return nodeTexts(TreeView_GetChild(tree_.hwnd(), one())) == L"deep,new,sub"; });
     // Nor does a drag go back where its files are from the tree, which says why (4.8, 5.5).
     add(L"in the tree, a drag is refused on the folder its file is in and on a bookmark to the folder it carries, and "
         L"the status bar says why (4.8)",

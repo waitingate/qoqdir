@@ -36,10 +36,8 @@ The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
 
   ![Files dragged over the folder plans, the tab photos and the bookmark invoices: each lights up, and the tip names it](docs/drop.gif)
 
-  Network folders are careful about drops, so a slip of the mouse can't move
-  files onto a server: folders in the tree and folder rows in the list only
-  take drops on local drives. A network folder takes a drop only when it's the
-  folder shown (or its tab), and only once its server has answered.
+  Network folders take drops too, once their server has answered, so a
+  server that is off never freezes the window.
 
 - A tab on a drive that's gone stays where it was, with an empty list and the
   reason in the status bar. F5 tries again. No popups.

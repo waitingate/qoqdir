@@ -277,17 +277,7 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     SetWindowSubclass(filter_, hintProc, 1, 0);
     SetWindowSubclass(list_.hwnd(), middleClickProc, 1, 0);
     SetWindowSubclass(tree_.hwnd(), middleClickProc, 1, 0);
-    // Drops land in the folder row under the pointer (or a shortcut's folder), which lights up, or else in the folder
-    // shown; never in This PC. The drop target itself refuses a folder the files would go back to (4.8): over a file's
-    // row or the empty space, the folder they come from, and the row of a folder they carry. A folder shown on the
-    // network (whose rows take no drop) waits for its server to answer a worker (4.1).
-    listDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto& dragged) -> std::optional<std::wstring> {
-        std::optional<std::wstring> row = list_.dropFolder(pt, dragged);
-        if (!pt) dragEnded();
-        else treeWhyGone();   // the drag is over the list now (5.5)
-        if (!pt || list_.dir().empty() || (!row && !mayDropOn(list_.dir()))) return std::nullopt;
-        return row ? row : list_.dir();
-    });
+    listDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto& dragged) { return listDropTarget(pt, dragged); });
     // Dropping on a tab puts the files in that tab's folder.
     tabDrop_ = newDropTarget(wnd_, [this](const POINT* pt, const auto&) { return tabDropTarget(pt); });
     // And on a folder in the tree, in that folder. A node that refuses says why in the status bar (5.5).
@@ -295,9 +285,10 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     treeDrop_ = newDropTarget(wnd_, [this, seen = std::optional<std::wstring>(), back = std::optional<DropBack>()](
                                         const POINT* pt, const auto& dragged) mutable -> std::optional<std::wstring> {
         std::optional<std::wstring> dir = tree_.dropTarget(pt);
-        if (!pt) {   // the drag is over: the next one carries other paths
+        if (!pt) {   // the drag is over: the next one carries other paths, and asks the servers again
             seen.reset();
             back.reset();
+            dragEnded();
         }
         if (dir != seen) {
             seen = dir;
@@ -307,12 +298,13 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
         if ((!dir || back) && pt && tree_.pathAt(*pt, &over)) {
             treeWhy_ = back == DropBack::source ? L"The files come from there"
                        : back                    ? L"A folder can't go into itself"
-                                                 : L"Only a folder on this PC takes a drop";
+                                                 : L"Only a folder takes a drop";
             setMessage(treeWhy_);
         } else if (dir && !back) {
             treeWhyGone();   // over a node that takes the drop: the why of one before goes
         }
-        return dir;
+        // One on the network waits for its server to answer a worker (4.1).
+        return dir && mayDropOn(*dir) ? dir : std::nullopt;
     });
 
     // Text dropped on the address bar, from the notes or another program, is put there to go to or to run, with the
@@ -1908,6 +1900,19 @@ bool App::mayDropOn(const std::wstring& dir) {
         });
     }
     return false;
+}
+
+// Drops land in the folder row under the pointer (or a shortcut's folder), which lights up, or else in the folder
+// shown; never in This PC. The drop target itself refuses a folder the files would go back to (4.8): over a file's row
+// or the empty space, the folder they come from, and the row of a folder they carry. On the network the folder shown
+// waits for its server to answer a worker, and a row for its own after that: a drag over a share that is off asks it
+// once, not once for each row crossed (4.1).
+std::optional<std::wstring> App::listDropTarget(const POINT* screenPt, const std::vector<std::wstring>& dragged) {
+    std::optional<std::wstring> row = list_.dropFolder(screenPt, dragged);
+    if (!screenPt) dragEnded();
+    else treeWhyGone();   // the drag is over the list now (5.5)
+    if (!screenPt || list_.dir().empty() || !mayDropOn(list_.dir()) || (row && !mayDropOn(*row))) return std::nullopt;
+    return row ? row : list_.dir();
 }
 
 void App::onReached(const std::wstring& dir, bool answers) {

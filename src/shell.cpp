@@ -1006,17 +1006,16 @@ bool onLocalDrive(const std::wstring& path) {
     return path.size() >= 3 && path[1] == L':' && GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_REMOTE;
 }
 
-std::optional<std::wstring> localFolder(std::wstring path, bool shortcut) {
+std::optional<std::wstring> dropFolderOf(std::wstring path, bool shortcut) {
     if (shortcut) {
-        std::optional<ShortcutTarget> target = shortcutTarget(path);
+        std::optional<ShortcutTarget> target = onLocalDrive(path) ? shortcutTarget(path) : std::nullopt;
         if (!target || !target->folder) return std::nullopt;
         path = target->path;
+        // A shortcut still says folder when its folder is gone: only looking tells, which costs no more than the drop
+        // target does, as it reads that folder next. On the network the server is asked by a worker first.
+        if (onLocalDrive(path) && !isDirectory(path)) return std::nullopt;
     }
-    bool local = onLocalDrive(path);
-    // A shortcut still says folder when its folder is gone: only looking tells, which costs no more than the drop
-    // target does, as it reads that folder next.
-    if (local && shortcut) local = isDirectory(path);
-    return local ? std::optional(path) : std::nullopt;
+    return path.empty() ? std::nullopt : std::optional(path);   // "": This PC
 }
 
 namespace {

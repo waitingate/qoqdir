@@ -180,10 +180,11 @@ void acknowledgeChange(WPARAM wp, LPARAM lp);
 // Whether a path is on a drive of this PC's own, not on a share or a mapped network drive: asking about it waits on
 // no server.
 bool onLocalDrive(const std::wstring& path);
-// The local folder a tree node or a shortcut in the list stands for when files are dropped on it: its own, or the
-// shortcut's target (read from the .lnk alone). None for This PC, a link to a file or a web page, a shortcut whose
-// folder is gone, and anything on the network: asking Windows about a server that is off would freeze the drag.
-std::optional<std::wstring> localFolder(std::wstring path, bool shortcut);
+// The folder a tree node or a row in the list stands for when files are dropped on it: its own, or a shortcut's target
+// (read from the .lnk alone), on this PC or the network, asking no server: whose answer the window waits for before a
+// drop (App::mayDropOn). None for This PC, a link to a file or a web page, a shortcut on the network (reading it would
+// wait on its server) and one on this PC whose folder there is gone.
+std::optional<std::wstring> dropFolderOf(std::wstring path, bool shortcut);
 
 // Drops go to the folder 'target' returns for the cursor (none: refused); nullptr means the drag left or ended.
 // 'dragged' has the paths of the files the drag carries, read from its data: wherever it started, the drop target

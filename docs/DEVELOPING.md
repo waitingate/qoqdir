@@ -100,9 +100,10 @@ Threads:
   network tab's server on a worker and waits 3 s at most (`unanswered`); the
   window can't close before the save. A worker still waiting keeps what it
   shares alive through a `shared_ptr`.
-- A drag over a tab or the list whose folder isn't on a local drive asks a
-  worker first (`mayDropOn`, `WM_APP_REACHED`). Only a server that answered
-  during this drag gets its drop target asked for on the UI thread.
+- A drag over a tab, the list, a folder's row or a tree folder whose folder
+  isn't on a local drive asks a worker first (`mayDropOn`, `WM_APP_REACHED`).
+  Only a server that answered during this drag gets its drop target asked for
+  on the UI thread. `dropFolderOf` reads no shortcut on the network.
 - At start, the first tab's folder is read while the controls are still being
   made (`readAhead_`); the first `open()` takes that read over.
 

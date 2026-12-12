@@ -85,11 +85,14 @@ What the user sees. Each rule must hold in every situation.
   (looking up a typed command's program on the PATH), the tree, a shortcut to a
   network folder, icons on a slow disk, refreshes, a new folder (made on a
   worker).
-- Files dragged over a tab or the list whose folder isn't on one of this PC's
-  own drives are accepted only once a worker has found that server answering.
-  It's asked the first time the drag comes over; until it answers, or if it
-  never does, the drop is refused. The folder's drop target, which must answer
-  a drag at once, is fetched on the window thread.
+- Files dragged over a tab, the list, a folder's row or a tree folder whose
+  folder isn't on one of this PC's own drives are accepted only once a worker
+  has found that server answering. It's asked the first time the drag comes
+  over; until it answers, or if it never does, the drop is refused. In the
+  list the folder shown is asked first and a row after it, so a drag over a
+  share that is off asks it once, not once per row crossed. The folder's drop
+  target, which must answer a drag at once, is fetched on the window thread. A
+  shortcut on the network is never read for a drop (that waits on its server).
 - Paste, Copy, Cut, the menus, Properties, a drag out and the end of a rename
   talk to the shell on the window thread. For a folder not on this PC's drives,
   a worker asks its server first, 1 s at most; if it's late, the status bar
@@ -555,13 +558,13 @@ buttons and the filter box has a tooltip with its name and key ("Back
 - Files dropped on a tree folder are copied or moved there as Explorer would,
   asking as 5.8 says. On a bookmark to an existing folder they go into that
   folder (read from the shortcut alone). The node under the pointer lights up,
-  and a closed folder opens after about 0.7 s. Only folders on local drives
-  take drops: not This PC, a shortcut to a file or web page, anything on the
-  network, or the files' own folder (4.8). Over a node that refuses, the status
-  bar says why ("Only a folder on this PC takes a drop", "The files come from
-  there", "A folder can't go into itself"). Over one that accepts, or over the
-  list or a tab, the message goes away; released over the refusing node, it
-  stays, saying why nothing was dropped.
+  and a closed folder opens after about 0.7 s. Only folders take drops, on
+  this PC or, once their server has answered, on the network (4.1): not This
+  PC, a shortcut to a file or web page, or the files' own folder (4.8). Over a
+  node that refuses, the status bar says why ("Only a folder takes a drop",
+  "The files come from there", "A folder can't go into itself"). Over one that
+  accepts, or over the list or a tab, the message goes away; released over the
+  refusing node, it stays, saying why nothing was dropped.
 - Backspace in the tree goes up.
 - The splitter sets the tree's width, which is remembered; dragged past the
   window's edge, it keeps the width shown.
@@ -719,8 +722,9 @@ buttons and the filter box has a tooltip with its name and key ("Back
   takes no drop and isn't highlighted, and over a file or the empty space of
   the files' own folder nothing happens (4.8).
 - Over a file's row, the header, the empty space or a shortcut whose folder is
-  gone, the folder shown takes the drop. In a network folder no row takes one,
-  only the folder shown, once its server has answered during this drag (4.1).
+  gone, the folder shown takes the drop. In a network folder the folder shown
+  and a folder's row take one once their server has answered during this drag
+  (4.1); a shortcut's row there is not read, so the folder shown takes it.
 - When a drop would ask, the drag tip says "Copy or move to" the folder, with
   no icon (none of Windows' icons means "a menu will come"); with Ctrl, Shift
   or Alt it's Windows' own tip.
@@ -1253,7 +1257,9 @@ expected result:
     1 s); Ctrl+V, Ctrl+C on a file, the empty-space menu, Alt+Enter, a drag out
     and the end of a rename each ask the server first and give up within 1.5 s,
     naming it; a file dragged over the list or a folder's row is refused within
-    100 ms; a program's row asks for its own icon without holding the window.
+    100 ms, and the row takes the drop once the server has answered for the
+    folder shown and then for the row, in that drag only; a program's row asks
+    for its own icon without holding the window.
     The reply, once Windows gives up, says why before any later step. A tab on a
     share that stopped answering refuses a drag over it within 100 ms while a
     worker asks the server, and takes the drop once it has answered, in that
@@ -1505,7 +1511,9 @@ expected result:
     never answers, the second bookmarked a second later while the first still
     waits: each gets its own shortcut (`logs (2).lnk`); a bookmark that can't be
     written leaves no file and says so. A drag held over This PC in the tree is
-    refused: only a folder on this PC takes a drop.
+    refused: only a folder takes a drop. A bookmark to a folder on a server
+    that is off stands for that folder, and a drag over it is refused within
+    100 ms.
 65. The seven toolbar buttons and the filter box have the tooltips and
     accessible names of 5.1. The buttons and "+" are flat: their corners show
     the gray behind them. The "…" menu has its 11 lines in four groups, each
