@@ -170,12 +170,28 @@ std::wstring clipboardText() {   // empty when the clipboard holds no text
     return text;
 }
 
-void makeShortcut(const std::wstring& lnk, const std::wstring& target) {   // target "": This PC, which has no path
-    Com<IShellLinkW> link;
+// A shortcut's fields besides its target, as its Properties show them; flags: SLDF_RUNAS_USER and such.
+struct LinkFields {
+    const wchar_t* args = nullptr;
+    const wchar_t* in = nullptr;   // Start in
+    int show = 0;
+    WORD hotkey = 0;
+    DWORD flags = 0;
+};
+
+void makeShortcut(const std::wstring& lnk, const std::wstring& target, const LinkFields& more = {}) {
+    Com<IShellLinkW> link;   // target "": This PC, which has no path
     if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(link.put()))))
         return;
     if (!target.empty()) link->SetPath(target.c_str());
     else if (Pidl pc = pidlFromPath(target)) link->SetIDList(pc.get());
+    if (more.args) link->SetArguments(more.args);
+    if (more.in) link->SetWorkingDirectory(more.in);
+    if (more.show) link->SetShowCmd(more.show);
+    if (more.hotkey) link->SetHotkey(more.hotkey);
+    DWORD had = 0;
+    Com<IShellLinkDataList> data = link.as<IShellLinkDataList>();
+    if (data && more.flags && SUCCEEDED(data->GetFlags(&had))) data->SetFlags(had | more.flags);
     if (Com<IPersistFile> file = link.as<IPersistFile>()) file->Save(lnk.c_str(), TRUE);
 }
 
@@ -363,7 +379,20 @@ bool App::launchProbe() {
         for (MSG msg; GetMessageW(&msg, nullptr, 0, 0) > 0;) DispatchMessageW(&msg);
         return true;
     }
-    writeFile(exe + L".said", toUtf8(folder) + "\n" + unitsInHex(line) + "\n" + toUtf8(line));
+    // Third, how it was asked to show and on which monitor, its hotkey, the error mode and environment it was given
+    // (FNV-1a of the block), and the shortcut it was started from (STARTF_TITLEISLINKNAME).
+    STARTUPINFOW si{};
+    GetStartupInfoW(&si);
+    uint64_t env = 14695981039346656037ull;
+    wchar_t* block = GetEnvironmentStringsW();
+    for (const wchar_t* c = block; c && (c[0] || c[1]); ++c) env = (env ^ *c) * 1099511628211ull;
+    FreeEnvironmentStringsW(block);
+    std::string start = std::to_string(si.dwFlags) + " " + std::to_string(si.wShowWindow) + " " +
+                        std::to_string(si.dwFlags & STARTF_USEHOTKEY ? UINT_PTR(si.hStdInput) : 0) + " " +
+                        std::to_string(si.dwFlags & 0x400 ? UINT_PTR(si.hStdOutput) : 0) + " " +
+                        std::to_string(GetErrorMode()) + " " + std::to_string(env) + " " +
+                        toUtf8(si.lpTitle ? si.lpTitle : L"");
+    writeFile(exe + L".said", toUtf8(folder) + "\n" + unitsInHex(line) + "\n" + start + "\n" + toUtf8(line));
     // And its command line as a row of a file there only while a step wants it: a line with a code can start it several
     // times at once (5.12), and each start's file would take the place of the last.
     HANDLE runs = CreateFileW((exe + L".runs").c_str(), FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -6250,6 +6279,83 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return !fileText(said).empty(); }, 20000);
     add(L"(remove that bookmark)", [=, this] { DeleteFileW(path(L"Bookmarks\\probe.lnk").c_str()); },
         [=] { return bookmarkNodes() == L"one,two,sub"; });
+    // A program's bookmark starts here, not by Windows, and gets what Windows gives it (5.6): the folder (the
+    // shortcut's own when it names none, not the program's: so they are in sub), the arguments and Start in with their
+    // %VARS%, the window state (an odd one as a normal one), hotkey, monitor, error mode, environment and the shortcut.
+    // What Windows gives it is asked of Windows first, as openFile asks it.
+    const std::wstring sub = path(L"sub"), lnkA = path(L"sub\\args probe.lnk"), lnkB = path(L"sub\\in probe.lnk");
+    auto windowsSaid = std::make_shared<std::string>();
+    auto started = std::make_shared<bool>(false);
+    auto startsAsWindows = [&](const std::wstring& lnk, const LinkFields& fields, const std::wstring& what) {
+        add(L"(a shortcut to the program " + what + L", started by Windows)",
+            [=, this] {
+                DeleteFileW(said.c_str());
+                makeShortcut(lnk, path(kProbe), fields);
+                SHELLEXECUTEINFOW sei{};
+                sei.cbSize = sizeof sei;
+                sei.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+                sei.hwnd = wnd_;
+                sei.lpFile = lnk.c_str();
+                sei.lpDirectory = sub.c_str();
+                sei.nShow = SW_SHOWNORMAL;
+                ShellExecuteExW(&sei);
+            },
+            [=] { return !(*windowsSaid = fileText(said)).empty(); }, 20000);   // written whole, unshared
+        add(L"a program's shortcut " + what + L" starts as Windows starts it (5.6)",
+            [=, this] {
+                DeleteFileW(said.c_str());
+                *started = startProgram(wnd_, lnk);
+            },
+            [=, this] {
+                std::string text = fileText(said);
+                bool same = !text.empty() && text == *windowsSaid;
+                auto differs = std::mismatch(text.begin(), text.end(), windowsSaid->begin(), windowsSaid->end()).first;
+                std::wstring line = L"line " + std::to_wstring(1 + std::count(text.begin(), differs, '\n'));
+                selfTest_->note = !*started ? L"not started here" : same || text.empty() ? L"" : line + L" differs";
+                return *started && same;
+            }, 20000);
+    };
+    startsAsWindows(lnkA,
+                    {.args = L"a \"b c\" %OS% 100%", .show = SW_SHOWMINNOACTIVE,
+                     .hotkey = MAKEWORD('Q', HOTKEYF_CONTROL | HOTKEYF_ALT | HOTKEYF_SHIFT)},
+                    L"with arguments, a hotkey and Run minimized");
+    startsAsWindows(lnkB, {.in = L"%SystemRoot%", .show = SW_SHOWMINIMIZED},
+                    L"with a Start in and an odd window state");
+    // Windows checks a shortcut or program marked as downloaded before it opens it, and asks before it starts one as
+    // administrator: none is started here. Each mark goes at once (and again, should anything have held it), as Windows
+    // would ask about it at any later start.
+    add(L"a program's shortcut is left to Windows when it or its program is marked as downloaded, or it runs as "
+        L"administrator (5.6)",
+        [=, this] {
+            DeleteFileW(said.c_str());
+            *started = false;
+            for (const std::wstring& file : {lnkA, path(kProbe)}) {
+                std::wstring mark = file + L":Zone.Identifier";
+                writeFile(mark, "[ZoneTransfer]\r\nZoneId=3\r\n");
+                *started = startProgram(wnd_, lnkA) || *started;
+                DeleteFileW(mark.c_str());
+            }
+            makeShortcut(lnkA, path(kProbe), {.flags = SLDF_RUNAS_USER});
+            *started = startProgram(wnd_, lnkA) || *started;
+        },
+        [=] {
+            bool marked = false;
+            for (const std::wstring& file : {lnkA, path(kProbe)}) {
+                DeleteFileW((file + L":Zone.Identifier").c_str());
+                marked = marked || exists(file + L":Zone.Identifier");
+            }
+            return !marked && !*started && fileText(said).empty();
+        });
+    add(L"(remove those shortcuts)",
+        [=] {
+            DeleteFileW(lnkA.c_str());
+            DeleteFileW(lnkB.c_str());
+        },
+        [=] {   // again, while Windows still held one it opened
+            DeleteFileW(lnkA.c_str());
+            DeleteFileW(lnkB.c_str());
+            return !exists(lnkA) && !exists(lnkB);
+        });
     add(L"a terminal starts with its arguments, in the folder asked for (5.3)",
         [=, this] {
             DeleteFileW(said.c_str());

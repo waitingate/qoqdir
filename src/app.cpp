@@ -1670,8 +1670,10 @@ void App::onLoadFailed(const Listing& listing, const Pending& p) {
     // A tab switch this move took over reads on: the tab waits for what it finds (onLoaded, 4.2).
     if (kept_.generation) SetTimer(wnd_, kLoadingTimer, 250, nullptr);   // "Loading..." if it is slow (4.1)
     if (!p.origin.shortcut.empty() && listing.isFile) {
-        // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail).
-        openFile(wnd_, p.origin.shortcut);
+        // A shortcut that leads to a file: Windows opens it (never an unreachable one: that would hang, then fail). A
+        // program's bookmark starts here, sooner (5.6).
+        bool bookmark = !childToward(tree_.bookmarks(), p.origin.shortcut).empty();
+        if (!bookmark || !startProgram(wnd_, p.origin.shortcut)) openFile(wnd_, p.origin.shortcut);
     } else if (p.origin.typed && listing.isFile) {   // a file or shortcut typed in the address bar
         if (p.origin.asks && !mayRun(true, listing.path)) {
             // What was typed stays, to be put right (5.3); a line of the notes is not in the address bar any more.

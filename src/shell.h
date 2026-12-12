@@ -81,6 +81,11 @@ bool deleteItems(HWND owner, const std::wstring& dir, const std::vector<Item>& i
 // can differ from newName (that one, or no trailing spaces). None when it failed or the user said No.
 std::optional<std::wstring> renameItem(HWND owner, const std::wstring& path, const std::wstring& newName);
 void openFile(HWND owner, const std::wstring& path);
+// A shortcut to a program, started from the shortcut's fields as Windows starts it (folder, arguments, window state,
+// hotkey, the shortcut named to it, `owner`'s monitor), without Windows' handling of shortcuts, which holds the window
+// 2 to 4 times as long (a bookmark, 5.6). False, and nothing started, for anything Windows does more for or checks
+// first, and for a start that fails: openFile hands those to Windows.
+bool startProgram(HWND owner, const std::wstring& lnk);
 // Explorer on the folder, or Windows Search scoped to it: what Qoqdir leaves to Explorer (thumbnails, searching
 // inside subfolders).
 void openInExplorer(HWND owner, const std::wstring& dir, bool search);

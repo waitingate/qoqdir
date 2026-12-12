@@ -487,6 +487,70 @@ bool shellExecute(HWND owner, ULONG mask, const wchar_t* verb, const wchar_t* fi
 }
 }  // namespace
 
+bool startProgram(HWND owner, const std::wstring& lnk) {
+    // On a disk of this PC's own: a server could hold the window here, and Windows checks what comes from one, as it
+    // may what is on a disk image (a CD drive).
+    auto local = [](const std::wstring& path) {
+        UINT type = path.size() >= 3 && path[1] == L':' ? GetDriveTypeW(path.substr(0, 3).c_str()) : DRIVE_UNKNOWN;
+        return type == DRIVE_FIXED || type == DRIVE_REMOVABLE;
+    };
+    // Marked as downloaded, which Windows checks before it opens a file, or no telling: any answer but "no such mark",
+    // or a disk that holds no marks (FAT on a stick), where Windows finds none either.
+    auto marked = [](const std::wstring& file) {
+        if (GetFileAttributesW((file + L":Zone.Identifier").c_str()) != INVALID_FILE_ATTRIBUTES) return true;
+        DWORD error = GetLastError();
+        return error != ERROR_FILE_NOT_FOUND && error != ERROR_INVALID_NAME;
+    };
+    // The PC's rules on which programs may run are Windows' to keep. A name ending in a period or a blank would be read
+    // as another shortcut (5.4).
+    if (extensionOf(lnk) != L".lnk" || losesNameEnd(lnk) || !local(lnk) || marked(lnk) ||
+        SHRestricted(REST_RESTRICTRUN) || SHRestricted(REST_DISALLOWRUN))
+        return false;
+    Com<IShellLinkW> link;
+    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(link.put()))))
+        return false;
+    Com<IPersistFile> file = link.as<IPersistFile>();
+    Com<IShellLinkDataList> data = link.as<IShellLinkDataList>();
+    std::wstring program(32768, L'\0'), args(32768, L'\0'), work(32768, L'\0');
+    DWORD flags = 0;
+    int show = SW_SHOWNORMAL;
+    WORD key = 0;
+    if (!file || !data || FAILED(file->Load(lnk.c_str(), STGM_READ)) || FAILED(data->GetFlags(&flags)) ||
+        link->GetPath(program.data(), int(program.size()), nullptr, 0) != S_OK ||
+        FAILED(link->GetArguments(args.data(), int(args.size()))) ||
+        FAILED(link->GetWorkingDirectory(work.data(), int(work.size()))) || FAILED(link->GetShowCmd(&show)) ||
+        FAILED(link->GetHotkey(&key)))
+        return false;
+    program = program.c_str();
+    std::wstring in = work[0] ? expandVars(work.c_str()) : parentPath(lnk);
+    // Windows' own too: run as administrator, an installer's shortcut (Office's), a compatibility layer of the
+    // shortcut's, a program in a file's stream ("x.txt:tool.exe"), a program or folder on no such disk, a program
+    // marked as downloaded, and one with an App Paths entry whose folders Windows adds to its PATH.
+    std::wstring appPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + leafName(program);
+    if ((flags & (SLDF_RUNAS_USER | SLDF_HAS_DARWINID | SLDF_RUN_WITH_SHIMLAYER)) || extensionOf(program) != L".exe" ||
+        program.find(L':', 2) != std::wstring::npos || !local(program) || !local(in) || marked(program) ||
+        SHGetValueW(HKEY_CURRENT_USER, appPath.c_str(), L"Path", nullptr, nullptr, nullptr) == ERROR_SUCCESS ||
+        SHGetValueW(HKEY_LOCAL_MACHINE, appPath.c_str(), L"Path", nullptr, nullptr, nullptr) == ERROR_SUCCESS)
+        return false;
+    std::wstring line = L"\"" + program + L"\" " + expandVars(args.c_str());
+    constexpr DWORD kHasMonitor = 0x400;   // hStdOutput holds the monitor to open on: Windows' flag, named in no header
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_TITLEISLINKNAME | kHasMonitor | (key ? STARTF_USEHOTKEY : 0);
+    si.wShowWindow = WORD(show);
+    si.lpTitle = const_cast<wchar_t*>(lnk.c_str());   // the shortcut, where a console finds its look
+    si.hStdInput = reinterpret_cast<HANDLE>(UINT_PTR(key));   // where the hotkey goes
+    si.hStdOutput = reinterpret_cast<HANDLE>(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST));   // the window's
+    PROCESS_INFORMATION pi{};
+    // A console of its own, and Windows' error boxes, which Qoqdir turns off for itself (main): as Windows starts it.
+    if (!CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, FALSE,
+                        CREATE_NEW_CONSOLE | CREATE_DEFAULT_ERROR_MODE, nullptr, in.c_str(), &si, &pi))
+        return false;
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return true;
+}
+
 void openFile(HWND owner, const std::wstring& path) {
     // Windows shows its own "open with" / error dialog. It would open another item for a name that ends in a period or
     // a blank (5.4).

@@ -43,7 +43,7 @@ std::vector<std::wstring> deviceLikeNames(const std::wstring& path);
 
 // ---------------------------------------------------------------- typed text and the command line
 
-std::wstring expandVars(const std::wstring& text);     // only for what the user typed (5.3)
+std::wstring expandVars(const std::wstring& text);     // only for what the user typed (5.3), and a bookmark's fields
 std::wstring resolveArgument(const std::wstring& arg); // a command-line folder, relative to the current one
 std::wstring parentProcessName();   // the program this one was started from ("powershell.exe"), lower case; "" if unknown
 // Whether the text before the cursor on a console's row is PowerShell's own prompt ("PS C:\Users\me> "), where an Enter

@@ -29,11 +29,18 @@ building and testing.
   page breaks and titles, `listFolder`, sorting, filtering, and shared helpers
   (`fileInfo` around `SHGetFileInfoW`, `toUtf8`, `trimmed`). No UI and no COM,
   so it's all unit-tested. `""` means This PC. Only typed text gets `%VARS%`
-  expanded, since a folder may really be called `%TEMP%`.
+  expanded (and a bookmark's fields, as Windows expands them), since a folder
+  may really be called `%TEMP%`.
 - `shell.cpp`: everything that talks to the Windows shell. Copy, paste,
   delete, rename, context menus, icons and type names come from Windows so they
   behave like Explorer; don't write your own. `uiObject` looks items up
   through their parent folder once: per full path it costs about 9 ms a file.
+  The one exception is `startProgram`: a bookmark to a plain program is
+  started with `CreateProcess` from the shortcut's fields (their `%VARS%`
+  expanded, as Windows does), since Windows' handling of shortcuts holds the
+  window more than twice as long. The self-test compares what the program gets
+  with what Windows gives it, field by field; whatever Windows does more for or
+  checks first still goes to Windows.
 - `filelist.cpp`, `tree.cpp`: the two controls.
   - The list draws its rows itself (`drawRow`), looking like Windows' drawing
     but faster. Text that needs no shaping is measured by adding up the font's

@@ -583,6 +583,17 @@ buttons and the filter box has a tooltip with its name and key ("Back
   menu (5.5). Middle-click (or Open in new tab) opens a folder in a new
   background tab; on any other bookmark it does nothing, as on a file in the
   list.
+- A bookmark to a program (.exe), opened on its own, is started by Qoqdir as
+  Windows starts it: in the shortcut's Start in folder (the shortcut's own
+  folder when it names none), with its arguments and their %VARS%, its window
+  state, hotkey and the window's monitor, and the shortcut's path, where a
+  console finds its look. That takes less than half the time of Windows'
+  handling of shortcuts. Windows starts any it does more for or checks first:
+  one set to run as administrator, an installer's shortcut, one with a
+  compatibility setting of its own, a shortcut or program marked as downloaded,
+  one on a server or a disk image (a CD drive), a program whose App Paths entry
+  adds folders to the PATH, any while the PC's rules limit which programs run,
+  and any start that fails. Shortcuts outside Bookmarks are Windows' to start.
 - A shortcut made on the same drive as its target also stores the relative way
   from itself to the target (Windows does this). When the drive letter in the
   full path is gone, that way is tried, so bookmarks and saved tabs on a flash
@@ -1523,8 +1534,14 @@ expected result:
     (or cmd) in the folder shown, and on This PC in the home folder (checked
     without starting them; the key itself by hand). Windows really starts a
     copy of this exe under another name, which shows no window and reports how
-    it was started: Enter on it runs it in its own folder, also from a bookmark
-    in the tree; Ctrl+`'s call passes on its arguments and folder.
+    it was started: Enter on it runs it in its own folder, and Enter on its
+    bookmark in the tree starts it; Ctrl+`'s call passes on its arguments and
+    folder. Two shortcuts to it in `sub`, one with arguments (a %VAR% among
+    them), a hotkey and Run minimized, one with a Start in of `%SystemRoot%`
+    and an odd window state, start from Qoqdir with the folder, command line,
+    window state, hotkey, monitor, error mode, environment and shortcut Windows
+    gives them. With the shortcut or the program marked as downloaded, or the
+    shortcut set to run as administrator, Qoqdir leaves it to Windows.
     Its name typed in quotes, or with a space or period after it, starts nothing
     from the folder shown; a two-word shortcut to it, typed with a space after,
     in quotes with blanks around, named `v1.2 probe.lnk` (also next to a folder
