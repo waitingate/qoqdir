@@ -36,6 +36,11 @@ The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
 
   ![Files dragged over the folder plans, the tab photos and the bookmark invoices: each lights up, and the tip names it](docs/drop.gif)
 
+  Network folders are careful about drops, so a slip of the mouse can't move
+  files onto a server: folders in the tree and folder rows in the list only
+  take drops on local drives. A network folder takes a drop only when it's the
+  folder shown (or its tab), and only once its server has answered.
+
 - A tab on a drive that's gone stays where it was, with an empty list and the
   reason in the status bar. F5 tries again. No popups.
 
@@ -46,9 +51,21 @@ The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
 
   ![After Ctrl+S, the tree shows Bookmarks, then Tabs, with the shortcuts 1 garden, 2 photos, 3 invoices and 4 Bach, cello suites](docs/saved-tabs.png)
 
+- Details or icons: Ctrl+Shift+6 / Ctrl+Shift+3, or the button at the
+  toolbar's right end.
+
+  ![The photos folder as large icons, the first one selected](docs/icons.png)
+
+- Notes under the tree for paths and commands, in several notes with their own
+  titles. Ctrl+Enter runs a line, and `%n`, `%f` and friends fill in the
+  selected files (see [Notes](#notes)).
+
+  ![The notes made taller, the note titled Commands shown with an ffmpeg line and a 7z line, two files selected in the list](docs/notes.png)
+
 - `qoqdir .` from a terminal opens the folder you're in; Ctrl+` opens a
   terminal in the folder shown. The address bar runs commands like Win+R.
-- Notes under the tree for paths and commands; Ctrl+Enter runs a line.
+- A Home button (Alt+Home) for the folder you go back to most; right-click it
+  to choose which.
 - Pick files in several folders, then move or copy them all at once.
 - Changes from other programs show up within about half a second.
 - Everything it writes stays next to the exe, so it runs from a USB stick.
@@ -58,8 +75,8 @@ Speed, on a normal laptop with an SSD: a folder of 10,000 files loads in under
 0.1 s; System32 is on screen 0.1 to 0.2 s after start, using about 30 MB.
 
 Not included, on purpose: thumbnails, previews, search across subfolders, dark
-mode, archives, dual panes, plugins. The right-click menu has Open in Explorer and Search in
-Explorer for those.
+mode, archives, dual panes, plugins. The right-click menu has Open in Explorer
+and Search in Explorer for those.
 
 ## Download
 
