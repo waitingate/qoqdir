@@ -4343,7 +4343,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return list_.count() > 1 && selfTest_->note == L"below none, size 1, below none, icon 1"; });
     // Drawn into a bitmap, the column header's "Name" starts a few pixels right of where the icons do, and "Type" as
-    // far right of where its column does (5.4): the first dark pixel is where a header's text starts.
+    // far right of where its column does (5.4): the first pixel well darker than the header's white is where a
+    // header's text starts, whatever its colour and smoothing (blue-gray letters smoothed at 100% are never as dark
+    // as black ones). The line under the header (209) and between its columns (229) are lighter.
     add(L"the column header's \"Name\" starts over the icons, and \"Type\" over its column (5.4)", nullptr,
         [=, this] {
             HWND lv = list_.hwnd(), header = ListView_GetHeader(lv);
@@ -4355,7 +4357,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             auto textAt = [&](int from) {
                 for (int x = from; x < c.rc.right; ++x)
                     for (int y = 0; y < c.rc.bottom; ++y)
-                        if (COLORREF p = c.at(x, y); GetRValue(p) + GetGValue(p) + GetBValue(p) < 300) return x;
+                        if (COLORREF p = c.at(x, y); GetRValue(p) + GetGValue(p) + GetBValue(p) < 600) return x;
                 return -1;
             };
             int name = textAt(0) - icon.left, typeText = textAt(type.left) - type.left;
