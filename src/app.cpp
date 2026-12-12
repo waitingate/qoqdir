@@ -1259,6 +1259,7 @@ bool App::onKey(const Key& key) {
     if (key.repeat && move && loading()) return true;
 
     // Anywhere in the window.
+    if (ctrl && shift && k == 'T') { reopenTab(); return true; }
     if (ctrl && k == 'T') { newTab(home(), true); return true; }   // on Home, as in Explorer (5.7)
     if (ctrl && k == 'W') { closeTab(active_); return true; }
     // A held Ctrl+S, Ctrl+O, Ctrl+` or Ctrl+Shift+N does its work once, at the press: at each repeat it would save or

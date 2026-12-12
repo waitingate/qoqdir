@@ -2252,6 +2252,33 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir) && samePath(tabs_[0].path, path(L"sub")); });
     add(L"Ctrl+W closes it", [=, this] { selfTestKey('W', true); },
         [=, this] { return tabs_.size() == 1 && at(path(L"sub")); });
+    // A closed tab comes back where it was, with its history and selection (5.7): one that went to sub and back, so
+    // that its Forward leads to sub, with sub selected.
+    add(L"(a second tab on Home)", [=, this] { selfTestKey('T', true); },
+        [=, this] { return tabs_.size() == 2 && active_ == 1 && at(dir) && idle(); });
+    add(L"(sub in it)", [=, this] { open(path(L"sub"), Nav::New); }, [=, this] { return at(path(L"sub")) && idle(); });
+    add(L"(back)", [=, this] { goBack(); }, [=, this] { return at(dir) && idle(); });
+    add(L"(sub selected)", [=, this] { list_.select({L"sub"}, L"sub"); },
+        [=, this] { return list_.selectedNames() == std::vector<std::wstring>{L"sub"}; });
+    add(L"Ctrl+W says in the status bar that Ctrl+Shift+T brings the tab back (5.7)", [=, this] { selfTestKey('W', true); },
+        [=, this] {
+            return tabs_.size() == 1 && at(path(L"sub")) && idle() && statusHas(L"Ctrl+Shift+T brings it back");
+        });
+    add(L"Ctrl+Shift+T reopens the closed tab where it was, with its history and selection (5.7)",
+        [=, this] { selfTestKey('T', true, true); },
+        [=, this] {
+            return tabs_.size() == 2 && active_ == 1 && at(dir) && idle() && tab().forward.size() == 1 &&
+                   samePath(tab().forward.back(), path(L"sub")) &&
+                   list_.selectedNames() == std::vector<std::wstring>{L"sub"};
+        });
+    add(L"Ctrl+Shift+T with no closed tab left opens none, and says so (5.7)",
+        [=, this] {
+            closed_.clear();   // the tabs earlier steps closed
+            selfTestKey('T', true, true);
+        },
+        [=, this] { return tabs_.size() == 2 && active_ == 1 && statusHas(L"No closed tab to reopen"); });
+    add(L"(close it again)", [=, this] { closeTab(1); },
+        [=, this] { return tabs_.size() == 1 && at(path(L"sub")) && idle(); });
     add(L"(back to the test folder)", [=, this] { open(dir, Nav::New); }, oneTabHome);
     add(L"Ctrl+W on the last tab keeps it (the last tab cannot be closed)", [=, this] { selfTestKey('W', true); },
         oneTabHome);

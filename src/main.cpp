@@ -33,6 +33,7 @@ const wchar_t kKeys[] =
     L"Tabs\n"
     L"  New tab (on Home): Ctrl+T\n"
     L"  Close tab: Ctrl+W\n"
+    L"  Reopen a closed tab: Ctrl+Shift+T\n"
     L"  Save tabs: Ctrl+S\n"
     L"  Open saved tabs: Ctrl+O\n"
     L"  Open in new tab: Ctrl+Enter or middle-click\n"

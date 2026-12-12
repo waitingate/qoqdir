@@ -617,6 +617,11 @@ buttons and the filter box has a tooltip with its name and key ("Back
   the end of the bar.
 - Ctrl+W, a middle-click or the tab's menu closes a tab; the last one can't be
   closed. A second quick middle-click where a closed last tab was opens nothing.
+- Ctrl+Shift+T reopens the tab closed last, where it was, with its folder,
+  history and view, and shows it. The ten closed last are kept while the
+  window is open, also those Close other tabs closed. After a close the
+  status bar says `Closed "photos": Ctrl+Shift+T brings it back`; with none
+  left, Ctrl+Shift+T says "No closed tab to reopen".
 - A tab's menu: "Duplicate tab", "Close tab   Ctrl+W", "Close other tabs"
   (disabled with one tab), "Bookmark this folder", "Save tabs   Ctrl+S", "Open
   saved tabs   Ctrl+O".
@@ -718,6 +723,7 @@ Anywhere in the window:
 | Keys | Action |
 |---|---|
 | Ctrl+T / Ctrl+W | new tab (on Home) / close tab |
+| Ctrl+Shift+T | reopen the tab closed last |
 | Ctrl+S / Ctrl+O | save the tabs (in the notes: the notes, 5.12) / open the saved tabs |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | switch tab |
 | Ctrl+Shift+PgUp / Ctrl+Shift+PgDn | move the tab left / right |
@@ -1202,7 +1208,10 @@ expected result:
     "not available … (F5 tries again)"; once it's back, F5 shows it without the
     message. The same with the folder renamed.
 12. Ctrl+T in `sub` opens a second tab on Home, not on `sub`; Ctrl+W goes back
-    to one tab on `sub`.
+    to one tab on `sub`. A second tab that went to `sub` and back, with `sub`
+    selected, closed with Ctrl+W: the status bar names Ctrl+Shift+T, which
+    brings the tab back second, with Forward to `sub` and `sub` selected; a
+    second Ctrl+Shift+T opens none and says so.
 13. A missing path typed with Enter: an error in the status bar, one beep, the
     tab stays where it was; F5's "Refreshed" doesn't beep. Enter on only blanks
     and quotes goes nowhere: the path comes back in the address bar and the list

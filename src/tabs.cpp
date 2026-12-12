@@ -312,22 +312,47 @@ void App::newTab(std::wstring path, bool switchTo) {
 void App::closeTab(int index) {
     if (tabs_.size() <= 1 || index < 0 || index >= int(tabs_.size())) return;
     bool wasActive = index == active_;
+    keepClosed(index);
     tabs_.erase(tabs_.begin() + index);
     if (index < active_) --active_;
     active_ = std::min(active_, int(tabs_.size()) - 1);
     if (wasActive) showTab();
     else showTabs();
+    setMessage(L"Closed \"" + displayName(closed_.back().second.path) + L"\": Ctrl+Shift+T brings it back");
 }
 
 void App::closeOtherTabs(int index) {
     if (index < 0 || index >= int(tabs_.size())) return;
     bool wasActive = index == active_;
+    for (int i = int(tabs_.size()) - 1; i >= 0; --i)   // the last first, so they come back in their order
+        if (i != index) keepClosed(i);
     Tab keep = std::move(tabs_[size_t(index)]);
     tabs_.clear();
     tabs_.push_back(std::move(keep));
     active_ = 0;
     if (wasActive) showTabs();
     else showTab();
+}
+
+// A tab about to close, kept with its place, folder, history and view (its selection and scroll, as a switch keeps
+// them), so that Ctrl+Shift+T can bring it back (5.7). The newest ten, while the window is open.
+void App::keepClosed(int index) {
+    if (index == active_) rememberView();
+    closed_.emplace_back(index, tabs_[size_t(index)]);
+    if (closed_.size() > 10) closed_.erase(closed_.begin());
+}
+
+// The tab closed last, back where it was and shown, its folder read again. A new id: a late reply for the tab that
+// closed is not this one's.
+void App::reopenTab() {
+    if (closed_.empty()) return setMessage(L"No closed tab to reopen");
+    auto [at, t] = std::move(closed_.back());
+    closed_.pop_back();
+    at = std::min(at, int(tabs_.size()));
+    t.id = nextTabId_++;
+    tabs_.insert(tabs_.begin() + at, std::move(t));
+    if (at <= active_) ++active_;
+    switchTab(at);
 }
 
 void App::switchTab(int index) {

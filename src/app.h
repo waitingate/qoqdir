@@ -199,6 +199,8 @@ private:
     void newTab(std::wstring path, bool switchTo);   // by value: adding the tab can move the one 'path' is in
     void closeTab(int index);
     void closeOtherTabs(int index);
+    void keepClosed(int index);   // a tab about to close, for reopenTab
+    void reopenTab();             // Ctrl+Shift+T
     void switchTab(int index);
     void moveTab(int to);   // the current tab: Ctrl+Shift+PgUp / PgDn, or dragged along the bar
     void dragTab(int over, int x);
@@ -375,6 +377,7 @@ private:
     bool firstFolder_ = true;   // no folder shown yet: the first says "F1 shows the keys" (5.10)
 
     std::vector<Tab> tabs_;
+    std::vector<std::pair<int, Tab>> closed_;   // the tabs closed last and where they were, the newest at the back
     int active_ = 0;
     int nextTabId_ = 1;
 
