@@ -1,145 +1,74 @@
 # Qoqdir
 
-A small, fast file explorer for Windows 10 and 11, with tabs, a folder tree and
-a detail list, or icons. A slow disk or a dead server never freezes its window.
-It is made to be started from Windows Terminal.
-
-It is one portable exe of about 400 KB, written in C++ and plain Win32: no
-runtime, no installer, and no network code (no updates, no telemetry).
+A small file explorer for Windows 10 and 11: tabs, a folder tree, a detail
+list. One portable exe of about 400 KB, C++ and plain Win32, no installer, no
+network code.
 
 ![The Qoqdir window: tabs, a folder tree with bookmarks and the notes under it, and the file list with two files selected](docs/screenshot.png)
 
-[Download](#download) | [Why it exists](#why-it-exists) | [See it work](#see-it-work) | [Keys](#keys) | [Build](#build)
+## Why
 
-## Why it exists
+Explorer freezes. A network folder on a server that's off hangs it for 20 to
+60 seconds, a sleeping disk hangs it until the disk spins up, and another
+program's icon handler can hang it too. And typing in its list only jumps to a
+name.
 
-Explorer is on every Windows PC, and it makes you wait:
+Qoqdir reads folders, icons and file types on worker threads, so the window
+never waits on a disk or a server. Copy, move, delete, rename, the right-click
+menus, Properties and undo are still Windows' own, so they work as in
+Explorer.
 
-- A network folder on a server that is off can freeze it for 20 to 60 seconds.
-- A sleeping disk freezes it until the disk wakes up.
-- An icon handler that another program installed can hang it.
-- Typing in its list only jumps to a name, so finding a file in a big folder
-  needs a search.
+The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
 
-Qoqdir keeps what Windows does well and replaces the window around it. Copy,
-move, delete, rename, right-click menus, Properties, icons and undo all come from
-Windows itself, so they work as in Explorer, with the same keys. Everything that
-can be slow runs in the background, so a key press or a click works at once,
-whatever a disk or a server is doing.
+## What it does
 
-The idea of tabs, a folder tree and a fast detail list comes from CubicExplorer.
-Qoqdir is a new and much smaller program.
+- Typing in the list filters it. `*.pdf; *.mp4` works too. Esc clears it.
 
-## See it work
+  ![Typing tom narrows 30 files to 7, Esc shows all again, and the patterns for pdf and mp4 files leave 3](docs/filter.gif)
 
-The pictures show a demo folder. The pointer and the drag's tip are drawn in,
-because a picture of a window doesn't show them.
+- The mouse wheel over the tab bar switches tabs. Middle-click a folder to
+  open it in a background tab. On Windows 11 the tabs sit in the title bar.
 
-### The mouse wheel flips through the tabs
+  ![The mouse wheel turned over the tab bar: each step shows the next tab and its folder, then back again](docs/wheel-tabs.gif)
 
-Turn the wheel over the tab bar to go from tab to tab. A touchpad's small steps
-add up to one. Each tab comes back with its own selection, focus and scroll
-position.
+- Drops go where you point: a folder row, a tab, a folder or bookmark in the
+  tree. A plain drop that could move files asks first, with Windows' menu.
 
-![The mouse wheel turned over the tab bar: each step shows the next tab and its folder, then back again](docs/wheel-tabs.gif)
+  ![Files dragged over the folder plans, the tab photos and the bookmark invoices: each lights up, and the tip names it](docs/drop.gif)
 
-Middle-click a folder to open it in a background tab. "+" and Ctrl+T open a new
-tab on your Home folder, as in Explorer. Drag a tab to move it. On Windows 11
-the tabs sit in the title bar, as in Explorer: drag the empty part of their row
-to move the window, or double-click it to maximize.
+- A tab on a drive that's gone stays where it was, with an empty list and the
+  reason in the status bar. F5 tries again. No popups.
 
-### Typing filters the list
+  ![A tab on a drive that was pulled: the list is empty, and the status bar says the folder is not available and that F5 tries again](docs/not-available.png)
 
-Start typing, and the list shows only the names that match. In a folder of
-10,000 files this takes well under a tenth of a second per key. Patterns work
-too, several at once: `*.pdf; *.mp4`. A word from an input method goes in whole.
-Esc shows all files again.
+- Bookmarks and saved tabs are plain shortcuts in a folder next to the exe.
+  Ctrl+S saves the open tabs, Ctrl+O opens them again.
 
-![Typing tom narrows 30 files to 7, Esc shows all again, and the patterns for pdf and mp4 files leave 3](docs/filter.gif)
+  ![After Ctrl+S, the tree shows Bookmarks, then Tabs, with the shortcuts 1 garden, 2 photos, 3 invoices and 4 Bach, cello suites](docs/saved-tabs.png)
 
-### Files drop where you point
+- `qoqdir .` from a terminal opens the folder you're in; Ctrl+` opens a
+  terminal in the folder shown. The address bar runs commands like Win+R.
+- Notes under the tree for paths and commands; Ctrl+Enter runs a line.
+- Pick files in several folders, then move or copy them all at once.
+- Changes from other programs show up within about half a second.
+- Everything it writes stays next to the exe, so it runs from a USB stick.
+  Nothing in the registry or AppData.
 
-While you drag files:
+Speed, on a normal laptop with an SSD: a folder of 10,000 files loads in under
+0.1 s; System32 is on screen 0.1 to 0.2 s after start, using about 30 MB.
 
-- a folder's row lights up and takes the drop;
-- a tab shows as the current one while the files are over it, and takes them;
-- a folder or a bookmark in the tree takes them too, and a closed folder opens
-  when you hold the drag over it.
-
-![Files dragged over the folder plans, the tab photos and the bookmark invoices: each lights up, and the tip names it](docs/drop.gif)
-
-Nothing moves by accident. A plain drop that could move files asks first, with
-Windows' own menu. Files dropped back on the folder they are in do nothing,
-wherever the drag comes from.
-
-### A tab keeps its folder
-
-When a drive is pulled out or a server goes off, the tab stays on that folder.
-The list is empty, and the status bar says why. F5 tries again. Your tabs don't
-jump to another folder, and no box pops up.
-
-![A tab on a drive that was pulled: the list is empty, and the status bar says the folder is not available and that F5 tries again](docs/not-available.png)
-
-### Bookmarks and saved tabs are plain shortcuts
-
-Both are shortcuts in a folder next to the exe, so there is no database to lose.
-Rename them, group them in subfolders, copy them. Ctrl+S saves your tabs and
-Ctrl+O opens them again. On a flash drive they keep working when the drive gets
-another letter.
-
-![After Ctrl+S, the tree shows Bookmarks, then Tabs, with the shortcuts 1 garden, 2 photos, 3 invoices and 4 Bach, cello suites](docs/saved-tabs.png)
-
-## More that you may not have seen
-
-- The window never waits. Folders, tree nodes, icons and file types are read in
-  the background. Enter on a dead network path comes back in milliseconds. A
-  folder you pick while another is still loading takes over from it. Holding F5
-  on a slow share starts one read, not many. (`docs/SPEC.md` 4.1 names the few
-  narrow cases where it can still wait.)
-- It works with the terminal. `qoqdir .` opens the folder you are in, and
-  `qoqdir report.pdf` opens the file's folder with the file selected. Ctrl+`
-  opens a terminal in the folder shown. The address bar runs commands too, and a
-  program named without a folder is never a stranger's file of that name in the
-  folder shown.
-- It stays out of the way. Changes made by other programs show up by themselves
-  within about half a second, and your selection and scroll position stay.
-  Folders always open in Qoqdir, even through shortcuts, never in an Explorer
-  window. Errors go to the status bar, not to a box you have to click.
-- A hang names its cause. When the window doesn't answer for 5 seconds, Qoqdir
-  logs where it is stuck (often inside another program's shell extension), and
-  then goes on.
-- It gathers files from several folders. Right-click files and choose Pick, in
-  as many folders as you like; the status bar's right end then says "3 items
-  picked". Go to the target folder once and click that text, or right-click
-  its empty space: Move picked items here. Picking copies nothing; it only
-  remembers where the files are.
-- It leaves nothing behind. Everything it writes is next to the exe, except a
-  crash log. So it runs from a flash drive, and puts nothing in the registry or
-  in AppData.
-
-How fast, on an ordinary laptop with an SSD:
-
-- A folder of 10,000 files loads in under 0.1 s and sorts in about 10 ms.
-- System32's 5,000 items are on screen 0.1 to 0.2 s after the start, with about
-  30 MB of memory in use.
-
-Every change must pass a self-test of about 740 steps. It drives the real
-program from inside, and has speed limits among its steps.
-
-Left out on purpose, to keep it small: thumbnails, previews, search across
-subfolders, dark mode, archive browsing, dual panes and plugins. For thumbnails
-and search, the right-click menu has Open in Explorer and Search in Explorer.
+Not included, on purpose: thumbnails, previews, search across subfolders, dark
+mode, archives, dual panes, plugins. The right-click menu has Open in Explorer and Search in
+Explorer for those.
 
 ## Download
 
-Get `qoqdir-<version>.zip` from the [Releases](../../releases) page. Unzip it
-into a folder you can write to, because settings, notes and Bookmarks are saved
-next to the exe (so not in Program Files). Then run `qoqdir.exe`. It needs
-Windows 10 or 11, x64.
+Get `qoqdir-<version>.zip` from [Releases](../../releases), unzip it somewhere
+you can write to (not Program Files: settings and notes are saved next to the
+exe), and run `qoqdir.exe`. Windows 10 or 11, x64.
 
-The exe isn't signed, so the first start may show "Windows protected your PC".
-Choose More info, then Run anyway. Each release lists the zip's SHA-256, and
-`Get-FileHash` on the zip you got should show the same.
+The exe isn't signed, so Windows may say "Windows protected your PC" the first
+time: More info, Run anyway. Each release lists the zip's SHA-256.
 
 ## Command line
 
@@ -150,171 +79,70 @@ qoqdir [options] [folder ...]
   {file}             open its folder, with the file selected
   --tab="{folder}"   the same: --tab="D:\logs"
   -t="{folder}"      short for --tab=: -t="D:\logs" -t="C:\My Files"
-  -h, --help, -?     print the help: options, examples, notes for scripts
+  -h, --help, -?     print the help
 ```
 
-- Each folder opens once, and the first one is shown. With no folders you get
-  your Home folder: your user folder, unless you chose another (right-click the
-  Home button).
-- `D:` means `D:\`.
-- A file opens its folder with the file selected, as `explorer /select,` does.
-- A folder that can't be opened yet, like a network drive that isn't connected,
-  still gets its tab.
-- Everything after `-t=` or `--tab=` is the folder, even a name that starts with
-  `-`.
-- Quote the folder after `-t=`. PowerShell reads an unquoted `-t=` as a switch
-  of its own, and splits `-t=my.folder` at the dot. `--tab=` works without
-  quotes in cmd, PowerShell and Git Bash (Git Bash leaves `~` as it is, so write
-  `"$HOME"`).
-- Don't end a quoted folder with `\`: cmd and Windows PowerShell 5.1 read `\"`
-  as a quote.
-- Put `qoqdir.exe` in a folder on your PATH to type just `qoqdir`.
+With no folder it opens your Home folder (your user folder, or another one you
+set by right-clicking the Home button). In PowerShell, quote the folder after
+`-t=`. `qoqdir --help` has the details.
 
-## Getting around
+## Using it
 
-The tree on the left starts with Bookmarks, then your Desktop, Downloads,
-Documents, Pictures, Music and Videos, then This PC with the drives. (This PC
-shows each drive's free space in the Type column.) Click a folder to open it in
-the current tab, middle-click it for a new background tab, or right-click it for
-Windows' own menu.
+The tree starts with Bookmarks, your user folders, then This PC. Click a folder
+to open it here, middle-click for a new tab, right-click for Windows' menu.
 
-The address bar (Ctrl+L) takes more than a path:
+The address bar (Ctrl+L) takes a folder, a file (opens it) or a command, run in
+the current folder the way Win+R runs it. A program named without a folder is
+always the one on your PATH, never a file of that name in the folder.
 
-- A folder path opens here. `D:` means `D:\`. `%USERPROFILE%`, forward slashes,
-  `..` and the name of a subfolder of the current folder work too.
-- A file path opens the file, as a double-click would. The tab stays where it
-  is.
-- Anything else runs as a command in the current folder, the way the Run box
-  (Win+R) runs it: `cmd` opens a terminal there, `notepad notes.txt` opens that
-  file, and a web address opens the browser. `%VARIABLES%` are expanded. A
-  program named without a folder (`cmd`, `code`) is the one on your PATH, never
-  a file of that name in the current folder.
-- A path that doesn't work stays selected in the box, so you can fix it. Esc
-  puts the current path back.
+Folders sort before files, and numbers in names sort by value (`file2` before
+`file10`).
 
-Filtering: just start typing. The text goes into the filter box, and the list
-shows the names that contain it, ignoring case. With `*` or `?` it is a pattern,
-and `;` separates several: `*.jpg; *.png`. Esc shows all again. Going to another
-folder clears the filter; refreshing keeps it.
+Bookmarks: shortcuts in the `Bookmarks` folder next to `qoqdir.exe`. Add one
+from a tab's right-click menu (Bookmark this folder) or by Alt+dragging a
+folder onto Bookmarks. Subfolders group them. Saved tabs go to
+`Bookmarks\Tabs`; rename that folder to keep a set. Closing a window with four
+or more tabs asks whether to save them.
 
-Sorting: folders come before files, and numbers in names sort as numbers
-(`file2` before `file10`). A click on a column header sorts by it.
-
-Opening: a shortcut (`.lnk`) to a folder opens that folder in the tab. Other
-shortcuts, `.url` links and files are opened by Windows.
-
-## Bookmarks
-
-Keep shortcuts to the folders you use often in the `Bookmarks` folder next to
-`qoqdir.exe`. Qoqdir makes the folder if it is missing, and shows it at the top
-of the tree.
-
-- To add a bookmark, right-click a tab and choose Bookmark this folder,
-  Alt+drag a folder into Bookmarks, or copy a folder and use Paste shortcut
-  there.
-- Rename or delete bookmarks like any file. Subfolders group them, and open in
-  the tree too.
-- On a flash drive they keep working when the drive gets another letter: a
-  shortcut made on the same drive also remembers the way from itself to its
-  target.
-
-Tabs aren't saved by themselves:
-
-- Ctrl+S (or "Save tabs" on a tab's right-click menu) saves them as shortcuts in
-  `Bookmarks\Tabs`, replacing the ones there.
-- Ctrl+O ("Open saved tabs") opens them again, after the tabs you have open.
-- To keep a set, rename that folder.
-- Closing a window with four or more tabs open asks whether to save them first.
+Undo: Windows keeps one undo list for all programs, so to undo a rename, move
+or delete, click the desktop and press Ctrl+Z.
 
 ## Notes
 
-Under the tree is a plain text board for whatever you want to keep at hand.
+A plain text box under the tree. Drag files onto it to get their paths. Keep
+several notes; the tabs above switch between them, and Change note title on
+the right-click menu names one. Sort A to Z / Z to A sorts lines. Ctrl+M hides
+the notes.
 
-- Type in it, or drag things onto it. Text from another program lands where you
-  drop it. Files or folders, from the list or from Explorer, leave their full
-  paths, one per line, and so do copied files pasted into it.
-- Every drag is a copy: the text stays where it came from, and the files stay
-  where they are.
-- A path in the notes is only text, but it is one key away: Ctrl+Enter on a line
-  does what typing that line in the address bar does, so a folder opens and a
-  command runs; so does Run this line on the right-click menu. You can also drag
-  a line onto the address bar and press Enter.
-- Right-click and choose Sort A to Z or Sort Z to A to sort the selected lines,
-  or the whole note when nothing is selected. Lines are sorted as Explorer
-  sorts file names, numbers in them by value (`file 9` before `file 10`), and
-  blank lines last. Ctrl+Z undoes a sort.
-- Ctrl+M hides the notes and shows them again. Drag the line above them to
-  change their height.
-- Keep several notes. The tabs over the notes switch between them: click one,
-  or turn the mouse wheel over them. The tabs are numbered; to give a note a
-  title, right-click in it and choose Change note title, type it on the tab
-  and press Enter. "+" starts a new note, and Ctrl+PgUp and Ctrl+PgDn
-  switch too. Each note keeps
-  your place in it, a note you leave empty (with no title) goes away, and
-  Qoqdir opens on the note you had open.
+Ctrl+Enter on a line does what typing it in the address bar does: a folder
+opens, a command runs. Before running a command or opening a file Qoqdir asks,
+since text in the notes may have been pasted in or written by another program.
+"Don't ask again" turns that off (`AskNotes=1` in `qoqdir.ini` turns it back
+on).
 
-Saving:
+The notes are saved to `qoqdir-notes.txt` two seconds after you stop typing,
+with a page break between notes. With several windows open, the first one
+writes them and the others only read.
 
-- The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, all notes in
-  that one file with a page break between them; a note's title is a first
-  line `title: ` and the title. It is saved by itself two
-  seconds after you stop typing, and when you switch notes. Ctrl+S in the
-  notes saves it at once (and not the tabs).
-- With several Qoqdir windows open, the first one writes the notes and the others
-  show them to read only, so no window writes over another's text. When the
-  first one is closed, another takes the notes over.
-- A notes file that another editor saved in an encoding other than UTF-8 is shown
-  to read only, and left as it is.
-- If the notes can't be saved, the window stays open the first time you close
-  it, and says so.
-
-The notes can hold text you did not type yourself: something dragged or pasted
-in, or written into the file by another program. So:
-
-- Before Ctrl+Enter runs a command or opens a file, Qoqdir shows the line and
-  asks. Going to a folder asks nothing.
-- "Don't ask again" in that box turns the question off, and `AskNotes=1` in
-  `qoqdir.ini` turns it back on.
-- A line that the box can't show as it is never runs: one of over 500
-  characters, or one with a character that does not show.
-
-### Codes for the selected files
-
-A command run from the notes, or typed in the address bar, can take the files
-selected in the list:
+A command can use the files selected in the list:
 
 | Code | Becomes |
 |---|---|
-| `%f` | each selected file's full path: the line runs once for each |
-| `%F` | all of their full paths, in one run |
-| `%n` | each one's name, relative to the folder shown (where it runs): once for each |
-| `%N` | all of their names, in one run |
-| `%b` | each name without its extension: once for each |
+| `%f` | each selected file's full path, running once per file |
+| `%F` | all the full paths, in one run |
+| `%n` | each name (relative to the folder shown), once per file |
+| `%N` | all the names, in one run |
+| `%b` | each name without its extension, once per file |
 | `%d` | the folder shown |
 | `%%` | a percent sign |
 
     ffmpeg -i %n %b.mp4
     7z a backup.7z %F
 
-With `a.mkv` and `b.mkv` selected, the first line runs twice: `ffmpeg -i a.mkv
-a.mp4`, then `ffmpeg -i b.mkv b.mp4`. The second makes one archive of all of
-them.
-
-- A path or name with a blank in it gets quotes. Quotes of your own go round a
-  whole word.
-- With nothing selected, the line doesn't run, and the status bar says why.
-- A line that would run more than 15 times asks first, as Explorer does before
-  it opens more than 15 files.
-- A code never names the program: the first word is the program, as typed.
-- A shell reads its arguments as commands. So cmd, PowerShell, Windows Terminal
-  and `.bat`, `.cmd` and `.ps1` files get only names of letters, digits, blanks
-  and `\ . _ - :`, and bash, sh and wsl only without the `\` and the blank.
-- When a code makes the command work on a whole drive, a whole share or your
-  whole home folder (`robocopy D:\backup %d /MIR` with `E:\` shown), Qoqdir
-  asks even after "Don't ask again", and Enter there means no.
-- A code with a letter or digit right after it is not one, so `%b_small.mp4`
-  works and `%bsmall` doesn't, and an unset Windows variable such as
-  `%NVM_HOME%` stays as you typed it.
+Names with blanks get quotes. A line that would run more than 15 times asks
+first, and so does one that would work on a whole drive or your home folder,
+even after "Don't ask again". cmd, PowerShell, bash and `.bat` files only get
+plain names, since a shell would read the rest as commands.
 
 ## Keys
 
@@ -325,19 +153,19 @@ them.
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | switch tab |
 | Ctrl+Shift+PgUp / PgDn | move the tab left / right |
 | Ctrl+L, Alt+D, F4 | address bar |
-| Ctrl+F, F3 | filter box (or just start typing in the list) |
-| F5, Ctrl+R | refresh the list and the tree (or the Refresh button) |
+| Ctrl+F, F3 | filter box (or just type in the list) |
+| F5, Ctrl+R | refresh |
 | Ctrl+H | show or hide hidden files |
 | Ctrl+B | show or hide the folder tree |
-| Ctrl+Shift+3 / Ctrl+Shift+6 | icons / details in the list (or the button at the toolbar's right end) |
+| Ctrl+Shift+3 / Ctrl+Shift+6 | icons / details |
 | Ctrl+M | show or hide the notes |
-| Ctrl+Enter in the notes | go to the caret's line: open the folder or run the command |
+| Ctrl+Enter in the notes | open or run the caret's line |
 | Ctrl+S in the notes | save the notes now |
-| Ctrl+PgUp / PgDn in the notes | the note before / after |
-| Ctrl+` | a terminal in the folder (Windows Terminal, or cmd without it) |
+| Ctrl+PgUp / PgDn in the notes | previous / next note |
+| Ctrl+` | terminal in the folder (Windows Terminal, or cmd) |
 | Alt+Left / Alt+Right / Alt+Up | back / forward / up |
-| Alt+Home | the Home folder (right-click the Home button to choose it) |
-| Tab, Shift+Tab | move between the address bar, filter, tree, notes and list |
+| Alt+Home | Home folder |
+| Tab, Shift+Tab | move between address bar, filter, tree, notes, list |
 | Enter / Ctrl+Enter | open / open in a background tab |
 | Backspace | up |
 | Delete / Shift+Delete | recycle / delete for good |
@@ -345,83 +173,34 @@ them.
 | Ctrl+Shift+N | new folder |
 | Ctrl+A | select all |
 | Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste |
-| Ctrl+Shift+C | copy as path (of the folder when nothing is selected) |
-| Alt+Enter | properties (of the folder when nothing is selected) |
+| Ctrl+Shift+C | copy as path |
+| Alt+Enter | properties |
 | Esc | clear the filter |
-| Ctrl+Backspace | delete the word before the cursor (address bar, filter) |
-| F1 | the main keys |
+| Ctrl+Backspace | delete the word before the cursor |
+| F1 | key list |
 
-With the mouse:
+The mouse's back and forward buttons work. Drop with Ctrl to copy, Shift to
+move, Alt for shortcuts. A tab's right-click menu has Duplicate tab and Close
+other tabs.
 
-- The mouse's back and forward buttons go back and forward.
-- Middle-click a folder to open it in a background tab. "+" opens a new tab on
-  Home (on Windows 10, so does a double-click on the empty part of the tab
-  bar). New tabs always go at the end.
-- Drag a tab along the bar to move it. Turn the mouse wheel over the tabs to
-  switch between them.
-- A tab's right-click menu also has Duplicate tab and Close other tabs.
+## Files
 
-Dropping files:
-
-- Drop files on the list or on a folder in it, on a tab, or on a folder or
-  bookmark in the tree, to copy or move them there.
-- A plain drop that could move them asks first, with Windows' own menu (Copy
-  here, Move here, Create shortcuts here), so nothing moves by accident. Hold
-  Ctrl to copy, Shift to move or Alt to make shortcuts, without the question.
-- A closed folder in the tree opens when you hold the drag over it.
-- The tree, and the folders in the list, take drops on local drives only.
-
-Right-click menus:
-
-- On files: Windows' full context menu, so Send to, Open with and the entries of
-  other programs are all there. A folder's menu starts with Open in new tab. A
-  program started from the menu runs in its own folder, and a shortcut, zip or
-  new file that a command makes is selected once it shows up, as in Explorer.
-- On the empty space: Open in new window, which opens the folder in a second
-  Qoqdir window. For what Qoqdir doesn't do, thumbnails and searching inside
-  subfolders, the same menu has Open in Explorer and Search in Explorer, which
-  open that folder there.
-
-Undo: Qoqdir has no undo of its own, since Windows keeps one undo list for all
-programs. To take back a rename, move, copy or delete done in Qoqdir, click the
-desktop (or an Explorer window) and press Ctrl+Z. A Shift+Delete can't be undone.
-
-## Files it writes
-
-Next to `qoqdir.exe`:
-
-- `qoqdir.ini`: the window's place and size, the tree and column widths, the
-  notes' height and the note shown, the sort order, whether the tree, the notes
-  and hidden files are shown, whether a notes line asks before it runs, and
-  the Home folder if you chose one. Never tabs or other paths.
-- `qoqdir-notes.txt`: the text of the notes.
-- the `Bookmarks` folder.
-
-Nothing goes in the registry or AppData. The only other file is
-`%TEMP%\qoqdir-crash.log`, written if the program stops on a bug or hangs.
+Next to `qoqdir.exe`: `qoqdir.ini` (window and view settings, never paths but
+Home), `qoqdir-notes.txt` and the `Bookmarks` folder. If it crashes or hangs,
+it writes `%TEMP%\qoqdir-crash.log`.
 
 ## Bugs
 
-If Qoqdir stops on a bug or hangs, the last line of `%TEMP%\qoqdir-crash.log`
-says what happened or where it was stuck. Please open an issue with that line
-(it holds the Qoqdir version) and your Windows version.
+Open an issue with the last line of `%TEMP%\qoqdir-crash.log` (it has the
+version) and your Windows version.
 
 ## Build
 
-Windows 10 or 11, x64. One download holds the compiler and the build tools.
-Nothing gets installed, and no admin rights are needed.
-
-1. Get the compiler: MinGW-w64 GCC 13.2 from winlibs, with CMake and Ninja
-   inside. The file is
-   `winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r8.zip` (216 MB,
-   or the `.7z` at 94 MB), from
-   https://github.com/brechtsanders/winlibs_mingw/releases/tag/13.2.0posix-18.1.5-11.0.1-ucrt-r8.
-   On https://winlibs.com/ it is the Win64 link "without LLVM/Clang/LLD/LLDB"
-   under GCC 13.2.0, UCRT, release 8.
-2. Unpack it. The archive holds one folder, `mingw64`. Put that folder in
-   `%LOCALAPPDATA%\Programs`, so that
-   `%LOCALAPPDATA%\Programs\mingw64\bin\g++.exe` exists.
-3. Build. In PowerShell, in this folder:
+You need MinGW-w64 GCC 13.2 from winlibs, which comes with CMake and Ninja:
+`winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r8.zip` from
+https://github.com/brechtsanders/winlibs_mingw/releases/tag/13.2.0posix-18.1.5-11.0.1-ucrt-r8.
+Unpack its `mingw64` folder into `%LOCALAPPDATA%\Programs` (no admin rights
+needed), then in PowerShell:
 
 ```powershell
 $env:PATH = "$env:LOCALAPPDATA\Programs\mingw64\bin;" + $env:PATH
@@ -429,32 +208,11 @@ cmake -S . -B build -G Ninja
 cmake --build build
 ```
 
-The result is `build\qoqdir.exe`, one statically linked file. To remove the
-compiler later, delete its folder.
-
-- Without CMake and Ninja, `windres` and `g++` alone build it; both come with
-  any MinGW-w64 GCC. `docs/BUILDING.md` section 2 has the commands, under "With
-  GCC alone".
-- `%LOCALAPPDATA%` is `C:\Users\<you>\AppData\Local`. The compiler can go in
-  another folder that only you can write to and whose path has no spaces; then
-  write that folder's `bin` in the PATH line instead.
-- `docs/BUILDING.md` has the tests, `scripts\build.ps1` (which builds and checks
-  it) and the release steps. GitHub Actions builds and checks it on every push
-  (`.github/workflows/build.yml`).
-
-## Source
-
-- `src/` the program, `res/` its manifest and icon
-- `tests/` the unit tests and the check scripts (the exe, the command line, and
-  the self-test with its popup watch)
-- `scripts/` `build.ps1` builds and checks it, `release.ps1` makes a release
-  (both scripts find the tools through `find-tools.ps1`), `make-icon.ps1` draws
-  the icon
-- `docs/` `BUILDING.md` (tools, building, testing, releases), `DEVELOPING.md`
-  (notes for working on the code) and `SPEC.md` (what Qoqdir must do and
-  how it must behave)
+That gives `build\qoqdir.exe`. `docs/BUILDING.md` has the tests, a build with
+g++ alone, and how releases are made. `docs/DEVELOPING.md` is about the code,
+`docs/SPEC.md` is what it must do.
 
 ## License
 
-MIT, see `LICENSE`. The exe also contains parts of MinGW-w64's runtime, whose
-license is in the zip's `THIRD-PARTY-NOTICES.txt` (here, in the top folder).
+MIT, see `LICENSE`. The exe includes parts of the MinGW-w64 runtime; their
+license is in `THIRD-PARTY-NOTICES.txt`.

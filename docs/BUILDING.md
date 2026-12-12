@@ -1,39 +1,35 @@
 # Building Qoqdir
 
-Qoqdir is written in C++ (`src/`). It builds on Windows 10 or 11 (x64) with
-tools that live in their own folder: nothing is installed system-wide and no
-Visual Studio is needed.
+C++ in `src/`, built on Windows 10 or 11 (x64) with MinGW-w64 GCC. No Visual
+Studio, and nothing installed system-wide.
 
-In short, once the tools are set up (section 1):
+Once the tools are set up (section 1):
 
 ```powershell
 powershell -File scripts\build.ps1          # build
-powershell -File scripts\build.ps1 -Test    # and run every check
+powershell -File scripts\build.ps1 -Test    # build and run every check
 ```
 
 | File | What it is |
 |---|---|
-| `build\qoqdir.exe` | the program, what users get |
-| `build\qoqdir-test.exe` | the same compiled program plus the self-test (`--selftest`) |
+| `build\qoqdir.exe` | the program |
+| `build\qoqdir-test.exe` | the same program plus the self-test (`--selftest`) |
 | `build\unit_tests.exe` | the unit tests |
 
 ## 1. Tools
 
-Set these up once.
-
 ### MinGW-w64
 
-GCC 13 with CMake and Ninja, in one archive from winlibs. The releases are
+GCC 13.2 from winlibs, with CMake and Ninja in the same archive. Releases are
 built with it.
 
 1. Download `winlibs-x86_64-posix-seh-gcc-13.2.0-mingw-w64ucrt-11.0.1-r8.zip`
    (216 MB) or the `.7z` (94 MB) from
    https://github.com/brechtsanders/winlibs_mingw/releases/tag/13.2.0posix-18.1.5-11.0.1-ucrt-r8.
-   A `.sha256` file is beside it. On winlibs.com it is the Win64 link "without
+   There's a `.sha256` next to it. On winlibs.com it's the Win64 link "without
    LLVM/Clang/LLD/LLDB" under GCC 13.2.0, UCRT, release 8 (POSIX threads).
-2. Unpack it. The archive holds one folder, `mingw64`. Put it in
-   `%LOCALAPPDATA%\Programs`, so that
-   `%LOCALAPPDATA%\Programs\mingw64\bin\g++.exe` exists. No admin rights are
+2. Unpack it and put the `mingw64` folder in `%LOCALAPPDATA%\Programs`, so
+   that `%LOCALAPPDATA%\Programs\mingw64\bin\g++.exe` exists. No admin rights
    needed.
 3. In each new terminal:
 
@@ -42,29 +38,26 @@ $env:PATH = "$env:LOCALAPPDATA\Programs\mingw64\bin;" + $env:PATH
 g++ --version
 ```
 
-`scripts\build.ps1` and `scripts\release.ps1` do step 3 themselves, through
-`scripts\find-tools.ps1`, when g++ isn't on the PATH: they look in
-`%LOCALAPPDATA%\Programs\mingw64`.
+`scripts\build.ps1` and `scripts\release.ps1` do step 3 themselves
+(`scripts\find-tools.ps1`) when g++ isn't on the PATH.
 
-Any other folder works if its path has no spaces, which MinGW's tools dislike;
-put its `bin` on the PATH yourself (the scripts only reach for the per-user
-folder on their own). With a space in your user name, `C:\mingw64` avoids it,
-but a folder at the root of `C:` is writable by every account on the PC, so
-take away others' write access first (`icacls C:\mingw64 /inheritance:r /grant
-"%USERNAME%:(OI)(CI)F" "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F"`) before
-putting it on the PATH, or a planted `g++` or `windres` would run in your build.
-MSYS2's UCRT64 GCC works too (the build on GitHub uses it).
+Any other folder works if its path has no spaces; put its `bin` on the PATH
+yourself. If your user name has a space and you use `C:\mingw64`, take away
+other accounts' write access first, or anyone on the PC could plant a `g++`
+that runs in your build:
+`icacls C:\mingw64 /inheritance:r /grant "%USERNAME%:(OI)(CI)F" "Administrators:(OI)(CI)F" "SYSTEM:(OI)(CI)F"`.
+MSYS2's UCRT64 GCC works too (one of the GitHub builds uses it).
 
 ### PowerShell scripts
 
-The scripts in `scripts\` and `tests\` run in Windows' own PowerShell. Windows
-runs no `.ps1` file until you allow it, once for your account:
+The scripts in `scripts\` and `tests\` run in Windows PowerShell, which runs
+no `.ps1` until you allow it, once per account:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
-Or start each one with `powershell -ExecutionPolicy Bypass -File ...` instead.
+Or run each one as `powershell -ExecutionPolicy Bypass -File ...`.
 
 ## 2. Build
 
@@ -74,8 +67,7 @@ Or start each one with `powershell -ExecutionPolicy Bypass -File ...` instead.
 powershell -File scripts\build.ps1
 ```
 
-It takes the tools from the PATH, or else from
-`%LOCALAPPDATA%\Programs\mingw64`, and builds (a compiler warning stops it).
+It finds the tools as above. Any compiler warning fails the build.
 
 ### By hand
 
@@ -84,20 +76,16 @@ cmake -S . -B build -G Ninja      # once; Release unless told otherwise
 cmake --build build
 ```
 
-`qoqdir.exe` is statically linked: one file of about 400 KB, with no DLLs beside
-it. GCC's runtime checks are on, so a bad index or a signed integer overflow
-stops the program and writes the reason to `%TEMP%\qoqdir-crash.log` instead of
-running on with wrong data. A build to step through with `gdb` (it comes with
-winlibs) goes in a folder of its own:
+`qoqdir.exe` is statically linked, one file of about 400 KB. GCC's runtime
+checks stay on: a bad index or a signed overflow stops the program and writes
+the reason to `%TEMP%\qoqdir-crash.log`. For a build to step through with
+`gdb` (it comes with winlibs):
 `cmake -S . -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug`.
 
 ### With GCC alone
 
-On a PC with just the compiler, no CMake or Ninja: `windres` and `g++` come with
-any MinGW-w64 GCC. It needs only the files in `src\` (not `selftest.cpp`, which
-goes into the test version only, and the main window's files through
-`window.cpp`, which includes them) and `res\`. From the repository folder, with
-the compiler's `bin` on the PATH (section 1):
+Without CMake and Ninja, `windres` and `g++` are enough; every MinGW-w64 GCC
+has them. From the repository folder, with the compiler's `bin` on the PATH:
 
 ```powershell
 $mingw = (Split-Path (Split-Path (Get-Command g++).Source)) -replace '\\', '/'
@@ -107,16 +95,14 @@ g++ @flags -O2 -c src\folder.cpp src\filelist.cpp
 g++ @flags -Os -mwindows -municode -static '-Wl,--gc-sections' -s src\main.cpp src\window.cpp src\tree.cpp src\shell.cpp src\crashlog.cpp folder.o filelist.o qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
 ```
 
-That makes `qoqdir.exe` in the repository folder, in under a minute. It is the
-same program as the CMake build, from the flags in `CMakeLists.txt` that shape
-the exe (keep them in step), only linked in another order: `folder.cpp` and
-`filelist.cpp` with `-O2`, the rest with `-Os`. The first line finds
-the compiler's folder for `-ffile-prefix-map`, as CMake does: the runtime
-checks' messages in the exe then name `mingw64/...`, not the compiler's full
-path, which holds your user name when it is under `C:\Users`. PowerShell needs
-the quotes around `-Wl,--gc-sections`, as it reads a comma as a list.
+This makes `qoqdir.exe` in under a minute, the same program as the CMake build
+(keep the flags in step with `CMakeLists.txt`). `window.cpp` includes the main
+window's other files, and `selftest.cpp` is left out. The first line is for
+`-ffile-prefix-map`, so paths in the exe say `mingw64/...` instead of the
+compiler's folder, which may hold your user name. PowerShell needs the quotes
+around `-Wl,--gc-sections`.
 
-In Windows' Command Prompt (cmd), the same build:
+The same in cmd:
 
 ```bat
 set "PATH=%LOCALAPPDATA%\Programs\mingw64\bin;%PATH%"
@@ -129,63 +115,49 @@ g++ %flags% -O2 -c src\folder.cpp src\filelist.cpp
 g++ %flags% -Os -mwindows -municode -static -Wl,--gc-sections -s src\main.cpp src\window.cpp src\tree.cpp src\shell.cpp src\crashlog.cpp folder.o filelist.o qoqdir-res.o -o qoqdir.exe -lole32 -lshell32 -lshlwapi -lcomctl32 -luuid
 ```
 
-The first line puts the compiler of section 1 on the PATH; leave it out when
-another one is there already. The next three find the folder of the `g++` on
-the PATH, without its `\bin\` and with `/` for `\`, for `-ffile-prefix-map` as
-above. In a `.bat` file, write `%%i` and `%%~dp$PATH:i` for `%i` and
-`%~dp$PATH:i`. cmd needs no quotes around `-Wl,--gc-sections`. Both ways make
-the same exe; only the time stamped in it differs.
+Skip the first line if a compiler is on the PATH already; the next three find
+its folder. In a `.bat` file, write `%%i` and `%%~dp$PATH:i`. Both ways give
+the same exe, apart from the time stamped in it.
 
 ## 3. Test
 
-Run every check before calling a change done:
+Before calling a change done:
 
 ```powershell
 powershell -File scripts\build.ps1 -Test
 ```
 
-After building, it runs these in order and stops at the first failure:
+After the build it runs, stopping at the first failure:
 
 1. the unit tests and the exe checks;
 2. the command-line checks;
 3. the self-test, with the popup watch.
 
-It takes three to four minutes, most of it the self-test.
+Three to four minutes, mostly the self-test.
 
-What each one is:
+- Unit tests (`tests\unit-tests.cpp`): paths, command line, sorting,
+  filtering, folder reads, the notes and the crash log. One `main()` of `CHECK`
+  macros; a failure prints `FAIL line N` and the rest still run.
+- The self-test drives the real program from inside its own process through
+  every scenario in SPEC 7.2. Its window never takes the focus and it sends no
+  keys to other windows. It works in its own folder in `%TEMP%`, not your
+  `qoqdir.ini` or Bookmarks, but it does replace the clipboard and leaves two
+  small files and an empty folder in the Recycle Bin. Each step has a timeout;
+  a folder load that never ends stops the run after a minute. Results go to
+  `%TEMP%\qoqdir-selftest.log`, one `ok` or `FAIL` line per step. You can't
+  run one step alone.
+- `tests\exe-checks.ps1`: the exe is one file under 1 MB, has no path into
+  your user folder, and imports no DLL that a file next to it could replace
+  (SPEC 3). Needs `objdump` on the PATH.
+- `tests\cli-checks.ps1` starts a copy of the exe in a temp folder with
+  various command lines, broken and missing settings, This PC, a folder it
+  can't write to, and a PATH and Home on servers that never answer (those wait
+  10 to 30 s for Windows to give up).
+- `tests\watch-windows.ps1` runs the self-test and lists every window that
+  pops up meanwhile, from any program. It only reports. A run still going
+  after 30 minutes is stopped and fails.
 
-- Unit tests (`tests\unit-tests.cpp`): paths, the command line, sorting,
-  filtering, reading folders, the notes' variables and the crash log. One
-  `main()` of `CHECK` macros that prints `FAIL line N` and keeps going.
-- The self-test drives the real program through every scenario in section 7.2 of
-  the spec, from inside its own process: its window doesn't take the focus, and
-  it never sends keys to other windows. It works in its own folder in `%TEMP%`,
-  never touches your `qoqdir.ini` or Bookmarks, replaces the clipboard and leaves
-  two small files and an empty folder in the Recycle Bin. Each step has a
-  timeout, and a failure doesn't stop the run, unless a folder load never ends: a
-  step waits a minute at most for one to finish, then the run stops there with a
-  `FAIL`. A step's timeout also stretches to that minute while a folder read is
-  out, as a mapped drive that doesn't answer holds This PC's read for 20 s or
-  more. The log (`%TEMP%\qoqdir-selftest.log`) gets an `ok` or `FAIL` line as
-  each step ends.
-  There is no way to run one step alone.
-- `tests\exe-checks.ps1` checks the exe that ships: one file under 1 MB, no path
-  in it into your user folder (which would give away your user name), and no DLL
-  it imports can be replaced by a file beside it (spec 3). Windows protects most
-  of them; for any other, a stand-in goes beside a copy of the exe, which must
-  still start. It needs MinGW's `objdump` on the PATH.
-- `tests\cli-checks.ps1` starts a copy of the exe in a temp folder (so your
-  settings stay untouched) with several command lines, a damaged `qoqdir.ini`,
-  every setting in four states, no settings or notes files or empty ones, an
-  empty folder, This PC, a folder it can't write to, and a PATH and a Home on
-  servers that never answer (those checks wait for Windows to give up on them,
-  10 s to half a minute, beside the others).
-- `tests\watch-windows.ps1` runs the self-test and lists every window that pops
-  up meanwhile, from any program. It only reports: it never closes a window. A
-  run still going after 30 minutes (a step waiting on a box of its own) is
-  ended, and fails.
-
-The same checks by hand, from the repository folder:
+By hand:
 
 ```powershell
 build\unit_tests.exe
@@ -197,38 +169,30 @@ powershell -File tests\watch-windows.ps1 -Exe build\qoqdir-test.exe
 (`ctest --test-dir build --output-on-failure` runs the unit tests and the
 self-test, without the popup watch.)
 
-Run the self-test on a quiet PC, never two at once. A step that fails while you
-were copying files or switching windows should pass when run again; rerun it
-before blaming the code.
+Run one self-test at a time. Its timing steps can fail on a busy PC; rerun a
+failed step before blaming the code.
 
 ### Speed
 
-`scripts\bench.ps1` times a build against another one, by default
-`build\qoqdir.exe` against the newest release zip in `release\` (`-Against` names
-another exe): the start until a folder of 3,000 and one of 30,000 items shows,
-the CPU time, memory and GDI/USER handles then, and on the 30,000 a resize with
-its repaint, a repaint of the window, and in the list a page scrolled, a wheel
-step and a Page Down; then a start on the 30,000 in icons (`IconView` in its
-settings) with a repaint, a wheel step and a Page Down there ("n/a" for a
-build without icons). The two take turns for 9 rounds (`-Rounds`), each going
-first in every other round (the same build going first was 5 to 11% slower),
-and the table gives medians. Their windows open behind the one in front, from
-copies in `%TEMP%\qoqdir-bench`; a round whose window got minimized isn't
-counted. Other busy programs make every time longer, so compare only numbers
-from one run. CPU time goes up in steps of 15.6 ms, Windows' clock: a few
-percent there can be one step either way. A change made for speed gives its
-numbers before and after.
+`scripts\bench.ps1` compares `build\qoqdir.exe` with the newest release zip in
+`release\` (or `-Against` another exe). It times the start until a folder of
+3,000 and one of 30,000 items shows, and records CPU time, memory and handles.
+On the 30,000 it also times a resize, a repaint, a page scroll, a wheel step
+and Page Down, and then the same in icons. The two builds take turns for 9
+rounds (`-Rounds`), alternating which goes first (going first was 5 to 11%
+slower), and the table shows medians. Windows open behind the one in front;
+a round whose window got minimized doesn't count. Only compare numbers from
+the same run. CPU time moves in 15.6 ms steps. A change made for speed should
+show its numbers before and after.
 
 ### Deeper checks
 
-These go with a big change and a release (SPEC 7.5); a release also has the
-checks by hand of SPEC 7.6.
+For big changes and releases (SPEC 7.5; a release also has the hand checks of
+SPEC 7.6).
 
-A build with extra runtime checks catches mistakes the normal build lets pass:
-the undefined-behaviour checker, a stack protector and libstdc++'s debug mode.
+Extra runtime checks: UBSan, a stack protector and libstdc++'s debug mode.
 Debug mode brings its own `__glibcxx_assert_fail`, which `crashlog.cpp`
-replaces, hence the linker flag. It takes a few minutes; then run its
-self-test:
+replaces, hence the linker flag:
 
 ```powershell
 cmake -S . -B build-checked -G Ninja "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fno-sanitize=vptr -fsanitize-undefined-trap-on-error -fstack-protector-strong -D_GLIBCXX_DEBUG" "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-multiple-definition"
@@ -236,11 +200,9 @@ cmake --build build-checked
 powershell -File tests\watch-windows.ps1 -Exe build-checked\qoqdir-test.exe
 ```
 
-Coverage (SPEC 7.5): a debug build with gcov's counters, which writes them as
-each program ends. `selftest.cpp` then holds more sections than a plain object
-file can, hence `-mbig-obj`. The last line prints, for each source file, the
-share of its lines that ran; a file built into two programs (main.cpp,
-crashlog.cpp) is shown for each.
+Coverage: a debug build with gcov counters. `selftest.cpp` needs `-mbig-obj`.
+The last line prints the share of lines run per source file (`main.cpp` and
+`crashlog.cpp` show up once per program).
 
 ```powershell
 cmake -S . -B build-cov -G Ninja -DCMAKE_BUILD_TYPE=Debug "-DCMAKE_CXX_FLAGS=--coverage -Wa,-mbig-obj" "-DCMAKE_EXE_LINKER_FLAGS=--coverage"
@@ -251,22 +213,16 @@ powershell -File tests\watch-windows.ps1 -Exe build-cov\qoqdir-test.exe
 Get-ChildItem build-cov -Recurse -Filter *.gcda | ForEach-Object { gcov -n $_.FullName } | Select-String -Context 0,1 "src[\\/]\w+\.cpp'$"
 ```
 
-`gcov -n -b` adds branches. To see which lines never ran, run `gcov` without
-`-n` in an empty folder: it writes a `.gcov` copy of each source file with
-`#####` in front of them.
+`gcov -n -b` adds branches. Run `gcov` without `-n` in an empty folder to get
+`.gcov` copies of the sources with `#####` on lines that never ran.
 
-AddressSanitizer (SPEC 7.5) stops the program at a read or write past the end
-of a buffer, or into memory already freed, and UBSan at undefined behaviour (a
-shift too far, a bad cast, a misaligned pointer); each says where. GCC has
-neither for Windows, so this build uses clang from llvm-mingw
-(https://github.com/mstorsjo/llvm-mingw/releases, the `ucrt-x86_64` zip, 190 MB),
-unpacked into `%LOCALAPPDATA%\Programs` as MinGW-w64 is; no admin rights are
-needed. CMake and Ninja still come from MinGW-w64, at the end of the PATH, so
-that clang's tools come first. A windowed program has nowhere to print a
-report, so `log_path` names a file for each, in quotes (a colon separates the
-options); a file appears only when something is found. In this build only a
-signed overflow traps (CMakeLists.txt), as in the exe, so UBSan's other checks
-can say where they tripped.
+AddressSanitizer and UBSan, which say where a bad read, write or undefined
+operation happened. GCC has neither on Windows, so this uses clang from
+llvm-mingw (https://github.com/mstorsjo/llvm-mingw/releases, the
+`ucrt-x86_64` zip, 190 MB), unpacked into `%LOCALAPPDATA%\Programs` like
+MinGW-w64. CMake and Ninja still come from MinGW-w64, at the end of the PATH.
+A windowed program can't print, so `log_path` names a file (quoted: a colon
+separates options); a file only appears when something is found.
 
 ```powershell
 $llvm = "$env:LOCALAPPDATA\Programs\llvm-mingw-20261117-ucrt-x86_64"
@@ -281,18 +237,15 @@ powershell -File tests\watch-windows.ps1 -Exe build-asan\qoqdir-test.exe
 Get-ChildItem build-asan -Filter *san.*
 ```
 
-Some checks fail there by design. The unit test that reads past a vector's end
-on purpose fails twice: clang's library has no check for it, and
-AddressSanitizer reports it instead, in a file of its own. The sorts of 10,000
-and of 100,000 files can be slower than their limits in this build.
-AddressSanitizer takes the self-test's fault inside a DLL before the crash log
-can. And the command-line check whose PATH starts with a server that never
-answers ends with exit code 0xC00000BE, which AddressSanitizer's runtime gives
-a process in that PATH as it ends (the exe ends with 0 there).
+Expected failures in that build: the unit test that reads past a vector's end
+on purpose (clang's library doesn't catch it, ASan reports it in a file
+instead), the 10,000 and 100,000 file sorts (slower than their limits), the
+self-test's fault inside a DLL (ASan takes it before the crash log), and the
+command-line check with a dead server first in PATH, which ends with
+0xC00000BE under ASan.
 
-Repeated runs (SPEC 7.5) find a step that fails now and then: the whole check
-20 times in a row, the last five with half of the processor's cores kept busy
-(each job below keeps one busy, so 4 on a PC with 8):
+Repeated runs, to find a step that fails now and then: 20 full runs, the last
+five with half the cores busy (one job per core, so 4 on an 8-core PC):
 
 ```powershell
 1..15 | ForEach-Object { powershell -File scripts\build.ps1 -Test *> "run$_.log"; "$_ $LASTEXITCODE" }
@@ -301,9 +254,8 @@ $busy = 1..4 | ForEach-Object { Start-Job { while ($true) {} } }
 $busy | Stop-Job -PassThru | Remove-Job
 ```
 
-The leak run (SPEC 7.5) is the self-test with an hour of folders, tabs and
-filtering after scenario 68's leak check. The log gets a line a minute with what
-the process holds, and the watch's time limit goes up to match:
+Leak run: the self-test plus an hour of folders, tabs and filtering after
+scenario 68's leak check, logging what the process holds once a minute:
 
 ```powershell
 $env:QOQDIR_SOAK_MINUTES = 60
@@ -311,98 +263,87 @@ powershell -File tests\watch-windows.ps1 -Exe build\qoqdir-test.exe -Minutes 80
 Remove-Item Env:QOQDIR_SOAK_MINUTES
 ```
 
-The self-test must also pass at 100% scaling. On a screen scaled higher, run it
-on a copy of `qoqdir-test.exe` whose Properties, Compatibility, "Change high DPI
-settings" has "Override high DPI scaling behavior" ticked, scaled by System.
+The self-test must also pass at 100% scaling. On a screen scaled higher, run
+a copy of `qoqdir-test.exe` with Properties, Compatibility, "Change high DPI
+settings", "Override high DPI scaling behavior" ticked, scaled by System.
 
 ## 4. The icon
 
-`res\qoqdir.ico` is drawn by `scripts\make-icon.ps1`: a yellow folder with a red
-bookmark ribbon over its front, and Qoqdir's mark, a white Q, on the ribbon.
-Every shape is drawn in the script from numbers, nothing is taken from another
-icon, and there is a picture for each size Windows asks for at 100 to 200%
-scaling, the Q set pixel by pixel at 24 and 32. After changing it, run
-`powershell -File scripts\make-icon.ps1`; the next build takes the new icon in.
+`res\qoqdir.ico` is drawn by `scripts\make-icon.ps1`: a yellow folder with a
+red bookmark ribbon and a white Q on it, every shape from numbers in the
+script, one picture per size Windows uses at 100 to 200% (the Q set by hand at
+24 and 32 px). Run `powershell -File scripts\make-icon.ps1` after changing it;
+the next build picks it up.
 
 ## 5. Release
 
-Raise the version in `src\version.h` (both lines), commit and push. Then tag
-that commit with the version and push the tag:
+Raise the version in `src\version.h` (both lines), commit and push, then tag
+that commit and push the tag:
 
 ```powershell
 git tag v0.3.5
 git push origin v0.3.5
 ```
 
-The release workflow (`.github\workflows\release.yml`) then runs
-`scripts\release.ps1` on GitHub, with the GCC of section 1, and attests the zip:
-a signed record, kept with the repository, that this workflow built it from
-that tag. On the run's page (Actions, release), the artifact `release` holds:
+The release workflow (`.github\workflows\release.yml`) runs
+`scripts\release.ps1` on GitHub with the GCC of section 1 and attests the zip
+(a signed record that this workflow built it from that tag). The run's
+`release` artifact has:
 
-- `qoqdir-<version>.zip` to publish: the exe, README, LICENSE and the
-  third-party notices;
-- `qoqdir-<version>.zip.sha256` to publish beside it, the SHA-256 that also goes
-  in the release notes;
-- `qoqdir-<version>-debug.exe` to keep: the same exe with its symbols, which
-  turn the offsets in a crash log from that version into source lines
+- `qoqdir-<version>.zip` to publish: exe, README, LICENSE, third-party
+  notices;
+- `qoqdir-<version>.zip.sha256` to publish next to it and put in the release
+  notes;
+- `qoqdir-<version>-debug.exe` to keep: the same exe with symbols, for
+  turning crash-log offsets into source lines
   (`addr2line -e qoqdir-<version>-debug.exe 0x140000000+offset`).
 
-Publish that zip, not one built on a PC: only it matches the attestation.
-Before that, let Defender scan it:
+Publish that zip, not one built locally: only it matches the attestation. Scan
+it with Defender first (no admin rights needed; it should end with "found no
+threats" and exit code 0):
 
 ```powershell
 & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\qoqdir-0.3.5.zip" -DisableRemediation
 ```
 
-It needs no admin rights, and ends with "... found no threats" and exit code 0.
+To check a download: `Get-FileHash` should match the release notes, and
+`gh attestation verify qoqdir-0.3.5.zip --repo waitingate/qoqdir` shows where
+it was built.
 
-Anyone can then check a download: `Get-FileHash` gives the SHA-256 of the
-release notes, and `gh attestation verify qoqdir-0.3.5.zip --repo
-waitingate/qoqdir` (GitHub's command-line tool) shows where it was built.
-
-`scripts\release.ps1` runs on a PC too, to try a release out:
-`powershell -File scripts\release.ps1`. It stops if the two lines of
-`version.h` disagree, if that version is built or tagged already, if a build
-setting such as `CXXFLAGS` is in the environment, or if the repository's path
-has a space (the build flags name a folder in it, and they are split at
-spaces). It builds the last commit in a clean copy, runs the unit tests, the
-exe checks and the command-line checks on the exe that ships, and the self-test
-on `qoqdir-test.exe`. It takes about five minutes and leaves the same three
-files in `release\`; it builds a version once, so a second try needs them
-deleted first.
+`powershell -File scripts\release.ps1` also works locally, to try a release.
+It refuses if the two lines of `version.h` disagree, the version is already
+built or tagged, a build variable like `CXXFLAGS` is set, or the repository
+path has a space. It builds the last commit in a clean copy, runs the unit
+tests, exe checks and command-line checks on the exe that ships and the
+self-test on `qoqdir-test.exe`, and leaves the three files in `release\`
+(about five minutes). Delete them to build the same version again.
 
 ### Not done yet: signing, and VirusTotal
 
-The exe isn't signed, so on the first start of a download Windows SmartScreen
-warns, and an antivirus program may take a new unsigned exe for a threat. Both
-take the owner's own accounts:
+The exe isn't signed, so SmartScreen warns on first start and some antivirus
+programs distrust it. Both need the owner's accounts:
 
 - Signing: SignPath Foundation signs open-source projects for free
-  (https://signpath.org): apply with the repository, and once accepted, a step
-  in `release.yml` sends it the exe to sign, before the zip is made (then
-  `release.ps1` zips the signed exe). Microsoft's Azure signing service and a
-  bought code-signing certificate are paid, and check who you are first.
+  (https://signpath.org). Once accepted, a step in `release.yml` would send the
+  exe for signing before the zip is made. Azure's signing service and bought
+  certificates cost money and need an identity check.
 - VirusTotal: upload the published zip at https://www.virustotal.com (or use
-  its `vt` command-line tool with your API key). Some 70 scanners look at it,
-  and the result page is public. When one flags it, send that vendor the file
-  as a false positive, on its own form. Uploading shares the file with
-  VirusTotal's partners, which is fine for a file published already.
+  its `vt` tool). The result page is public. If a scanner flags it, report a
+  false positive to that vendor. Uploading shares the file with VirusTotal's
+  partners, which is fine once it's published.
 
 ## 6. The build on GitHub
 
-`.github\workflows\build.yml` runs on every push and pull request, in four jobs
-at once. Each sets up a GCC, then runs `scripts\build.ps1 -Test`, so the program
-is built and checked there as on a PC (a warning fails the build there too,
-`-Werror` being in `CMakeLists.txt`):
+`.github\workflows\build.yml` runs `scripts\build.ps1 -Test` on every push and
+pull request, in four jobs (`-Werror` is in `CMakeLists.txt`, so a warning
+fails there too):
 
-- the winlibs GCC 13.2 of section 1, its archive checked against its SHA-256,
-  on the newest Windows the runners have, on Windows Server 2022 (from Windows
-  10's line), and on Windows 11 on ARM, which runs the x64 exe as it does for a
-  user there;
-- MSYS2's current GCC on the newest Windows, whose new warnings show up there
-  first.
+- the winlibs GCC 13.2 of section 1, checked against its SHA-256, on the
+  newest Windows runner, on Windows Server 2022, and on Windows 11 on ARM
+  (running the x64 exe, as users there do);
+- MSYS2's current GCC on the newest Windows, to catch new warnings early.
 
-The exe and the logs of each job are kept with the run.
+Each job keeps the exe and the logs.
 
 ## 7. When something goes wrong
 
@@ -410,10 +351,10 @@ The exe and the logs of each job are kept with the run.
   section 1.
 - `tests\exe-checks.ps1` finds a path into your user folder: a build without
   CMake left out `-ffile-prefix-map` (section 2).
-- Explorer still shows an exe's old icon: Windows keeps icons in a cache, which
-  catches up after a while.
-- A program that stops on a bug, or a failed runtime check, adds a line to
-  `%TEMP%\qoqdir-crash.log` saying why.
+- Explorer still shows an old icon: Windows caches icons; it catches up after a
+  while.
+- The program stopped on a bug or a failed runtime check: the last line of
+  `%TEMP%\qoqdir-crash.log` says why.
 
 The sources also cross-build on Linux with MinGW-w64, and Wine can run the
 tests, but only as a quick check.
