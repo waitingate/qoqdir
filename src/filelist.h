@@ -68,11 +68,13 @@ public:
     void setColumnWidths(const std::vector<int>& widths);
     // The rows 'air' pixels taller than Windows makes them for the list's font and Windows' icons (5.2).
     void spaceRows(int air);
-    // The line under each row (5.2): drawn while the list paints, in this colour (CLR_NONE: none).
-    void setLineColor(COLORREF color);
-    COLORREF lineColor() const { return lineColor_; }
-    // The column header's names and the line under it (5.2), in these colours.
-    void setHeaderColors(COLORREF text, COLORREF line);
+    // The list's own colours (5.2), CLR_NONE for none: the line under each row and under the column header, the text
+    // of Date, Type and Size (the names keep the list's), and the header's background (else Windows' white).
+    struct Colors {
+        COLORREF line = CLR_NONE, muted = CLR_NONE, header = CLR_NONE;
+    };
+    void setColors(const Colors& colors);
+    const Colors& colors() const { return colors_; }
     int arrivalSorts() const { return arrivalSorts_; }   // listings it had to sort itself, as they came (the self-test)
     // The own icons read so far for the folder shown (the self-test).
     size_t ownIconCount() const { return ownIcons_.size(); }
@@ -123,7 +125,7 @@ private:
     int total_ = 0;
     SortKey key_ = SortKey::Name;
     bool asc_ = true;
-    COLORREF lineColor_ = CLR_NONE;   // the line under each row (setLineColor)
+    Colors colors_;   // setColors; the column header's are read by its subclass, as it draws
     // Where a row's icon and its four cells' texts are, from its top left, for all rows of one paint, and the place of
     // the first row it drew: asked of the list for each row (LVM_GETSUBITEMRECT, 14 us a call), they were a third of
     // drawing a page. firstRow_ -1: still to ask.

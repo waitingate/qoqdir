@@ -798,7 +798,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     // below the last row, where the next would be (5.2).
     auto rowLines = [this](std::vector<bool>& lined, bool& below) {
         HWND lv = list_.hwnd();
-        COLORREF line = list_.lineColor();
+        COLORREF line = list_.colors().line;
         Canvas c(lv);
         const RECT& rc = c.rc;
         c.print();
@@ -830,24 +830,51 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(others) + L" other row(s) lined";
             return lined.size() == 6 && *subRow >= 0 && !lined[size_t(*subRow)] && others >= 4 && !below;
         });
-    // The column header drawn into a bitmap, as the rows are: the line is its bottom pixel row, under its columns, darker
-    // than the rows' (5.2). Its names are blue-gray: 96 green at their darkest, where Windows' black has 0; read low in
-    // the header, under the sort arrow, which is darker.
-    add(L"a darker line runs under the list's column header, as far as its columns go, and its names are blue-gray (5.2)",
-        nullptr, [this] {
+    // The column header drawn into a bitmap, as the rows are: none of Windows' white left, GitHub's gray behind most of
+    // it (a column under the mouse is light blue), and the rows' line as its bottom pixel row, under its columns (5.2).
+    add(L"the list's column header is light gray, with the rows' line under it as far as its columns go (5.2)", nullptr,
+        [this] {
             HWND header = ListView_GetHeader(list_.hwnd());
             RECT last{};
             Header_GetItemRect(header, Header_GetItemCount(header) - 1, &last);
             Canvas c(header);
             c.print();
-            int to = int(std::min(last.right, c.rc.right)), lined = 0, ink = 255;
-            for (int x = 0; x < to; ++x) lined += c.at(x, c.rc.bottom - 1) == RGB(209, 209, 209);
-            for (int y = c.rc.bottom / 2; y < c.rc.bottom - 1; ++y)
-                for (int x = 0; x < to; ++x) ink = std::min(ink, int(GetGValue(c.at(x, y))));
-            selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(to) + L" px lined, names' green " +
-                              std::to_wstring(ink);
-            return to > 0 && lined > to * 9 / 10 && ink >= 90 && ink < 140;
+            const FileList::Colors& color = list_.colors();
+            int to = int(std::min(last.right, c.rc.right)), lined = 0, gray = 0, white = 0;
+            int all = c.rc.right * (c.rc.bottom - 1);
+            for (int x = 0; x < to; ++x) lined += c.at(x, c.rc.bottom - 1) == color.line;
+            for (int y = 0; y < c.rc.bottom - 1; ++y)
+                for (int x = 0; x < c.rc.right; ++x) {
+                    gray += c.at(x, y) == color.header;
+                    white += c.at(x, y) == RGB(255, 255, 255);
+                }
+            selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(to) + L" px lined, " +
+                              std::to_wstring(gray * 100 / std::max(all, 1)) + L"% gray, " + std::to_wstring(white) + L" white";
+            return to > 0 && lined > to * 9 / 10 && gray > all / 2 && white == 0;
         });
+    // Date, Type and Size in GitHub's gray, the names in the list's black (5.2): however the font's smoothing blends
+    // them, no pixel of a date is darker than that gray (summed), while a name's darkest is near black. Read in the
+    // first row, inside a focus frame's dots.
+    add(L"Date, Type and Size are written in gray, the names in the list's colour (5.2)", nullptr, [this] {
+        HWND lv = list_.hwnd();
+        Canvas c(lv);
+        c.print();
+        auto darkest = [&](int col) {   // the least R+G+B in the first row's cell
+            RECT r{};
+            ListView_GetSubItemRect(lv, 0, col, LVIR_LABEL, &r);
+            int least = 765;
+            for (int y = r.top + 2; y < r.bottom - 2; ++y)
+                for (int x = r.left; x < r.right; ++x) {
+                    COLORREF p = c.at(x, y);
+                    least = std::min(least, GetRValue(p) + GetGValue(p) + GetBValue(p));
+                }
+            return least;
+        };
+        COLORREF muted = list_.colors().muted;
+        int name = darkest(0), date = darkest(1), gray = GetRValue(muted) + GetGValue(muted) + GetBValue(muted);
+        selfTest_->note = L"darkest name " + std::to_wstring(name) + L", date " + std::to_wstring(date);
+        return list_.count() > 0 && name < 150 && date >= gray && date < gray + 150;
+    });
     // The heights Windows gives the rows, for the font and the icons: the list's with Windows' icons for a moment (its own
     // small icons are an empty list that only makes the rows taller), the tree's with no height of its own set.
     auto heights = std::make_shared<std::array<int, 4>>();   // list row, Windows' row, tree node, Windows' node
@@ -906,8 +933,8 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             // Windows draws a row's icon from the list's own small icons, an empty list that only makes the rows taller
             // (spaceRows): Windows' are given back for this, and the rows compared at the height Windows gives them.
             HIMAGELIST spacer = ListView_SetImageList(lv, systemImageList(), LVSIL_SMALL);
-            COLORREF lines = list_.lineColor();
-            list_.setLineColor(CLR_NONE);
+            FileList::Colors colors = list_.colors();   // Windows has no lines under the rows, nor gray columns
+            list_.setColors({});
             LRESULT cuesWere = SendMessageW(lv, WM_QUERYUISTATE, 0, 0);
             SetFocus(lv);
             SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM(UIS_SET, UISF_HIDEFOCUS), 0);
@@ -941,7 +968,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             list_.setColumnWidths(widths);
             SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM((cuesWere & UISF_HIDEFOCUS) ? UIS_SET : UIS_CLEAR, UISF_HIDEFOCUS),
                          0);
-            list_.setLineColor(lines);
+            list_.setColors(colors);
             ListView_SetImageList(lv, spacer, LVSIL_SMALL);
             // At 100%: the second list's notices go to its own onNotify, as the window's go to list_'s.
             DPI_AWARENESS_CONTEXT was = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
@@ -1139,7 +1166,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"the notes have the tree's colour, and a pale line runs between the two and between them and the list (5.2)",
         nullptr,
         [=, this] {
-            COLORREF gray = TreeView_GetBkColor(tree_.hwnd()), line = list_.lineColor();
+            COLORREF gray = TreeView_GetBkColor(tree_.hwnd()), line = list_.colors().line;
             bool same = COLORREF(SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(gray))) == gray;   // it says what it had
             POINT origin{};
             ClientToScreen(wnd_, &origin);
@@ -4372,9 +4399,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         },
         [=, this] { return list_.count() > 1 && selfTest_->note == L"below none, size 1, below none, icon 1"; });
     // Drawn into a bitmap, the column header's "Name" starts a few pixels right of where the icons do, and "Type" as
-    // far right of where its column does (5.4): the first pixel well darker than the header's white is where a
-    // header's text starts, whatever its colour and smoothing (blue-gray letters smoothed at 100% are never as dark
-    // as black ones). The line under the header (209) and between its columns (229) are lighter.
+    // far right of where its column does (5.4): the first pixel well darker than the header's background is where a
+    // header's text starts, whatever its colour and smoothing. The lines under the header and between its columns are
+    // lighter.
     add(L"the column header's \"Name\" starts over the icons, and \"Type\" over its column (5.4)", nullptr,
         [=, this] {
             HWND lv = list_.hwnd(), header = ListView_GetHeader(lv);

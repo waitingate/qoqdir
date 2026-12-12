@@ -322,13 +322,13 @@ buttons and the filter box has a tooltip with its name and key ("Back
   panels, the current tab) a light gray, RGB(243, 243, 243) (`#F3F3F3`). No dark
   mode. A high-contrast theme's colours replace these, also when the theme is
   turned on while Qoqdir runs.
-- A pale line, RGB(229, 229, 229), runs under each row of the file list so the
-  eye can follow a row across the columns. Horizontal only, and none below the
-  last row. A selected or hovered row has none (its own frame marks it), and
-  neither has the focused row while Windows shows its dotted focus frame (it
-  hides it until a key is pressed). A darker line, RGB(209, 209, 209), runs
-  under the column header as far as its columns go, as under a title. In a
-  high-contrast theme both use the theme's gray text colour.
+- A pale line, GitHub's RGB(223, 228, 233), runs under each row of the file
+  list so the eye can follow a row across the columns. Horizontal only, and
+  none below the last row. A selected or hovered row has none (its own frame
+  marks it), and neither has the focused row while Windows shows its dotted
+  focus frame (it hides it until a key is pressed). The same line runs under
+  the column header as far as its columns go. In a high-contrast theme it uses
+  the theme's gray text colour.
 - Qoqdir draws the file list's rows itself, pixel for pixel as Windows draws
   them: the theme's look for a selected, hovered or highlighted row, its icons,
   margins, kerning, and "…" where text is cut. Windows' own drawing laid out
@@ -356,9 +356,11 @@ buttons and the filter box has a tooltip with its name and key ("Back
 - The list and tree use Explorer's visual style and the system font at the
   current DPI. Everything scales correctly when the window moves to a monitor
   with a different DPI (fonts, row heights, column widths). The list's column
-  header is Explorer's: white like the list, the sort arrow above the column's
-  name, and the names in Explorer's blue-gray, RGB(76, 96, 122), not the rows'
-  black (in a high-contrast theme, the theme's text colour).
+  header is Windows' own on GitHub's light gray, RGB(246, 248, 250): Windows
+  paints it white, and Qoqdir turns that white gray, leaving the black names
+  and the sort arrow above them. As in GitHub's file list, Date, Type and Size
+  are written in gray, RGB(89, 99, 110), and the names in black, so the names
+  stand out. In a high-contrast theme, the theme's colours.
 - The list's rows and the tree's nodes are 5 pixels taller (at 100% scaling)
   than Windows makes them for the font and icons, so they look less cramped;
   the icon and text stay centered in the row.
@@ -1484,10 +1486,11 @@ expected result:
     Back, the window draws it 204, 232, 255 in a frame of 153, 209, 255, and
     pressed all 153, 209, 255; with neither, Back draws itself. The empty filter
     box shows its funnel and no word; with text, no funnel. The list has a line
-    under each row except the selected one, none below the last, and a darker
-    one under its column header, whose names are blue-gray (5.2), drawn into a
-    bitmap the way Windows prints them (read below the sort arrow); with focus
-    frames hidden, the focused row keeps its line. Its rows are 5 pixels (at
+    under each row except the selected one, none below the last, and the same
+    line under its column header, which is GitHub's gray with no white left
+    (5.2), drawn into a bitmap the way Windows prints them; a name's darkest
+    pixel is near black, and none of a date's is darker than its gray. With
+    focus frames hidden, the focused row keeps its line. Its rows are 5 pixels (at
     100%) taller than Windows makes them, and the tree's nodes too (rounded down
     to an even height). Its rows drawn by Qoqdir and by Windows (a switch makes
     Windows draw them, given its icons and so its own row height) are identical

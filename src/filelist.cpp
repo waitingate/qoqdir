@@ -19,13 +19,7 @@ constexpr int kColumnCount = 4;
 // that press the rows are their names alone, as they are without whole-row selection, and the box's start
 // (LVN_MARQUEEBEGIN, App) makes them whole again, so that it picks the rows it touches anywhere. Only a press the mouse
 // really holds is watched for a drag (DragDetect would wait for the mouse otherwise).
-LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR headerText) {
-    // The column header tells the list as it draws each name: in the colour setHeaderColors gave.
-    auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(lp);
-    if (msg == WM_NOTIFY && cd->hdr.code == NM_CUSTOMDRAW && cd->hdr.hwndFrom == ListView_GetHeader(h)) {
-        if (cd->dwDrawStage == CDDS_ITEMPREPAINT) SetTextColor(cd->hdc, COLORREF(headerText));
-        return cd->dwDrawStage == CDDS_PREPAINT ? CDRF_NOTIFYITEMDRAW : CDRF_DODEFAULT;
-    }
+LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
     // A scroll asked by message (a tab's place brought back) jumps: Windows glides one under a page, holding the window
     // 50 ms, unless the list is hidden, as WM_SETREDRAW hides other windows. Page Down and the scroll bar still glide.
     if (msg == LVM_SCROLL && (wp || lp)) {
@@ -55,17 +49,26 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
     return DefSubclassProc(h, msg, wp, lp);
 }
 
-// The line under the column header's columns (5.2), drawn once Windows has drawn the header: it tells the list only
-// before it draws. In the colour setHeaderColors gave.
-LRESULT CALLBACK headerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR color) {
+// The column header's background and the line under its columns (5.2), drawn once Windows has drawn the header: it
+// tells the list only before it draws. In the list's colours (setColors).
+LRESULT CALLBACK headerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR colors) {
     LRESULT r = DefSubclassProc(h, msg, wp, lp);
+    const auto& color = *reinterpret_cast<const FileList::Colors*>(colors);
     RECT rc{}, last{};
     if ((msg == WM_PAINT || msg == WM_PRINTCLIENT) && GetClientRect(h, &rc) &&
         Header_GetItemRect(h, Header_GetItemCount(h) - 1, &last)) {
         HDC dc = msg == WM_PAINT ? GetDC(h) : reinterpret_cast<HDC>(wp);
+        // Windows paints it white over any colour put under it. Its pixels ANDed with the background's turn that white
+        // into it and leave the dark names as they are; again over what is so already, they change nothing.
+        if (color.header != CLR_NONE) {
+            SetDCBrushColor(dc, color.header);
+            HGDIOBJ was = SelectObject(dc, GetStockObject(DC_BRUSH));
+            PatBlt(dc, 0, 0, rc.right, rc.bottom, 0x00A000C9);   // DPa: the pixels AND the brush
+            SelectObject(dc, was);
+        }
         RECT line{0, rc.bottom - 1, last.right, rc.bottom};
-        SetDCBrushColor(dc, COLORREF(color));
-        FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, color.line);
+        if (color.line != CLR_NONE) FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         if (msg == WM_PAINT) ReleaseDC(h, dc);
     }
     return r;
@@ -86,6 +89,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
     SetWindowSubclass(lv_, listProc, 1, 0);
+    SetWindowSubclass(ListView_GetHeader(lv_), headerProc, 1, reinterpret_cast<DWORD_PTR>(&colors_));
     ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, until spaceRows
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};
@@ -416,16 +420,10 @@ void FileList::showSortArrow() {
     }
 }
 
-void FileList::setLineColor(COLORREF color) {
-    lineColor_ = color;
+void FileList::setColors(const Colors& colors) {
+    colors_ = colors;
     InvalidateRect(lv_, nullptr, FALSE);
-}
-
-void FileList::setHeaderColors(COLORREF text, COLORREF line) {
-    HWND header = ListView_GetHeader(lv_);
-    SetWindowSubclass(lv_, listProc, 1, text);
-    SetWindowSubclass(header, headerProc, 1, line);
-    InvalidateRect(header, nullptr, FALSE);
+    InvalidateRect(ListView_GetHeader(lv_), nullptr, FALSE);
 }
 
 // ---------------------------------------------------------------- drops
@@ -503,6 +501,7 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
                      : GetSysColor(focused ? COLOR_HIGHLIGHTTEXT : COLOR_BTNTEXT));
     int border = paintBorder_, edge = paintEdge_;
     for (int col = 0; col < kColumnCount; ++col) {
+        if (col == 1 && colors_.muted != CLR_NONE && !(plain && marked)) SetTextColor(dc, colors_.muted);
         RECT r = cellAt(col + 1);
         r.left += col ? edge + border : border;
         r.right -= col ? edge + 2 * border : edge;
@@ -555,9 +554,9 @@ void FileList::drawRow(const NMLVCUSTOMDRAW& cd) {
     }
     // A pale line under it, so the eye can follow it across the columns (5.2): not under a selected, hot, lit or framed
     // row, which its own look marks. Rows that aren't there get none.
-    if (lineColor_ != CLR_NONE && !look && !focusFrame) {
+    if (colors_.line != CLR_NONE && !look && !focusFrame) {
         RECT line{bounds.left, bounds.bottom - 1, bounds.right, bounds.bottom};
-        SetDCBrushColor(dc, lineColor_);
+        SetDCBrushColor(dc, colors_.line);
         FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     }
 }

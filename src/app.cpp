@@ -47,9 +47,8 @@ HANDLE g_iconsMade = nullptr;
 
 // The rest of Explorer's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
 constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
-constexpr COLORREF kLine = RGB(229, 229, 229);         // the line under each row of the list: there, but quiet (5.4)
-constexpr COLORREF kHeaderLine = RGB(209, 209, 209);   // and under its column header, darker, as under a title (5.2)
-constexpr COLORREF kHeaderText = RGB(76, 96, 122);     // the header's names, in Explorer's blue-gray
+// The list's, as GitHub's file list (5.2): its lines, Date, Type and Size, and the column header's background.
+constexpr FileList::Colors kListColors{RGB(223, 228, 233), RGB(89, 99, 110), RGB(246, 248, 250)};
 constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
 constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
 
@@ -392,9 +391,7 @@ void App::applyColors(bool highContrast) {
     COLORREF color = highContrast ? GetSysColor(COLOR_WINDOW) : kContent;
     ListView_SetBkColor(list_.hwnd(), color);
     ListView_SetTextBkColor(list_.hwnd(), color);
-    list_.setLineColor(highContrast ? GetSysColor(COLOR_GRAYTEXT) : kLine);
-    list_.setHeaderColors(highContrast ? GetSysColor(COLOR_BTNTEXT) : kHeaderText,   // a plain header's own, there
-                          highContrast ? GetSysColor(COLOR_GRAYTEXT) : kHeaderLine);
+    list_.setColors(highContrast ? FileList::Colors{GetSysColor(COLOR_GRAYTEXT)} : kListColors);
     TreeView_SetBkColor(tree_.hwnd(), color);
     SendMessageW(notes_, EM_SETBKGNDCOLOR, 0, LPARAM(color));
     SetClassLongPtrW(wnd_, GCLP_HBRBACKGROUND, LONG_PTR(highContrast ? GetSysColorBrush(COLOR_WINDOW) : gray));
@@ -498,7 +495,7 @@ App::Splitter App::splitterAt(POINT p) const {
 }
 
 void App::drawLines(HDC dc) {   // in the colour of the lines under the list's rows
-    SetDCBrushColor(dc, list_.lineColor());
+    SetDCBrushColor(dc, list_.colors().line);
     for (const RECT& line : lines_) FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
 }
 

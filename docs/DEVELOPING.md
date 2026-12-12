@@ -52,10 +52,11 @@ building and testing.
   - Row height comes from the list's small image list, an empty one made that
     tall (`spaceRows`). The pixel-compare step swaps Windows' icons back in for
     the moment.
-  - The line under the column header is drawn after Windows draws the header
-    (`headerProc`), because the header only tells the list before it draws.
-    It does tell it per name, so `listProc` sets the names' colour then (the
-    header ignores the theme's text colour).
+  - The column header's gray and the line under it are drawn after Windows
+    draws the header (`headerProc`): the header tells the list only before it
+    draws, and paints its own white over anything put under it. Its pixels
+    are ANDed with the gray, which turns white into the gray and leaves the
+    dark names dark; doing it again changes nothing.
   - In icon view (`showIcons`) Windows draws everything from its large image
     list, `topRow` is in pixels, and the list has no column widths, so
     `columnWidths` keeps the details view's.
