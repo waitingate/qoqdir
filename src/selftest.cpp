@@ -2,6 +2,7 @@
 // other windows. Only qoqdir-test.exe links this file in; users get qoqdir.exe without it.
 
 #include "app.h"
+#include "parts.h"
 
 #include "crashlog.h"
 
@@ -2353,6 +2354,29 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"the wheel at the window's top edge, above the tabs, switches them too (5.2)", [=] { wheelAtTop(-120); },
         [=, this] { return active_ == 1 && at(dir); });
     add(L"(and back)", [=] { wheelAtTop(120); }, [=, this] { return active_ == 0 && at(path(L"sub")); });
+    // The current tab's ×, pressed as the mouse would (5.7). A double-click's time first: the press that made a tab
+    // current, a few steps back, keeps its × from closing for that long, and a step here would pass for that alone.
+    auto clickClose = [this](bool upOnIt) {   // the button down on the current tab's ×, and up there or on its name
+        RECT x = tabCloseBox(tabBar_, active_);
+        POINT c{(x.left + x.right) / 2, (x.top + x.bottom) / 2};
+        SendMessageW(tabBar_, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(c.x, c.y));
+        SendMessageW(tabBar_, WM_LBUTTONUP, 0, MAKELPARAM(upOnIt ? c.x : c.x - 3 * (x.right - x.left), c.y));
+    };
+    add(L"(a double-click's time)", nullptr,
+        [=, this] { return GetTickCount64() - selfTest_->startTick > GetDoubleClickTime() + 100; });
+    add(L"a press on the current tab's × that comes up off it closes nothing (5.7)", [=] { clickClose(false); },
+        [=, this] { return tabs_.size() == 3 && active_ == 0 && at(path(L"sub")); });
+    add(L"a click on the current tab's × closes it (5.7)", [=] { clickClose(true); },
+        [=, this] { return tabs_.size() == 2 && active_ == 0; });   // at once: the next step must come soon after
+    add(L"a click at once on the × that slid under the pointer closes nothing, as a double-click would, and the "
+        L"status bar says Ctrl+Shift+T brings the closed one back (5.7)",
+        [=] { clickClose(true); },
+        [=, this] {   // a while first: a close the click posted would come after the step looked
+            return GetTickCount64() - selfTest_->startTick >= 300 && tabs_.size() == 2 && active_ == 0 && at(dir) &&
+                   idle() && statusHas(L"Ctrl+Shift+T brings it back");
+        });
+    add(L"(Ctrl+Shift+T brings it back)", [=, this] { selfTestKey('T', true, true); },
+        [=, this] { return tabs_.size() == 3 && active_ == 0 && at(path(L"sub")) && samePath(tabs_[1].path, dir); });
     add(L"the current tab's name, and only its, starts with a bullet", nullptr, [=, this] {
         for (int i = 0; i < int(tabs_.size()); ++i)
             if (caption(i).starts_with(L"• ") != (i == active_)) return false;

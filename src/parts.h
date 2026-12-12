@@ -58,3 +58,4 @@ LRESULT CALLBACK opaqueProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
 LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR inTitleBar);
 HBRUSH tabRowBrush();   // the tab bar's colour, for what lies beside it in its row ("+")
 bool middleOpens();     // whether a middle-click beside the tabs opens one: not at once after one closed a tab
+RECT tabCloseBox(HWND bar, int index);   // the × at the right end of a folder tab, which the current one shows (5.7)

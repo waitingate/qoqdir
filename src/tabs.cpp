@@ -116,6 +116,10 @@ static void paintTabs(HWND bar, HDC dc, bool toContent) {
         SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
         RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
         DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
+        if (current && !toContent && n > 1) {   // the × that closes it (5.7); the name was cut short of it (showTabs)
+            RECT close = tabCloseBox(bar, i);
+            DrawTextW(dc, L"×", 1, &close, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
+        }
     }
     SelectObject(dc, old);
 }
@@ -158,6 +162,21 @@ static DWORD middleClosedAt = 0;
 
 bool middleOpens() { return DWORD(GetMessageTime()) - middleClosedAt > GetDoubleClickTime(); }
 
+RECT tabCloseBox(HWND bar, int index) {   // as high as the bar's text, its middle where the current tab's name is
+    RECT r{}, rc{};
+    TabCtrl_GetItemRect(bar, index, &r);
+    GetClientRect(bar, &rc);
+    int side = scale(16, GetDpiForWindow(bar)), right = r.right - scale(6, GetDpiForWindow(bar));
+    int middle = (r.top + rc.bottom) / 2;
+    return {right - side, middle - side / 2, right, middle + side / 2};
+}
+
+// A slip can't close a tab with its ×: it closes only when the button goes down and comes up on it, and not for a
+// double-click's time after the current tab changed, so neither the click that made a tab current (its × then under
+// the pointer) nor a second click after a close (the next tab's × slid there) closes one (5.7).
+static DWORD tabChangedAt = 0;
+static int pressedClose = -1;   // the tab whose × the button went down on
+
 // The tab bar. A press is handled here, not by the control: it makes the tab current at once and starts a drag along
 // the bar that moves it. A middle-click closes a tab, and on the empty part of the bar opens one, as a double-click
 // there does: the "+" button (in the title bar that part is the title bar's, and the window answers a middle-click).
@@ -169,23 +188,38 @@ LRESULT CALLBACK tabBarProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DW
         return *reinterpret_cast<const bool*>(inTitleBar) ? DefSubclassProc(h, msg, wp, lp) : HTCLIENT;
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK:
+        pressedClose = -1;
         if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
-            if (index != TabCtrl_GetCurSel(h)) SendMessageW(GetParent(h), WM_APP_PRESSTAB, WPARAM(index), kFromTabBar);
+            RECT close = tabCloseBox(h, index);
+            bool settled = DWORD(GetMessageTime()) - tabChangedAt > GetDoubleClickTime();
+            if (index != TabCtrl_GetCurSel(h)) {
+                tabChangedAt = DWORD(GetMessageTime());
+                SendMessageW(GetParent(h), WM_APP_PRESSTAB, WPARAM(index), kFromTabBar);
+            } else if (TabCtrl_GetItemCount(h) > 1 && settled && PtInRect(&close, hit.pt)) {
+                pressedClose = index;
+            }
             SetCapture(h);   // the drag lasts until the button comes up, even outside the bar
         } else if (msg == WM_LBUTTONDBLCLK) {
             PostMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
         }
         return 0;
     case WM_MOUSEMOVE:
-        if (int over = TabCtrl_HitTest(h, &hit); over >= 0 && GetCapture() == h && (wp & MK_LBUTTON))
+        // A press on a × moves no tab.
+        if (int over = TabCtrl_HitTest(h, &hit);
+            over >= 0 && GetCapture() == h && (wp & MK_LBUTTON) && pressedClose < 0)
             SendMessageW(GetParent(h), WM_APP_DRAGTAB, WPARAM(over), lp);
         break;
     case WM_LBUTTONUP:
         if (GetCapture() == h) ReleaseCapture();
+        if (RECT close = tabCloseBox(h, pressedClose); pressedClose >= 0 && PtInRect(&close, hit.pt)) {
+            tabChangedAt = DWORD(GetMessageTime());
+            PostMessageW(GetParent(h), WM_APP_CLOSETAB, WPARAM(pressedClose), kFromTabBar);
+        }
+        pressedClose = -1;
         return 0;
     case WM_MBUTTONUP:
         if (int index = TabCtrl_HitTest(h, &hit); index >= 0) {
-            middleClosedAt = DWORD(GetMessageTime());
+            middleClosedAt = tabChangedAt = DWORD(GetMessageTime());
             PostMessageW(GetParent(h), WM_APP_CLOSETAB, WPARAM(index), kFromTabBar);
         } else if (middleOpens()) {
             PostMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(ID_PLUS, BN_CLICKED), 0);
@@ -422,7 +456,7 @@ void App::showTabs() {
     HDC dc = GetDC(tabBar_);
     HGDIOBJ old = SelectObject(dc, font_.get());
     for (size_t i = 0; i < tabs_.size(); ++i) {
-        int room = width - scale(12, dpi_);
+        int room = width - scale(int(i) == active_ && tabs_.size() > 1 ? 30 : 12, dpi_);   // the current one's ×
         texts.push_back(tabText(fitText(dc, (int(i) == active_ ? L"• " : L"") + displayName(tabs_[i].path), room)));
     }
     SelectObject(dc, old);

@@ -615,8 +615,14 @@ buttons and the filter box has a tooltip with its name and key ("Back
   opens Home (5.1) and is shown; "Duplicate tab" on a tab's menu opens its
   folder again. A double-click on a tab only clicks it. New tabs always go at
   the end of the bar.
-- Ctrl+W, a middle-click or the tab's menu closes a tab; the last one can't be
-  closed. A second quick middle-click where a closed last tab was opens nothing.
+- Ctrl+W, a middle-click, the tab's menu or the current tab's × closes a tab;
+  the last one can't be closed, and shows no ×. A second quick middle-click
+  where a closed last tab was opens nothing. Only the current tab has a ×, at
+  its right end, its name cut short of it. A slip can't close a tab with it:
+  the × closes only when the button goes down and comes up on it, and not
+  for a double-click's time after the current tab changed, so neither the
+  click that made a tab current nor a second click after a close (the next
+  tab's × slid under the pointer) closes one. A press on it moves no tab.
 - Ctrl+Shift+T reopens the tab closed last, where it was, with its folder,
   history and view, and shows it. The ten closed last are kept while the
   window is open, also those Close other tabs closed. After a close the
@@ -1361,7 +1367,11 @@ expected result:
     the next tab each time and stops at the last; up goes back to the first. At
     the window's top edge above the first tab it switches too. With 30 tabs, a
     step onto a tab in view moves and rebuilds nothing, and a step past the
-    bar's end scrolls only as far as that tab needs.
+    bar's end scrolls only as far as that tab needs. After a double-click's
+    time, a press on the current tab's × that comes up off it closes nothing;
+    a click on it closes the tab, and a click at once on the next tab's ×
+    there closes nothing; the status bar names Ctrl+Shift+T, which brings the
+    tab back.
 46. Ctrl+T from the first tab adds the new tab at the end. A worker reply
     number broadcast with a stray pointer, or with an object no worker handed
     over, does nothing; the window's own message numbers broadcast empty close,
