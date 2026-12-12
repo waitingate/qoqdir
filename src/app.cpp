@@ -362,6 +362,11 @@ void App::applyFont() {
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
     for (HWND h : {back_, forward_, up_, refresh_, home_, view_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
+    // Rows less tight than Windows makes them, for the new font: the list's, and the tree's from its own height (5.2).
+    int air = scale(5, dpi_);
+    list_.spaceRows(air);
+    TreeView_SetItemHeight(tree_.hwnd(), -1);
+    TreeView_SetItemHeight(tree_.hwnd(), TreeView_GetItemHeight(tree_.hwnd()) + air);
     // A little air beside the notes' text, set after the font: a new font puts an edit box's margins back.
     SendMessageW(notes_, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, MAKELPARAM(scale(6, dpi_), scale(6, dpi_)));
     font_ = std::move(font);   // the old fonts are deleted only after no control uses them

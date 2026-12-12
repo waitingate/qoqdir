@@ -48,6 +48,22 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
     }
     return DefSubclassProc(h, msg, wp, lp);
 }
+
+// The line under the column header's columns, as under each row (5.2), drawn once Windows has drawn the header: it tells
+// the list only before it draws. In the colour setLineColor gave, none for CLR_NONE.
+LRESULT CALLBACK headerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR color) {
+    LRESULT r = DefSubclassProc(h, msg, wp, lp);
+    RECT rc{}, last{};
+    if ((msg == WM_PAINT || msg == WM_PRINTCLIENT) && COLORREF(color) != CLR_NONE && GetClientRect(h, &rc) &&
+        Header_GetItemRect(h, Header_GetItemCount(h) - 1, &last)) {
+        HDC dc = msg == WM_PAINT ? GetDC(h) : reinterpret_cast<HDC>(wp);
+        RECT line{0, rc.bottom - 1, last.right, rc.bottom};
+        SetDCBrushColor(dc, COLORREF(color));
+        FillRect(dc, &line, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        if (msg == WM_PAINT) ReleaseDC(h, dc);
+    }
+    return r;
+}
 }  // namespace
 
 // ---------------------------------------------------------------- contents
@@ -64,7 +80,7 @@ void FileList::create(HWND parent, int id, UINT askMsg, UINT iconMsg) {
     ListView_SetCallbackMask(lv_, LVIS_DROPHILITED);   // the drop highlight is kept here (dropFolder)
     setTheme(lv_, L"Explorer", nullptr);
     SetWindowSubclass(lv_, listProc, 1, 0);
-    ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, shared with the tree
+    ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // Windows' own icons, until spaceRows
     for (int i = 0; i < kColumnCount; ++i) {
         LVCOLUMNW col{};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_FMT;
@@ -370,6 +386,18 @@ void FileList::setColumnWidths(const std::vector<int>& widths) {
         for (int i = 0; i < kColumnCount && i < int(widths.size()); ++i) ListView_SetColumnWidth(lv_, i, widths[i]);
 }
 
+// Windows makes a row as tall as the font needs, or as the list's small icons and a pixel more. The rows' icons are
+// drawn by drawRow, from Windows' own list: the list's is an empty one, there only to make the rows taller.
+void FileList::spaceRows(int air) {
+    ListView_SetImageList(lv_, systemImageList(), LVSIL_SMALL);   // first Windows' own height, for this font
+    int height = HIWORD(ListView_GetItemSpacing(lv_, TRUE)) + air, cx = 0, cy = 0;
+    ImageList_GetIconSize(systemImageList(), &cx, &cy);
+    HIMAGELIST spacer = ImageList_Create(cx, height - 1, ILC_COLOR32, 0, 1);
+    ListView_SetImageList(lv_, spacer ? spacer : systemImageList(), LVSIL_SMALL);   // none made: Windows' height
+    if (spacer_) ImageList_Destroy(spacer_);
+    spacer_ = spacer;
+}
+
 void FileList::showSortArrow() {
     HWND header = ListView_GetHeader(lv_);
     for (int i = 0; i < kColumnCount; ++i) {
@@ -385,6 +413,9 @@ void FileList::showSortArrow() {
 void FileList::setLineColor(COLORREF color) {
     lineColor_ = color;
     InvalidateRect(lv_, nullptr, FALSE);
+    HWND header = ListView_GetHeader(lv_);
+    SetWindowSubclass(header, headerProc, 1, color);   // the line under it too
+    InvalidateRect(header, nullptr, FALSE);
 }
 
 // ---------------------------------------------------------------- drops

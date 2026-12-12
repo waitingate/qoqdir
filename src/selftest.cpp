@@ -680,13 +680,10 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"a drive without a disk fails quietly, without Windows' \"No Disk\" box", nullptr,
         [] { return (GetErrorMode() & SEM_FAILCRITICALERRORS) != 0; });
-    // The tree and the list draw Windows' icons from its one list for the process. Asked for by the window while the
-    // first folder's worker asked Windows for its icons too, the tree once got none (5.4, 5.5).
-    add(L"the tree and the list show Windows' icons (5.4, 5.5)", nullptr, [this] {
-        HIMAGELIST icons = systemImageList();
-        return icons && TreeView_GetImageList(tree_.hwnd(), TVSIL_NORMAL) == icons &&
-               ListView_GetImageList(list_.hwnd(), LVSIL_SMALL) == icons;
-    });
+    // The tree and the list draw Windows' icons from its one list for the process (the list's rows in drawRow). Asked
+    // for by the window while the first folder's worker asked Windows for its icons too, the tree once got none (5.4, 5.5).
+    add(L"the tree and the list show Windows' icons (5.4, 5.5)", nullptr,
+        [this] { return systemImageList() && TreeView_GetImageList(tree_.hwnd(), TVSIL_NORMAL) == systemImageList(); });
     // Screen readers read a button's accessible name, and the filter box's; a tooltip shows it to everyone else (5.1).
     add(L"the toolbar buttons and the filter box say what they do and their keys, to screen readers and in tooltips",
         nullptr, [this] {
@@ -804,6 +801,42 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(others) + L" other row(s) lined";
             return lined.size() == 6 && *subRow >= 0 && !lined[size_t(*subRow)] && others >= 4 && !below;
         });
+    // The column header drawn into a bitmap, as the rows are: the line is its bottom pixel row, under its columns (5.2).
+    add(L"a pale line runs under the list's column header, as far as its columns go (5.2)", nullptr, [this] {
+        HWND header = ListView_GetHeader(list_.hwnd());
+        RECT last{};
+        Header_GetItemRect(header, Header_GetItemCount(header) - 1, &last);
+        Canvas c(header);
+        c.print();
+        int to = int(std::min(last.right, c.rc.right)), lined = 0;
+        for (int x = 0; x < to; ++x) lined += c.at(x, c.rc.bottom - 1) == list_.lineColor();
+        selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(to) + L" px";
+        return to > 0 && lined > to * 9 / 10;
+    });
+    // The heights Windows gives the rows, for the font and the icons: the list's with Windows' icons for a moment (its own
+    // small icons are an empty list that only makes the rows taller), the tree's with no height of its own set.
+    auto heights = std::make_shared<std::array<int, 4>>();   // list row, Windows' row, tree node, Windows' node
+    add(L"the list's rows and the tree's nodes are 5 pixels (at 100% scaling) taller than Windows makes them (5.2)",
+        [=, this] {
+            HWND lv = list_.hwnd(), tv = tree_.hwnd();
+            RECT row{};
+            ListView_GetItemRect(lv, 0, &row, LVIR_BOUNDS);
+            HIMAGELIST own = ListView_SetImageList(lv, systemImageList(), LVSIL_SMALL);
+            int windowsRow = HIWORD(ListView_GetItemSpacing(lv, TRUE));
+            ListView_SetImageList(lv, own, LVSIL_SMALL);
+            int node = TreeView_GetItemHeight(tv);
+            TreeView_SetItemHeight(tv, -1);
+            int windowsNode = TreeView_GetItemHeight(tv);
+            TreeView_SetItemHeight(tv, node);
+            *heights = {int(row.bottom - row.top), windowsRow, node, windowsNode};
+        },
+        [=, this] {
+            auto [row, windowsRow, node, windowsNode] = *heights;
+            int air = scale(5, dpi_);
+            selfTest_->note = L"row " + std::to_wstring(row) + L" (Windows " + std::to_wstring(windowsRow) + L"), node " +
+                              std::to_wstring(node) + L" (Windows " + std::to_wstring(windowsNode) + L")";
+            return list_.count() > 0 && row == windowsRow + air && node == (windowsNode + air) / 2 * 2;   // the tree's even
+        });
     // The rows are drawn here, not by Windows (drawRow), and must look as Windows draws them: each state drawn into a
     // bitmap both ways, and compared pixel for pixel. Also at 100% scaling, in a second list in a window of its own made
     // as one that knows no scaling. The lines under the rows are drawRow's alone, and checked apart (below).
@@ -835,6 +868,9 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 }
             };
             HWND lv = list_.hwnd();
+            // Windows draws a row's icon from the list's own small icons, an empty list that only makes the rows taller
+            // (spaceRows): Windows' are given back for this, and the rows compared at the height Windows gives them.
+            HIMAGELIST spacer = ListView_SetImageList(lv, systemImageList(), LVSIL_SMALL);
             COLORREF lines = list_.lineColor();
             list_.setLineColor(CLR_NONE);
             LRESULT cuesWere = SendMessageW(lv, WM_QUERYUISTATE, 0, 0);
@@ -871,6 +907,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             SendMessageW(lv, WM_UPDATEUISTATE, MAKEWPARAM((cuesWere & UISF_HIDEFOCUS) ? UIS_SET : UIS_CLEAR, UISF_HIDEFOCUS),
                          0);
             list_.setLineColor(lines);
+            ListView_SetImageList(lv, spacer, LVSIL_SMALL);
             // At 100%: the second list's notices go to its own onNotify, as the window's go to list_'s.
             DPI_AWARENESS_CONTEXT was = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
             HWND host = CreateWindowExW(0, L"STATIC", L"", WS_POPUP, 0, 0, 900, 400, nullptr, nullptr,

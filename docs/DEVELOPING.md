@@ -42,7 +42,11 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   `ExtTextOut`, spaced by `GetCharacterPlacement` only where the font kerns a
   pair; `DrawText` gets the rest.
   Its margins were measured against Windows' drawing; a self-test step keeps
-  the two the same pixel for pixel (`windowsDraws` lets Windows draw). In
+  the two the same pixel for pixel (`windowsDraws` lets Windows draw). The
+  rows' height comes from the list's small icon list, an empty one made that
+  tall (`spaceRows`); that step gives the list Windows' icons for the moment.
+  The line under the column header is drawn once Windows has drawn the header
+  (`headerProc`): the header tells the list only before it draws. In
   icons (`showIcons`) Windows draws them all, from its large icon list, and
   the scroll place `topRow` gives is in pixels, there being no rows. The list
   gives no column widths then: `columnWidths` keeps the details' for them.

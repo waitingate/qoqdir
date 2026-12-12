@@ -66,6 +66,8 @@ public:
 
     std::vector<int> columnWidths() const;
     void setColumnWidths(const std::vector<int>& widths);
+    // The rows 'air' pixels taller than Windows makes them for the list's font and Windows' icons (5.2).
+    void spaceRows(int air);
     // The line under each row (5.2): drawn while the list paints, in this colour (CLR_NONE: none).
     void setLineColor(COLORREF color);
     COLORREF lineColor() const { return lineColor_; }
@@ -98,6 +100,7 @@ private:
     int litRow() const { return dropLit_ ? overRow_ : -1; }   // the row a drag lights up, or -1
 
     HWND lv_ = nullptr;
+    HIMAGELIST spacer_ = nullptr;   // the list's own small icons: none, only their height (spaceRows)
     HWND parent_ = nullptr;
     UINT askMsg_ = 0, iconMsg_ = 0;
     std::wstring dir_;

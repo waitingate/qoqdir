@@ -317,10 +317,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   also when the theme is turned on while Qoqdir runs.
 - A pale line runs under each row of the file list, RGB(229, 229, 229), so the
   eye can follow a row across the columns: horizontal only, and none below the
-  last row. A selected or hovered row has none, as its own frame marks it, nor
-  has the focused row while Windows shows its dotted focus frame (it hides it
-  until a key is pressed). In a high-contrast theme the line takes the theme's
-  gray text colour.
+  last row. One runs under the column header too, as far as its columns go,
+  between it and the first row. A selected or hovered row has none, as its own
+  frame marks it, nor has the focused row while Windows shows its dotted focus
+  frame (it hides it until a key is pressed). In a high-contrast theme the line
+  takes the theme's gray text colour.
 - The file list's rows are drawn by Qoqdir, pixel for pixel as Windows draws
   them: its theme's look for a selected, hovered or lit row, its icons, its
   margins, kerning and "…" where a text is cut. Windows' own drawing laid
@@ -350,6 +351,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   DPI, and everything scales right when the window moves to a monitor with a
   different DPI (fonts, row heights, column widths). The list's column header is
   Explorer's own: white as the list, the sort arrow over the column's name.
+- The list's rows and the tree's nodes are 5 pixels (at 100% scaling) taller
+  than Windows makes them for the font and the icons, so they read less tight;
+  the icon and the text stay in the middle of the row.
 
 ### 5.3 Places and paths
 - A location is a folder path (local, `D:\`, or UNC `\\server\share\...`) or This
@@ -1415,12 +1419,16 @@ result:
     204, 232, 255 in a frame of 153, 209, 255, pressed all 153, 209, 255; with
     neither, Back draws itself. The empty filter box shows its funnel and no
     word; with text, no funnel. The list has a line under each row but the
-    selected one, none below the last (5.2); with focus frames hidden, the
-    focused row keeps its line. Its rows drawn by Qoqdir and by Windows (a
-    switch makes Windows draw them) are the same pixel for pixel: plain,
-    selected, the list unfocused, hovered, hovered and selected, framed, lit by
-    a drag, and cut with "…" in columns 40 to 85 pixels wide; so too in a
-    second list at 100% scaling (a window that knows no scaling).
+    selected one, none below the last, and one under its column header (5.2),
+    drawn into a bitmap as Windows prints it; with focus frames hidden, the
+    focused row keeps its line. Its rows are 5 pixels (at 100%) taller than
+    Windows makes them, and the tree's nodes too (rounded down to an even
+    height). Its rows drawn by Qoqdir and by Windows (a switch makes Windows
+    draw them, given its icons and so its own row height) are the same pixel
+    for pixel: plain, selected, the list unfocused, hovered, hovered and
+    selected, framed, lit by a drag, and cut with "…" in columns 40 to 85
+    pixels wide; so too in a second list at 100% scaling (a window that knows
+    no scaling).
 66. Shown by a tab switch, This PC gets its own change watch and the folder shown
     before loses its: This PC loads once, and a file made in that folder reloads
     nothing. A drive that comes while This PC is read gets it read again; a
