@@ -71,6 +71,8 @@ public:
     // The line under each row (5.2): drawn while the list paints, in this colour (CLR_NONE: none).
     void setLineColor(COLORREF color);
     COLORREF lineColor() const { return lineColor_; }
+    // The column header's names and the line under it (5.2), in these colours.
+    void setHeaderColors(COLORREF text, COLORREF line);
     int arrivalSorts() const { return arrivalSorts_; }   // listings it had to sort itself, as they came (the self-test)
     // The own icons read so far for the folder shown (the self-test).
     size_t ownIconCount() const { return ownIcons_.size(); }

@@ -801,18 +801,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = std::to_wstring(others) + L" other row(s) lined";
             return lined.size() == 6 && *subRow >= 0 && !lined[size_t(*subRow)] && others >= 4 && !below;
         });
-    // The column header drawn into a bitmap, as the rows are: the line is its bottom pixel row, under its columns (5.2).
-    add(L"a pale line runs under the list's column header, as far as its columns go (5.2)", nullptr, [this] {
-        HWND header = ListView_GetHeader(list_.hwnd());
-        RECT last{};
-        Header_GetItemRect(header, Header_GetItemCount(header) - 1, &last);
-        Canvas c(header);
-        c.print();
-        int to = int(std::min(last.right, c.rc.right)), lined = 0;
-        for (int x = 0; x < to; ++x) lined += c.at(x, c.rc.bottom - 1) == list_.lineColor();
-        selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(to) + L" px";
-        return to > 0 && lined > to * 9 / 10;
-    });
+    // The column header drawn into a bitmap, as the rows are: the line is its bottom pixel row, under its columns, darker
+    // than the rows' (5.2). Its names are blue-gray: 96 green at their darkest, where Windows' black has 0; read low in
+    // the header, under the sort arrow, which is darker.
+    add(L"a darker line runs under the list's column header, as far as its columns go, and its names are blue-gray (5.2)",
+        nullptr, [this] {
+            HWND header = ListView_GetHeader(list_.hwnd());
+            RECT last{};
+            Header_GetItemRect(header, Header_GetItemCount(header) - 1, &last);
+            Canvas c(header);
+            c.print();
+            int to = int(std::min(last.right, c.rc.right)), lined = 0, ink = 255;
+            for (int x = 0; x < to; ++x) lined += c.at(x, c.rc.bottom - 1) == RGB(209, 209, 209);
+            for (int y = c.rc.bottom / 2; y < c.rc.bottom - 1; ++y)
+                for (int x = 0; x < to; ++x) ink = std::min(ink, int(GetGValue(c.at(x, y))));
+            selfTest_->note = std::to_wstring(lined) + L" of " + std::to_wstring(to) + L" px lined, names' green " +
+                              std::to_wstring(ink);
+            return to > 0 && lined > to * 9 / 10 && ink >= 90 && ink < 140;
+        });
     // The heights Windows gives the rows, for the font and the icons: the list's with Windows' icons for a moment (its own
     // small icons are an empty list that only makes the rows taller), the tree's with no height of its own set.
     auto heights = std::make_shared<std::array<int, 4>>();   // list row, Windows' row, tree node, Windows' node

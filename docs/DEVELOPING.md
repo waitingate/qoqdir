@@ -46,7 +46,9 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   rows' height comes from the list's small icon list, an empty one made that
   tall (`spaceRows`); that step gives the list Windows' icons for the moment.
   The line under the column header is drawn once Windows has drawn the header
-  (`headerProc`): the header tells the list only before it draws. In
+  (`headerProc`): the header tells the list only before it draws. It does so
+  for each name, and `listProc` gives them their colour then (the theme's own
+  text colour for them is not used). In
   icons (`showIcons`) Windows draws them all, from its large icon list, and
   the scroll place `topRow` gives is in pixels, there being no rows. The list
   gives no column widths then: `columnWidths` keeps the details' for them.

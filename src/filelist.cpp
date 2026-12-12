@@ -19,7 +19,13 @@ constexpr int kColumnCount = 4;
 // that press the rows are their names alone, as they are without whole-row selection, and the box's start
 // (LVN_MARQUEEBEGIN, App) makes them whole again, so that it picks the rows it touches anywhere. Only a press the mouse
 // really holds is watched for a drag (DragDetect would wait for the mouse otherwise).
-LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR headerText) {
+    // The column header tells the list as it draws each name: in the colour setHeaderColors gave.
+    auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(lp);
+    if (msg == WM_NOTIFY && cd->hdr.code == NM_CUSTOMDRAW && cd->hdr.hwndFrom == ListView_GetHeader(h)) {
+        if (cd->dwDrawStage == CDDS_ITEMPREPAINT) SetTextColor(cd->hdc, COLORREF(headerText));
+        return cd->dwDrawStage == CDDS_PREPAINT ? CDRF_NOTIFYITEMDRAW : CDRF_DODEFAULT;
+    }
     // A scroll asked by message (a tab's place brought back) jumps: Windows glides one under a page, holding the window
     // 50 ms, unless the list is hidden, as WM_SETREDRAW hides other windows. Page Down and the scroll bar still glide.
     if (msg == LVM_SCROLL && (wp || lp)) {
@@ -49,12 +55,12 @@ LRESULT CALLBACK listProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWOR
     return DefSubclassProc(h, msg, wp, lp);
 }
 
-// The line under the column header's columns, as under each row (5.2), drawn once Windows has drawn the header: it tells
-// the list only before it draws. In the colour setLineColor gave, none for CLR_NONE.
+// The line under the column header's columns (5.2), drawn once Windows has drawn the header: it tells the list only
+// before it draws. In the colour setHeaderColors gave.
 LRESULT CALLBACK headerProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR color) {
     LRESULT r = DefSubclassProc(h, msg, wp, lp);
     RECT rc{}, last{};
-    if ((msg == WM_PAINT || msg == WM_PRINTCLIENT) && COLORREF(color) != CLR_NONE && GetClientRect(h, &rc) &&
+    if ((msg == WM_PAINT || msg == WM_PRINTCLIENT) && GetClientRect(h, &rc) &&
         Header_GetItemRect(h, Header_GetItemCount(h) - 1, &last)) {
         HDC dc = msg == WM_PAINT ? GetDC(h) : reinterpret_cast<HDC>(wp);
         RECT line{0, rc.bottom - 1, last.right, rc.bottom};
@@ -413,8 +419,12 @@ void FileList::showSortArrow() {
 void FileList::setLineColor(COLORREF color) {
     lineColor_ = color;
     InvalidateRect(lv_, nullptr, FALSE);
+}
+
+void FileList::setHeaderColors(COLORREF text, COLORREF line) {
     HWND header = ListView_GetHeader(lv_);
-    SetWindowSubclass(header, headerProc, 1, color);   // the line under it too
+    SetWindowSubclass(lv_, listProc, 1, text);
+    SetWindowSubclass(header, headerProc, 1, line);
     InvalidateRect(header, nullptr, FALSE);
 }
 

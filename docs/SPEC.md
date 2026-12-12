@@ -317,11 +317,11 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
   also when the theme is turned on while Qoqdir runs.
 - A pale line runs under each row of the file list, RGB(229, 229, 229), so the
   eye can follow a row across the columns: horizontal only, and none below the
-  last row. One runs under the column header too, as far as its columns go,
-  between it and the first row. A selected or hovered row has none, as its own
-  frame marks it, nor has the focused row while Windows shows its dotted focus
-  frame (it hides it until a key is pressed). In a high-contrast theme the line
-  takes the theme's gray text colour.
+  last row. A selected or hovered row has none, as its own frame marks it, nor
+  has the focused row while Windows shows its dotted focus frame (it hides it
+  until a key is pressed). A darker one, RGB(209, 209, 209), runs under the
+  column header, as far as its columns go, as under a title. In a
+  high-contrast theme both take the theme's gray text colour.
 - The file list's rows are drawn by Qoqdir, pixel for pixel as Windows draws
   them: its theme's look for a selected, hovered or lit row, its icons, its
   margins, kerning and "…" where a text is cut. Windows' own drawing laid
@@ -350,7 +350,9 @@ buttons, and the filter box, has a tooltip that names it with its key ("Back
 - List and tree use Explorer's visual style and the system font at the current
   DPI, and everything scales right when the window moves to a monitor with a
   different DPI (fonts, row heights, column widths). The list's column header is
-  Explorer's own: white as the list, the sort arrow over the column's name.
+  Explorer's own: white as the list, the sort arrow over the column's name, the
+  names in Explorer's blue-gray, RGB(76, 96, 122), not the rows' black (in a
+  high-contrast theme, the theme's text colour).
 - The list's rows and the tree's nodes are 5 pixels (at 100% scaling) taller
   than Windows makes them for the font and the icons, so they read less tight;
   the icon and the text stay in the middle of the row.
@@ -1419,8 +1421,9 @@ result:
     204, 232, 255 in a frame of 153, 209, 255, pressed all 153, 209, 255; with
     neither, Back draws itself. The empty filter box shows its funnel and no
     word; with text, no funnel. The list has a line under each row but the
-    selected one, none below the last, and one under its column header (5.2),
-    drawn into a bitmap as Windows prints it; with focus frames hidden, the
+    selected one, none below the last, and a darker one under its column header,
+    whose names are blue-gray (5.2), drawn into a bitmap as Windows prints them
+    (read under the sort arrow); with focus frames hidden, the
     focused row keeps its line. Its rows are 5 pixels (at 100%) taller than
     Windows makes them, and the tree's nodes too (rounded down to an even
     height). Its rows drawn by Qoqdir and by Windows (a switch makes Windows
