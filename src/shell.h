@@ -173,7 +173,7 @@ private:
     UINT msg_ = 0;
     std::optional<std::wstring> dir_;   // none: it watches nothing, or Windows refused it (the next load tries again)
 };
-void acknowledgeChange(WPARAM wp, LPARAM lp);
+std::wstring acknowledgeChange(WPARAM wp, LPARAM lp);   // the path of the item a notice is about ("" if none)
 
 // ---------------------------------------------------------------- drag and drop
 

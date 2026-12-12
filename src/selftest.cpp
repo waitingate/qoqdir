@@ -2223,7 +2223,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         [=, this] {
             if (burst->notices < 20) {
                 if (++burst->notices == 20) burst->readsWhileComing = loadsDone_ - burst->readsBefore;
-                onFolderChanged();
+                onFolderChanged({});
             }
             int reads = loadsDone_ - burst->readsBefore;
             selfTest_->note = std::to_wstring(burst->notices) + L" notices, " + std::to_wstring(reads) + L" read(s), " +
@@ -5792,6 +5792,40 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(put that file back)", [=, this] { writeFile(path(L"big\\item 5000.dat")); refresh(); },
         [=, this] { return idle() && listed(L"item 5000.dat"); });
+    // A share can answer from Windows' cache for minutes after it told of a change (Samba's directory leases): a read
+    // after a notice about an item that shows nothing new is done again, from 2 s on, till one shows a change (4.5).
+    auto noticeReads = std::make_shared<int>(0);
+    add(L"a notice about an item in the folder whose read shows nothing new reads the folder again 2 s later, as a "
+        L"share can answer from Windows' cache for minutes after it told of a change (4.5)",
+        [=, this] {
+            changedAt_ = 0;   // no read showed a change just before
+            *noticeReads = loadsDone_;
+            onFolderChanged(joinPath(list_.dir(), L"late.txt"));
+        },
+        [=, this] {   // the notice's read and the one 2 s later each showed nothing new: a further one waits
+            selfTest_->note = std::to_wstring(loadsDone_ - *noticeReads) + L" read(s), " +
+                              std::to_wstring(staleReads_) + L" with nothing new";
+            return idle() && staleReads_ >= 2 && noticedAt_;
+        },
+        8000);
+    add(L"...till a read shows the change", [=, this] { writeFile(joinPath(list_.dir(), L"late.txt")); },
+        [=, this] { return idle() && listed(L"late.txt") && !noticedAt_; }, kNoticeMs);
+    add(L"a notice about the folder's parent (another folder there gone) has no read done again (4.5)",
+        [=, this] {
+            changedAt_ = 0;
+            *noticeReads = loadsDone_;
+            onFolderChanged(joinPath(parentPath(list_.dir()), L"gone"));
+        },
+        [=, this] { return idle() && loadsDone_ > *noticeReads && !noticedAt_; });
+    add(L"...nor one within 2 s of a read that showed a change: it came after the read that showed its change (4.5)",
+        [=, this] {
+            changedAt_ = GetTickCount64();
+            *noticeReads = loadsDone_;
+            onFolderChanged(joinPath(list_.dir(), L"late.txt"));
+        },
+        [=, this] { return idle() && loadsDone_ > *noticeReads && !noticedAt_; });
+    add(L"(remove that file)", [=, this] { DeleteFileW(joinPath(list_.dir(), L"late.txt").c_str()); },
+        [=, this] { return idle() && !listed(L"late.txt"); }, kNoticeMs);
     add(L"a scroll the program asks for, as when a tab comes back, jumps there instead of gliding (4.6)",
         [=, this] {
             list_.scrollToRow(5000);
@@ -5913,7 +5947,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a refresh only the old folder's watch asked for goes with that watch: This PC loads once (4.5)",
         [=, this] {
             *tabLoads = loadsDone_;
-            onFolderChanged();   // stands in for a change reported just before the switch
+            onFolderChanged({});   // stands in for a change reported just before the switch
             newTab(L"", true);
         },
         [=, this] {
@@ -5937,7 +5971,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"a drive that comes while This PC is being read gets This PC read again (4.5)",
         [=, this] {
             *tabLoads = loadsDone_;
-            onFolderChanged();   // a change the old watch reported first: the drive's refresh is still kept
+            onFolderChanged({});   // a change the old watch reported first: the drive's refresh is still kept
             newTab(L"", true);
             volumeChange(DBT_DEVICEARRIVAL);   // before it lands
         },
@@ -5959,7 +5993,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
     add(L"going up keeps a refresh the old watch asked for: it watched the folder above too (4.5)",
         [=, this] {
             *tabLoads = loadsDone_;
-            onFolderChanged();   // stands in for a folder next to big going, which big's watch reports
+            onFolderChanged({});   // stands in for a folder next to big going, which big's watch reports
             open(dir, Nav::New);
         },
         [=, this] {   // the move's read and the kept refresh; a refresh asked for before, late on a busy PC, may add one

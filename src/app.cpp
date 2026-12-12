@@ -532,8 +532,8 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         !taken(msg, lp))
         return 0;
     if (msg >= WM_APP_CHANGED && msg < WM_APP_CHANGED + kWatchMessages) {
-        acknowledgeChange(wp, lp);
-        if (msg == watch_.message()) onFolderChanged();
+        std::wstring item = acknowledgeChange(wp, lp);
+        if (msg == watch_.message()) onFolderChanged(item);
         return 0;
     }
     switch (msg) {
@@ -974,8 +974,15 @@ void App::queueRefresh(std::optional<std::wstring> dir, bool above, ViewState vi
     SetTimer(wnd_, kRefreshTimer, 400, nullptr);
 }
 
-// About the folder it watches, or the one that is in, which it watches too for that folder going (4.5).
-void App::onFolderChanged() { queueRefresh(watch_.dir(), true); }
+// About the folder it watches, or the one that is in, which it watches too for that folder going (4.5). One about an
+// item in the folder waits for a read to show that change (onLoaded).
+void App::onFolderChanged(const std::wstring& item) {
+    if (watch_.dir() && !item.empty() && samePath(parentPath(item), *watch_.dir())) {
+        noticedAt_ = GetTickCount64();
+        staleReads_ = 0;
+    }
+    queueRefresh(watch_.dir(), true);
+}
 
 void App::onTimer(UINT_PTR id) {
     if (id == kRefreshTimer) {
@@ -987,6 +994,9 @@ void App::onTimer(UINT_PTR id) {
         // About a folder no longer shown, it is of no use (4.5). Not available: F5 (4.3).
         bool wanted = !q.dir || list_.shows(*q.dir) || (q.above && list_.shows(parentPath(*q.dir)));
         if (wanted && !tab().unavailable) refresh(q.visit == list_.visit() ? std::move(q.view) : ViewState{});
+    } else if (id == kCatchUpTimer) {   // a change told of that no read has shown yet (onLoaded)
+        KillTimer(wnd_, kCatchUpTimer);
+        if (noticedAt_) queueRefresh(watch_.dir(), true);
     } else if (id == kTreeTimer) {   // more of a big folder's subfolders (the tree sets it)
         tree_.fillMore();
     } else if (id == kStatusTimer) {
@@ -1625,6 +1635,17 @@ void App::onLoaded(Listing&& listing, UINT generation) {
     // Closed with the rows, as below, it would be given to the file (4.2).
     bool renaming = list_.renaming();
     list_.dropRename();
+    // A share can answer from Windows' cache for minutes after it told of a change in a folder (Samba's directory
+    // leases). A read after such a notice that shows nothing new is done again after 2, 4, 8 and 16 s and then every
+    // 30 s, till one shows a change or 10 minutes have passed: unless a read showed one in the 2 s before the notice,
+    // which then came after the read that showed its change (4.5). Any other folder shown ends it.
+    ULONGLONG tick = GetTickCount64();
+    bool same = reload && list_.sameItems(listing);
+    if (same && noticedAt_ > changedAt_ + 2000 && tick - noticedAt_ < 600000)
+        SetTimer(wnd_, kCatchUpTimer, std::min(2000u << std::min(staleReads_++, 4), 30000u), nullptr);
+    else
+        noticedAt_ = 0;
+    if (!same) changedAt_ = tick;
     list_.setListing(std::move(listing));
     if (inTree && treeNames != list_.treeNames()) tree_.refreshFolder(t.path);
     int row = list_.select(view.select, view.focus);

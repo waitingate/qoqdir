@@ -995,9 +995,14 @@ FolderWatch& FolderWatch::operator=(FolderWatch&& o) noexcept {
     return *this;
 }
 
-void acknowledgeChange(WPARAM wp, LPARAM lp) {
-    HANDLE lock = SHChangeNotification_Lock(reinterpret_cast<HANDLE>(wp), DWORD(lp), nullptr, nullptr);
+std::wstring acknowledgeChange(WPARAM wp, LPARAM lp) {
+    PIDLIST_ABSOLUTE* items = nullptr;
+    HANDLE lock = SHChangeNotification_Lock(reinterpret_cast<HANDLE>(wp), DWORD(lp), &items, nullptr);
+    std::wstring path(32768, L'\0');   // read from the item IDs alone, asking no disk or server
+    if (!lock || !items || !items[0] || !SHGetPathFromIDListEx(items[0], path.data(), DWORD(path.size()), GPFIDL_DEFAULT))
+        path[0] = 0;
     if (lock) SHChangeNotification_Unlock(lock);
+    return path.c_str();
 }
 
 // ---------------------------------------------------------------- drag and drop

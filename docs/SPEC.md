@@ -187,6 +187,14 @@ What the user sees. Each rule must hold in every situation.
   one. A notice the old watch sent before it went reads nothing.
 - A change made while the folder was still being read is caught too: the
   folder's modified time is compared once the watch is in place.
+- A share can answer from Windows' cache for minutes after it told of a
+  change (Samba's directory leases: a file made on the server took 4 minutes
+  to show). So when a notice about an item in the folder brings a read that
+  shows nothing new, the folder is read again after 2, 4, 8 and 16 s and then
+  every 30 s, until a read shows a change or 10 minutes have passed; showing
+  another folder ends it. A notice about the parent folder, or one that comes
+  within 2 s of a read that showed a change (that read showed it), starts
+  none.
 - If another program deletes or renames the shown folder itself, the tab
   notices and shows the "not available" state (4.3).
 - Plugging in or removing a drive updates the tree and This PC.
@@ -1219,7 +1227,10 @@ expected result:
    folder goes to the Recycle Bin on a worker.
 10. A file another program creates in the folder shows up by itself. Twenty
     change notices in one second read the folder a few times, at least once
-    after the last one.
+    after the last one. A notice about an item whose read shows nothing new
+    reads the folder again 2 s later, until a read shows the file made then;
+    a notice about the parent folder, or one within 2 s of a read that showed
+    a change, reads it once.
 11. The folder shown is deleted by another program: the tab stays, empty, with
     "not available … (F5 tries again)"; once it's back, F5 shows it without the
     message. The same with the folder renamed.

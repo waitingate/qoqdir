@@ -230,6 +230,12 @@ std::vector<std::wstring> FileList::newNames(const Listing& listing, size_t most
     return fresh;
 }
 
+bool FileList::sameItems(const Listing& listing) const {
+    return std::ranges::equal(items_, listing.items, [](const Item& a, const Item& b) {
+        return a.name == b.name && a.size == b.size && CompareFileTime(&a.modified, &b.modified) == 0 && a.attrs == b.attrs;
+    });
+}
+
 std::vector<std::wstring> FileList::treeNames() const {
     std::vector<std::wstring> names;
     for (const Item& it : items_)

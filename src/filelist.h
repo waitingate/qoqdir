@@ -41,6 +41,7 @@ public:
     // A subfolder or a shortcut (.lnk) of that name, shown or filtered out: a typed name that opens here.
     bool opensHere(const std::wstring& name) const;
     std::vector<std::wstring> newNames(const Listing& listing, size_t most) const;   // up to `most` that the list lacks
+    bool sameItems(const Listing& listing) const;   // the same names, sizes, dates and attributes, in the same order
     std::vector<std::wstring> treeNames() const;   // subfolders and shortcuts (not hidden ones), sorted: what the tree may show
 
     std::vector<int> selection() const;

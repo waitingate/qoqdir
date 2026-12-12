@@ -124,7 +124,7 @@ private:
     // `above` the folder that one is in too: if neither is shown by then, it is of no use. None: whichever is shown
     // then. `view`: what to select, if the list is still on this visit to its folder.
     void queueRefresh(std::optional<std::wstring> dir, bool above = false, ViewState view = {});
-    void onFolderChanged();   // a notice from the folder's watch
+    void onFolderChanged(const std::wstring& item);   // a notice from the folder's watch, about that item
     void onTimer(UINT_PTR id);
     void onMiddleClick(HWND from, POINT screenPt);
     LRESULT onNotify(NMHDR* nm);
@@ -277,7 +277,7 @@ private:
     void selfTestType(const std::wstring& text);
 
     static constexpr UINT_PTR kRefreshTimer = 1, kStatusTimer = 2, kLoadingTimer = 3, kTreeTimer = 4, kNotesTimer = 5,
-                              kStartTimer = 6, kSelfTestTimer = 50;
+                              kStartTimer = 6, kCatchUpTimer = 7, kSelfTestTimer = 50;
     int exitCode_ = 1;   // a run that never finishes (closed by hand, no window) has not passed
 
     HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, home_ = nullptr,
@@ -363,6 +363,10 @@ private:
     bool keepMaximized_ = false;   // a start with no focus showed not maximized what is saved so: it stays saved (5.11)
     bool filterEmpty_ = true;       // the filter box is empty, so it shows its funnel (hintProc)
     bool refreshQueued_ = false;
+    // A change told of in the folder shown that no read has shown yet, and when (onLoaded reads it again); when a read
+    // last showed a change; the reads since the notice.
+    ULONGLONG noticedAt_ = 0, changedAt_ = 0;
+    int staleReads_ = 0;
     struct QueuedRefresh {          // what it is for (queueRefresh)
         std::optional<std::wstring> dir;
         bool above = false;
