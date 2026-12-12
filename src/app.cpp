@@ -426,8 +426,8 @@ void App::layout() {
     if (captionTabs_) {
         RECT buttons = captionButtons();
         right = IsRectEmpty(&buttons) ? w : std::clamp(int(buttons.left), 0, w);
-        // Before them a space one of them wide, however many tabs: the title bar to drag the window by.
-        right = std::max(right - (IsRectEmpty(&buttons) ? scale(46, dpi_) : int(buttons.right - buttons.left) / 3), 0);
+        // Before them a space half of one wide, however many tabs: the title bar to drag the window by.
+        right = std::max(right - (IsRectEmpty(&buttons) ? scale(23, dpi_) : int(buttons.right - buttons.left) / 6), 0);
         row = std::max(pad + tabHeight_, int(buttons.bottom));
         if (row != captionHeight_) {
             captionHeight_ = row;

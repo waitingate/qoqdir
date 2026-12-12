@@ -2757,7 +2757,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             HWND arrows = FindWindowExW(tabBar_, nullptr, UPDOWN_CLASSW, nullptr);
             return tabWidth() == scale(80, dpi_) && arrows && IsWindowVisible(arrows);
         });
-    // In the title bar a space one caption button wide stays after "+", however many tabs: the title bar to drag the
+    // In the title bar a space half a caption button wide stays after "+", however many tabs: the title bar to drag the
     // window by, where a middle-click opens a tab as on the bar's empty part (5.1).
     if (captionTabs_) {
         auto dragSpace = [=, this] {   // between "+" and Minimize, in screen coordinates
@@ -2765,7 +2765,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             MapWindowPoints(wnd_, nullptr, reinterpret_cast<POINT*>(&buttons), 2);
             return RECT{plus.right, plus.top, buttons.left, plus.bottom};
         };
-        add(L"with the tabs past the bar, a space one caption button wide stays between \"+\" and Minimize: the "
+        add(L"with the tabs past the bar, a space half a caption button wide stays between \"+\" and Minimize: the "
             L"title bar, which a drag moves, and where a middle-click opens a tab (5.1)",
             [=, this] { *tabsBefore = 0; },
             [=, this] {
@@ -2779,11 +2779,11 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                     middleClick(middle, false);
                 }
                 LRESULT hit = hitAt(wnd_, middle);
-                selfTest_->note = L"space " + std::to_wstring(space.right - space.left) + L", a button " +
-                                  std::to_wstring((buttons.right - buttons.left) / 3) + L", hit " +
+                selfTest_->note = L"space " + std::to_wstring(space.right - space.left) + L", half a button " +
+                                  std::to_wstring((buttons.right - buttons.left) / 6) + L", hit " +
                                   std::to_wstring(hit) + L", tabs " + std::to_wstring(tabs_.size()) + L" of " +
                                   std::to_wstring(*tabsBefore);
-                return space.right - space.left >= (buttons.right - buttons.left) / 3 && hit == HTCAPTION &&
+                return space.right - space.left >= (buttons.right - buttons.left) / 6 && hit == HTCAPTION &&
                        tabs_.size() == *tabsBefore + 1;
             });
     }

@@ -278,13 +278,13 @@ As in Windows' File Explorer, the tabs come first, above the toolbar.
    buttons. Where there is no tab and no button, the row is title bar: a drag
    there moves the window, a double-click maximizes it, a right-click gives the
    window menu, and its top edge resizes the window. A middle-click on the bar
-   right of the tabs opens a new tab, like "+". After "+", a space one caption
-   button wide stays title bar, however many tabs there are. Maximized, the
-   buttons work right up to the top edge of the screen, and close also in the
-   corner where the mouse stops. Windows 10, which can't colour a caption, and a
-   high-contrast theme keep the normal title bar above the tabs; there a
-   double-click or middle-click on the empty part of the tab bar opens a new
-   tab.
+   right of the tabs opens a new tab, like "+". After "+", a space half a
+   caption button wide stays title bar, however many tabs there are.
+   Maximized, the buttons work right up to the top edge of the screen, and
+   close also in the corner where the mouse stops. Windows 10, which can't
+   colour a caption, and a high-contrast theme keep the normal title bar above
+   the tabs; there a double-click or middle-click on the empty part of the tab
+   bar opens a new tab.
 2. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's icons from
    Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (stretches), the filter box (120 pixels wide at 100% scaling),
