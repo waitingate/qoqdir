@@ -50,7 +50,7 @@ The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
   ![After Ctrl+S, the tree shows Bookmarks, then Tabs, with the shortcuts 1 garden, 2 photos, 3 invoices and 4 Bach, cello suites](docs/saved-tabs.png)
 
 - Details or icons: Ctrl+Shift+6 / Ctrl+Shift+3, or the button beside
-  "…" at the toolbar's right end. "…" lists what has no button, with its key.
+  "…" at the toolbar's right end.
 
   ![The photos folder as large icons, the first one selected](docs/icons.png)
 
@@ -164,6 +164,7 @@ plain names, since a shell would read the rest as commands.
 | Keys | Action |
 |---|---|
 | Ctrl+T / Ctrl+W | new tab (on Home) / close tab |
+| Ctrl+Shift+T | reopen the tab closed last |
 | Ctrl+S / Ctrl+O | save the tabs / open the saved tabs |
 | Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+1 to 9 | switch tab |
 | Ctrl+Shift+PgUp / PgDn | move the tab left / right |
@@ -195,8 +196,9 @@ plain names, since a shell would read the rest as commands.
 | F1 | key list |
 
 The mouse's back and forward buttons work. Drop with Ctrl to copy, Shift to
-move, Alt for shortcuts. A tab's right-click menu has Duplicate tab and Close
-other tabs.
+move, Alt for shortcuts. The current tab has a × that closes it, and a tab's
+right-click menu has Duplicate tab and Close other tabs. "…" at the
+toolbar's right end lists what has no button, with its key.
 
 ## Files
 
