@@ -290,12 +290,11 @@ As in Windows' File Explorer, the tabs come first, above the toolbar.
    address bar (stretches), the filter box (120 pixels wide at 100% scaling),
    and at the right end the view button, icons or details (5.4). The buttons
    are flat like Windows' toolbars: just the icon on the window's gray. Under
-   the mouse a button is light blue in a darker blue frame, and pressed it is
-   all the darker blue. These are the blues Windows' toolbars use for pressed
-   buttons, because their own pale hover blue hardly shows on the gray (a
-   high-contrast theme keeps its own look). While empty, the filter box shows a
-   small pale funnel from the same icon font at its right end, quieter than a
-   word; typing hides it.
+   the mouse a button is GitHub's hover gray, RGB(239, 242, 245), in a frame of
+   its border gray, RGB(209, 217, 224), and pressed it is all the border gray
+   (a high-contrast theme keeps its own look). While empty, the filter box
+   shows a small pale funnel from the same icon font at its right end,
+   quieter than a word; typing hides it.
    Home (and Alt+Home) opens the Home folder in this tab: the user folder,
    unless another was chosen on the Home button's right-click menu. "Make this
    folder Home" takes the folder shown (not This PC, nor a tab whose folder is
@@ -317,11 +316,13 @@ buttons and the filter box has a tooltip with its name and key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same name.
 
 ### 5.2 Look
-- Explorer's colours, so Qoqdir looks like part of Windows: the list, the tree
-  and the notes are white, and around them (the toolbar, the gaps between the
-  panels, the current tab) a light gray, RGB(243, 243, 243) (`#F3F3F3`). No dark
-  mode. A high-contrast theme's colours replace these, also when the theme is
-  turned on while Qoqdir runs.
+- GitHub's light colours: the list, the tree and the notes are white, and
+  around them (the toolbar, the gaps between the panels, the current tab)
+  GitHub's light gray, RGB(246, 248, 250) (`#F6F8FA`). Windows' own controls
+  keep theirs: the light blue of a selected row or node, the white of the
+  address and filter boxes, the status bar's gray. No dark mode. A
+  high-contrast theme's colours replace these, also when the theme is turned
+  on while Qoqdir runs.
 - A pale line, GitHub's RGB(223, 228, 233), runs under each row of the file
   list so the eye can follow a row across the columns. Horizontal only, and
   none below the last row. A selected or hovered row has none (its own frame
@@ -344,10 +345,11 @@ buttons and the filter box has a tooltip with its name and key ("Back
   wheel leaves the names readable.
 - Qoqdir draws its two tab bars (folders and notes) itself, in Explorer's
   style; Windows' plain tabs drew the current one hardly whiter than the
-  others. The bar is a darker gray, RGB(227, 227, 227), and continues behind
-  "+". The other tabs sit on it with their names in RGB(96, 96, 96), a little
-  lighter than the current tab's black and still clear on the bar. The current
-  tab is outlined in RGB(209, 209, 209) and joined to what is below it, in that
+  others. The bar is a darker gray, RGB(230, 234, 239), and continues behind
+  "+". The other tabs sit on it with their names in GitHub's muted gray,
+  RGB(89, 99, 110), lighter than the current tab's black and still clear on
+  the bar. The current tab is outlined in GitHub's border gray,
+  RGB(209, 217, 224), and joined to what is below it, in that
   colour: the toolbar's gray for folder tabs, the notes' white for note tabs.
   Its name starts with a bullet ("•"), the way Windows' menus mark the chosen
   option. A high-contrast theme's colours replace these. While files are
@@ -1483,8 +1485,8 @@ expected result:
 65. The six toolbar buttons and the filter box have the tooltips and
     accessible names of 5.1. The buttons and "+" are flat: their corners show
     the gray behind them. Told by a draw notification that the mouse is over
-    Back, the window draws it 204, 232, 255 in a frame of 153, 209, 255, and
-    pressed all 153, 209, 255; with neither, Back draws itself. The empty filter
+    Back, the window draws it 239, 242, 245 in a frame of 209, 217, 224, and
+    pressed all 209, 217, 224; with neither, Back draws itself. The empty filter
     box shows its funnel and no word; with text, no funnel. The list has a line
     under each row except the selected one, none below the last, and the same
     line under its column header, which is GitHub's gray with no white left

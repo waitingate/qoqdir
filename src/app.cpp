@@ -45,12 +45,12 @@ std::atomic<UINT> g_keptLoad{0};   // a tab switch's load a move took over: it r
 // icons: asked for while a worker had Windows make it, the tree got none. Kept for the process, as reads can outlive it.
 HANDLE g_iconsMade = nullptr;
 
-// The rest of Explorer's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
-constexpr COLORREF kHint = RGB(160, 160, 160);         // the empty filter box's funnel: there, but quiet (5.1)
+// The rest of GitHub's colours (5.2; kWindow and kContent are in parts.h, the tabs' in tabs.cpp).
+constexpr COLORREF kHint = RGB(129, 139, 152);         // the empty filter box's funnel: there, but quiet (5.1)
 // The list's, as GitHub's file list (5.2): its lines, Date, Type and Size, and the column header's background.
 constexpr FileList::Colors kListColors{RGB(223, 228, 233), RGB(89, 99, 110), RGB(246, 248, 250)};
-constexpr COLORREF kButtonHot = RGB(204, 232, 255);    // a button under the mouse, framed in kButtonFrame (5.1)
-constexpr COLORREF kButtonFrame = RGB(153, 209, 255);  // and the whole of one pressed
+constexpr COLORREF kButtonHot = RGB(239, 242, 245);    // a button under the mouse, framed in kButtonFrame (5.1)
+constexpr COLORREF kButtonFrame = RGB(209, 217, 224);  // and the whole of one pressed
 
 bool is(const std::wstring& verb, const wchar_t* name) { return _wcsicmp(verb.c_str(), name) == 0; }
 // The menu verbs that open an item, here or in a new tab (or window): Qoqdir opens folders itself.

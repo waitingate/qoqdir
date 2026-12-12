@@ -746,14 +746,15 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             COLORREF corner = c.at(2, 2);
             bool hot = SendMessageW(h, BM_GETSTATE, 0, 0) & BST_HOT;
             selfTest_->note = name + std::wstring(L" corner ") + rgbText(corner);
-            COLORREF behind = h == plus_ ? RGB(227, 227, 227) : RGB(243, 243, 243);   // the tab bar's, the window's
+            COLORREF behind = h == plus_ ? RGB(230, 234, 239) : RGB(246, 248, 250);   // the tab bar's, the window's
             if (!hot && corner != behind) return false;
         }
         return true;
     });
-    // Under the mouse, as Windows says when it has a button drawn, Back is drawn by the window into a bitmap: a clear
-    // blue framed in a deeper one, and pressed all the deeper blue; not under the mouse, the button draws itself (5.1).
-    add(L"a toolbar button under the mouse is a clear blue in a deeper blue frame, and pressed all the deeper blue (5.1)",
+    // Under the mouse, as Windows says when it has a button drawn, Back is drawn by the window into a bitmap: GitHub's
+    // hover gray framed in its border gray, and pressed all the border gray; not under the mouse, the button draws
+    // itself (5.1).
+    add(L"a toolbar button under the mouse is a light gray in a darker gray frame, and pressed all the darker gray (5.1)",
         nullptr, [this] {
             Canvas c(back_);
             auto draw = [&](UINT state) {   // what the window answers, and the colours at a corner and just inside
@@ -766,7 +767,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"hot: " + draw(CDIS_HOT) + L"; pressed: " + draw(CDIS_HOT | CDIS_SELECTED) +
                               L"; neither: " + draw(0).substr(0, 4);
             return selfTest_->note ==
-                   L"hot: drawn 153,209,255 204,232,255; pressed: drawn 153,209,255 153,209,255; neither: left";
+                   L"hot: drawn 209,217,224 239,242,245; pressed: drawn 209,217,224 209,217,224; neither: left";
         });
     // The empty filter box draws a pale funnel at its right end instead of a word, and text in it hides the funnel
     // (5.1). Drawn into a bitmap here, so a window over this one on screen makes no difference.
@@ -1509,7 +1510,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTest_->note = L"current " + rgb(first) + L", before " + rgb(second);
             ReleaseDC(notesBar_, dc);
             TabCtrl_SetCurSel(notesBar_, 1);
-            return selfTest_->note == L"current 255,255,255, before 227,227,227";
+            return selfTest_->note == L"current 255,255,255, before 230,234,239";
         });
     add(L"the mouse wheel over the strip shows the note before and the one after, and each keeps its text (5.12)",
         [=, this] {
@@ -2405,7 +2406,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                                    L", another " + rgb((other.left + other.right) / 2, low);
             int name = ink(current), otherName = ink(other);
             selfTest_->note = colours + L"; names " + std::to_wstring(name) + L" and " + std::to_wstring(otherName);
-            return colours == L"current 243,243,243, its top 209,209,209, another 227,227,227" && name < 40 &&
+            return colours == L"current 246,248,250, its top 209,217,224, another 230,234,239" && name < 40 &&
                    otherName >= 96 && otherName < 140;
         });
     add(L"a new tab goes at the end, so the newest is the last one", [=, this] { selfTestKey('T', true); },
@@ -2643,7 +2644,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 DeleteObject(bitmap);
                 DeleteDC(dc);
                 ReleaseDC(wnd_, screen);
-                return selfTest_->note == L"current 243,243,243, bar 227,227,227, \"+\" 227,227,227";
+                return selfTest_->note == L"current 246,248,250, bar 230,234,239, \"+\" 230,234,239";
             });
     }
     // A middle-click at a point of the bar on the screen, sent where Windows sends it: to the bar where it says the spot

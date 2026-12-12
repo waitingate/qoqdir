@@ -11,9 +11,9 @@
 
 namespace {
 
-constexpr COLORREF kTabBar = RGB(227, 227, 227);   // the tab bars, and the tabs on them that are not current (5.2)
-constexpr COLORREF kTabText = RGB(96, 96, 96);     // their names: lighter than the current one's, still clear
-constexpr COLORREF kTabEdge = RGB(209, 209, 209);  // the current tab's outline
+constexpr COLORREF kTabBar = RGB(230, 234, 239);   // the tab bars, and the tabs on them that are not current (5.2)
+constexpr COLORREF kTabText = RGB(89, 99, 110);   // their names: lighter than the current one's, still clear
+constexpr COLORREF kTabEdge = RGB(209, 217, 224);  // the current tab's outline
 constexpr DWORD kCaptionColor = 35;               // DWMWA_CAPTION_COLOR, Windows 11's, not in MinGW's header
 constexpr COLORREF kDefaultCaption = 0xFFFFFFFF;  // DWMWA_COLOR_DEFAULT: the caption Windows gives
 

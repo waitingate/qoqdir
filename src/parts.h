@@ -13,8 +13,8 @@ constexpr LPARAM kFromTabBar = 0x716F71;
 // So do the workers' replies that carry no object, only how it went in wParam (4.10).
 constexpr LPARAM kFromWorker = 0x716F72;
 
-// Explorer's colours (5.2): white where the files, folders and notes are, a light gray round them.
-constexpr COLORREF kWindow = RGB(243, 243, 243);    // the toolbar, the gaps between the panels, the current tab
+// GitHub's light colours (5.2): white where the files, folders and notes are, its light gray round them.
+constexpr COLORREF kWindow = RGB(246, 248, 250);    // the toolbar, the gaps between the panels, the current tab
 constexpr COLORREF kContent = RGB(255, 255, 255);   // the list, the tree and the notes
 
 // More files opened at once, or a line run more times, than this asks first, as Explorer asks before it opens more.
