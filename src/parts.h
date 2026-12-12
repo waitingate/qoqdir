@@ -6,7 +6,7 @@
 
 #include <map>
 
-enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR, ID_HOME, ID_VIEW };
+enum : int { ID_BACK = 100, ID_FORWARD, ID_UP, ID_ADDRESS, ID_FILTER, ID_TABS, ID_PLUS, ID_TREE, ID_LIST, ID_STATUS, ID_REFRESH, ID_NOTES, ID_NOTESBAR, ID_HOME, ID_VIEW, ID_MORE };
 // The tab bar's own press and close carry this in lParam: their numbers are in the WM_APP range, which other
 // programs broadcast in too. A drag along the bar comes only while the bar holds the mouse.
 constexpr LPARAM kFromTabBar = 0x716F71;

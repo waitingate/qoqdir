@@ -288,7 +288,12 @@ As in Windows' File Explorer, the tabs come first, above the toolbar.
 2. Toolbar: Back, Forward, Up, Refresh and Home buttons (Explorer's icons from
    Windows' icon font, as tall as the text; Refresh does what F5 does), the
    address bar (stretches), the filter box (120 pixels wide at 100% scaling),
-   and at the right end the view button, icons or details (5.4). The buttons
+   the view button, icons or details (5.4), and at the right end "…" (More).
+   More opens a menu of what has no button, for those who don't know the
+   keys: New tab, Reopen closed tab, Save tabs, Open saved tabs; New folder,
+   Copy as path, Open a terminal here; Hidden files, Folder tree, Notes, each
+   with a check while shown; Keyboard shortcuts. Each line shows its key and
+   does just what the key does, on the list. The buttons
    are flat like Windows' toolbars: just the icon on the window's gray. Under
    the mouse a button is GitHub's hover gray, RGB(239, 242, 245), in a frame of
    its border gray, RGB(209, 217, 224), and pressed it is all the border gray
@@ -311,7 +316,7 @@ As in Windows' File Explorer, the tabs come first, above the toolbar.
 The window title is just the folder's name (`This PC` for This PC), as in
 Explorer; the window's icon says which program it is. Both show on the taskbar
 and in Alt+Tab, and when the tabs are in the title bar, only there.
-Back, Forward and Up are disabled when they can't do anything. Each of the six
+Back, Forward and Up are disabled when they can't do anything. Each of the seven
 buttons and the filter box has a tooltip with its name and key ("Back
 (Alt+Left)", "Filter (Ctrl+F)"), and screen readers read the same name.
 
@@ -1501,10 +1506,14 @@ expected result:
     waits: each gets its own shortcut (`logs (2).lnk`); a bookmark that can't be
     written leaves no file and says so. A drag held over This PC in the tree is
     refused: only a folder on this PC takes a drop.
-65. The six toolbar buttons and the filter box have the tooltips and
+65. The seven toolbar buttons and the filter box have the tooltips and
     accessible names of 5.1. The buttons and "+" are flat: their corners show
-    the gray behind them. Told by a draw notification that the mouse is over
-    Back, the window draws it 239, 242, 245 in a frame of 209, 217, 224, and
+    the gray behind them. The "…" menu has its 11 lines in four groups, each
+    with its key (Reopen closed tab, Ctrl+Shift+T), a check by Folder tree
+    while the tree is shown and none by Hidden files; its Hidden files shows
+    them as Ctrl+H does and then has a check, and a second time hides them.
+    Told by a draw notification that the mouse is over Back, the window draws
+    it 239, 242, 245 in a frame of 209, 217, 224, and
     pressed all 209, 217, 224; with neither, Back draws itself. The empty filter
     box shows its funnel and no word; with text, no funnel. The list has a line
     under each row except the selected one, none below the last, and the same

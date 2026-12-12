@@ -176,6 +176,8 @@ private:
     void setHome(const std::wstring& path);
     void onHomeMenu(POINT screenPt);
     void homeChoice(int cmd, const std::wstring& here);   // what Home's menu chose, for the folder shown as it opened
+    Menu moreMenu();             // the "…" button's (5.1); a line does what its key does
+    void moreChoice(int cmd);
     bool refresh(ViewState view = {});   // false: a load was in progress, so none was started
     // F5 and the Refresh button: the list (unless it is loading already) and the tree (5.5); the status bar says so.
     void refreshAll() { bool list = refresh(); tree_.refresh(); if (list) setMessage(L"Refreshed"); }
@@ -279,6 +281,7 @@ private:
 
     HWND wnd_ = nullptr, back_ = nullptr, forward_ = nullptr, up_ = nullptr, refresh_ = nullptr, home_ = nullptr,
          view_ = nullptr,   // icons or details (5.2)
+         more_ = nullptr,   // "…": a menu of what has no button (5.1)
          address_ = nullptr, filter_ = nullptr, tabBar_ = nullptr, plus_ = nullptr, status_ = nullptr, tips_ = nullptr,
          lastFocus_ = nullptr;
     FileList list_;

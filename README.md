@@ -51,8 +51,8 @@ The layout (tabs, tree, fast detail list) is borrowed from CubicExplorer.
 
   ![After Ctrl+S, the tree shows Bookmarks, then Tabs, with the shortcuts 1 garden, 2 photos, 3 invoices and 4 Bach, cello suites](docs/saved-tabs.png)
 
-- Details or icons: Ctrl+Shift+6 / Ctrl+Shift+3, or the button at the
-  toolbar's right end.
+- Details or icons: Ctrl+Shift+6 / Ctrl+Shift+3, or the button beside
+  "…" at the toolbar's right end. "…" lists what has no button, with its key.
 
   ![The photos folder as large icons, the first one selected](docs/icons.png)
 

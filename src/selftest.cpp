@@ -720,7 +720,7 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             const std::pair<HWND, const wchar_t*> named[] = {
                 {back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"}, {up_, L"Up (Backspace)"},
                 {refresh_, L"Refresh (F5)"}, {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"},
-                {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"}};
+                {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"}, {more_, L"More"}};
             for (auto [h, text] : named) {
                 Com<IAccessible> acc;
                 if (FAILED(AccessibleObjectFromWindow(h, OBJID_CLIENT, IID_PPV_ARGS(acc.put())))) return false;
@@ -732,14 +732,14 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
                 SysFreeString(name);
                 if (!ok) return false;
             }
-            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 7;
+            return SendMessageW(tips_, TTM_GETTOOLCOUNT, 0, 0) == 8;
         });
     // Drawn into a bitmap, a flat button's corner is the window's gray, where a framed one has its frame or face. The
     // mouse over one frames it, so that one is left out (5.1).
     add(L"the toolbar buttons and the tab bar's \"+\" are flat: the gray behind them round their icon (5.1)", nullptr, [this] {
         const std::pair<HWND, const wchar_t*> buttons[] = {
             {back_, L"Back"}, {forward_, L"Forward"}, {up_, L"Up"}, {refresh_, L"Refresh"}, {home_, L"Home"},
-            {view_, L"View"}, {plus_, L"+"}};
+            {view_, L"View"}, {more_, L"More"}, {plus_, L"+"}};
         for (auto [h, name] : buttons) {
             Canvas c(h);
             FillRect(c.dc, &c.rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
@@ -3567,6 +3567,24 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
         });
     add(L"(Ctrl+H hides them again)", [=, this] { selfTestKey('H', true); },
         [=, this] { return idle() && !listed(L"secret.txt"); });
+    // The "…" button's menu (5.1), as it would open now: a line's text, and whether it has a check.
+    auto moreLine = [this](UINT cmd) {
+        Menu m = moreMenu();
+        wchar_t text[80] = {};
+        GetMenuStringW(m.get(), cmd, text, 80, MF_BYCOMMAND);
+        return std::pair{std::wstring(text), (GetMenuState(m.get(), cmd, MF_BYCOMMAND) & MF_CHECKED) != 0};
+    };
+    add(L"the \"…\" menu shows each line's key, and a check by a part shown: the tree, not hidden files (5.1)",
+        nullptr, [=, this] {
+            return GetMenuItemCount(moreMenu().get()) == 14 && moreLine(2).first == L"Reopen closed tab\tCtrl+Shift+T" &&
+                   moreLine(8).first == L"Open a terminal here\tCtrl+`" && moreLine(14).first == L"Keyboard shortcuts\tF1" &&
+                   moreLine(11) == std::pair{std::wstring(L"Folder tree\tCtrl+B"), treeShown_} &&
+                   moreLine(10) == std::pair{std::wstring(L"Hidden files\tCtrl+H"), false} && !moreLine(2).second;
+        });
+    add(L"its \"Hidden files\" does what Ctrl+H does, and then has a check (5.1)", [=, this] { moreChoice(10); },
+        [=, this] { return idle() && listed(L"secret.txt") && statusHas(L"Showing hidden files") && moreLine(10).second; });
+    add(L"(again: hides them, and the check goes)", [=, this] { moreChoice(10); },
+        [=, this] { return idle() && !listed(L"secret.txt") && !moreLine(10).second; });
     add(L"typing a hidden folder's name opens it here (not in Explorer)",
         [=, this] { goTo(L"hid"); },
         [=, this] { return at(path(L"hid")); });

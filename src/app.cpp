@@ -212,11 +212,12 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     address_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_ADDRESS);
     filter_ = make(WC_EDITW, L"", ES_AUTOHSCROLL | WS_TABSTOP, WS_EX_CLIENTEDGE, ID_FILTER);
     view_ = make(L"BUTTON", L"\uE8A9", BS_PUSHBUTTON, 0, ID_VIEW);   // a grid: a press shows icons (showIcons)
+    more_ = make(L"BUTTON", L"\uE712", BS_PUSHBUTTON, 0, ID_MORE);   // "…"
     // Windows' tabs, drawn here (paintTabs), all one width (showTabs).
     tabBar_ = make(WC_TABCONTROLW, L"", TCS_FOCUSNEVER | WS_CLIPCHILDREN, 0, ID_TABS);
     plus_ = make(L"BUTTON", L"+", BS_PUSHBUTTON, 0, ID_PLUS);
     // The buttons flat, as a toolbar's: their icon on the window's gray (WM_CTLCOLORBTN), framed under the mouse (5.1).
-    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, plus_}) setTheme(b, nullptr, L"Toolbar");
+    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, more_, plus_}) setTheme(b, nullptr, L"Toolbar");
     SetWindowSubclass(plus_, opaqueProc, 1, 0);   // it can be in the title bar
     // Bookmarks are shortcuts in a folder next to the exe (in a self-test: in the test folder).
     std::wstring bookmarks = joinPath(cmd.selfTest ? cmd.folders.at(0) : parentPath(exe), L"Bookmarks");
@@ -257,7 +258,8 @@ bool App::create(HINSTANCE instance, const CommandLine& cmd) {
     const std::pair<HWND, const wchar_t*> named[] = {{back_, L"Back (Alt+Left)"}, {forward_, L"Forward (Alt+Right)"},
                                                       {up_, L"Up (Backspace)"}, {refresh_, L"Refresh (F5)"},
                                                       {home_, L"Home (Alt+Home)"}, {filter_, L"Filter (Ctrl+F)"},
-                                                      {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"}};
+                                                      {view_, L"Icons or details (Ctrl+Shift+3, Ctrl+Shift+6)"},
+                                                      {more_, L"More"}};
     for (auto [h, text] : named) {
         TTTOOLINFOW ti{};
         ti.cbSize = sizeof ti;
@@ -361,7 +363,7 @@ void App::applyFont() {
     Font arrows(CreateFontIndirectW(&icons));
     for (HWND h : {address_, filter_, tabBar_, plus_, tree_.hwnd(), list_.hwnd(), notesBar_, notes_, status_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(font.get()), TRUE);
-    for (HWND h : {back_, forward_, up_, refresh_, home_, view_})
+    for (HWND h : {back_, forward_, up_, refresh_, home_, view_, more_})
         SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(arrows.get()), TRUE);
     // Rows less tight than Windows makes them, for the new font: the list's, and the tree's from its own height (5.2).
     int air = scale(5, dpi_);
@@ -442,10 +444,11 @@ void App::layout() {
         x += btn + gap;
     }
     x += pad;
-    int viewX = w - pad - btn, filterX = viewX - pad - filterW;   // the view button at the right end
+    int moreX = w - pad - btn, viewX = moreX - gap - btn, filterX = viewX - pad - filterW;   // "…" at the right end
     place(address_, x, y, filterX - pad - x, rowHeight_);
     place(filter_, filterX, y, filterW, rowHeight_);
     place(view_, viewX, y, btn, rowHeight_);
+    place(more_, moreX, y, btn, rowHeight_);
     y += rowHeight_ + pad;
 
     int splitW = scale(kSplitterWidth, dpi_);
@@ -620,7 +623,7 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case WM_SYSCOLORCHANGE:   // e.g. a high-contrast theme came or went: the controls hear of it only from here
-        for (HWND h : {back_, forward_, up_, refresh_, home_, view_, address_, filter_, tabBar_, plus_, tree_.hwnd(),
+        for (HWND h : {back_, forward_, up_, refresh_, home_, view_, more_, address_, filter_, tabBar_, plus_, tree_.hwnd(),
                        list_.hwnd(), notes_, status_})
             SendMessageW(h, WM_SYSCOLORCHANGE, wp, lp);
         applyColors(highContrastOn());
@@ -677,6 +680,13 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (lp && HWND(lp) == titleBox_ && code == EN_KILLFOCUS) endNoteTitle(true, false);   // a click elsewhere
         if (code != BN_CLICKED) return 0;
+        if (id == ID_MORE) {   // its menu under it, or over it where there is no room below
+            TPMPARAMS button{sizeof button, {}};
+            GetWindowRect(more_, &button.rcExclude);
+            moreChoice(TrackPopupMenuEx(moreMenu().get(), TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_VERTICAL,
+                                        button.rcExclude.right, button.rcExclude.bottom, wnd_, &button));
+            return 0;
+        }
         if (id == ID_BACK) goBack();
         if (id == ID_FORWARD) goForward();
         if (id == ID_UP) goUp();
@@ -1059,7 +1069,7 @@ LRESULT App::onNotify(NMHDR* nm) {
     }
     // Under the mouse a button is the blue Windows' toolbars show pressed, framed, and pressed a deeper one: the
     // theme's own hover blue hardly shows on the gray (5.1). A high-contrast theme keeps its own look.
-    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, plus_}) {
+    for (HWND b : {back_, forward_, up_, refresh_, home_, view_, more_, plus_}) {
         auto* cd = reinterpret_cast<NMCUSTOMDRAW*>(nm);
         if (nm->hwndFrom != b || nm->code != NM_CUSTOMDRAW || cd->dwDrawStage != CDDS_PREPAINT ||
             !(cd->uItemState & CDIS_HOT) || highContrastOn())
@@ -1405,6 +1415,38 @@ bool App::onKey(const Key& key) {
         return false;
     }
     return false;
+}
+
+// The "…" button's menu (5.1): what has no button of its own, for whoever doesn't know its key. Each line shows its key
+// and does what the key does (onKey), with no code of its own; a part shown has a check by its line.
+struct MoreLine {
+    const wchar_t* text;   // none: a line between groups
+    WPARAM key;
+    bool ctrl, shift;
+};
+constexpr MoreLine kMore[] = {
+    {L"New tab", 'T', true, false}, {L"Reopen closed tab", 'T', true, true}, {L"Save tabs", 'S', true, false},
+    {L"Open saved tabs", 'O', true, false}, {}, {L"New folder", 'N', true, true}, {L"Copy as path", 'C', true, true},
+    {L"Open a terminal here", VK_OEM_3, true, false}, {}, {L"Hidden files", 'H', true, false},
+    {L"Folder tree", 'B', true, false}, {L"Notes", 'M', true, false}, {}, {L"Keyboard shortcuts", VK_F1, false, false}};
+
+Menu App::moreMenu() {
+    Menu menu(CreatePopupMenu());
+    for (UINT i = 0; i < std::size(kMore); ++i) {
+        const MoreLine& m = kMore[i];
+        std::wstring key = m.key == VK_F1 ? L"F1" : m.key == VK_OEM_3 ? L"`" : std::wstring(1, wchar_t(m.key));
+        bool on = (m.key == 'H' && list_.showHidden()) || (m.key == 'B' && treeShown_) || (m.key == 'M' && notesVisible());
+        key = std::wstring(m.ctrl ? L"Ctrl+" : L"") + (m.shift ? L"Shift+" : L"") + key;
+        AppendMenuW(menu.get(), !m.text ? MF_SEPARATOR : on ? MF_CHECKED : MF_STRING, i + 1,
+                    m.text ? (m.text + (L"\t" + key)).c_str() : nullptr);
+    }
+    return menu;
+}
+
+void App::moreChoice(int cmd) {
+    focusList();   // as after any button; the list's keys (New folder, Copy as path) work on it
+    if (cmd >= 1 && cmd <= int(std::size(kMore)) && kMore[cmd - 1].text)
+        onKey({WM_KEYDOWN, kMore[cmd - 1].key, list_.hwnd(), kMore[cmd - 1].ctrl, kMore[cmd - 1].shift, false});
 }
 
 void App::focusList() {
