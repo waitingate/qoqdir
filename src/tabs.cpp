@@ -14,10 +14,6 @@ namespace {
 constexpr COLORREF kTabBar = RGB(227, 227, 227);   // the tab bars, and the tabs on them that are not current (5.2)
 constexpr COLORREF kTabText = RGB(96, 96, 96);     // their names: lighter than the current one's, still clear
 constexpr COLORREF kTabEdge = RGB(209, 209, 209);  // the current tab's outline
-// The dots of the notes' marks (noteMark's 1 to 9), near the colours of Windows' own circle emoji (5.12).
-constexpr COLORREF kNoteMarks[] = {RGB(232, 17, 35),  RGB(247, 99, 12), RGB(255, 185, 0),
-                                   RGB(16, 160, 16),  RGB(0, 120, 215), RGB(136, 84, 208),
-                                   RGB(142, 86, 46),  RGB(40, 40, 40),  RGB(255, 255, 255)};
 constexpr DWORD kCaptionColor = 35;               // DWMWA_CAPTION_COLOR, Windows 11's, not in MinGW's header
 constexpr COLORREF kDefaultCaption = 0xFFFFFFFF;  // DWMWA_COLOR_DEFAULT: the caption Windows gives
 
@@ -63,6 +59,13 @@ static std::wstring fitText(HDC dc, const std::wstring& text, int width) {
     return text.substr(0, size_t(fit)) + L"…";
 }
 
+// A tab's name as it is: an & is taken for the mark of a key and not drawn (paintTabs draws as the control did), so
+// each is doubled, which shows as one.
+static std::wstring tabText(std::wstring text) {
+    for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
+    return text;
+}
+
 static int tabAt(HWND bar, POINT screenPt) {   // the tab under a point on the screen, or -1
     TCHITTESTINFO hit{};
     hit.pt = screenPt;
@@ -106,32 +109,22 @@ static void paintTabs(HWND bar, HDC dc, bool toContent) {
         }
         wchar_t text[MAX_PATH]{};
         TCITEMW item{};
-        item.mask = TCIF_TEXT | TCIF_PARAM;
+        item.mask = TCIF_TEXT;
         item.pszText = text;
         item.cchTextMax = MAX_PATH;
         TabCtrl_GetItem(bar, i, &item);
         SetTextColor(dc, current ? GetSysColor(COLOR_WINDOWTEXT) : hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);
         RECT words{r.left + scale(6, dpi), r.top, r.right, r.bottom};
         DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_VCENTER);   // && shows as &, as the control drew it
-        if (size_t mark = size_t(item.lParam) - 1; toContent && mark < std::size(kNoteMarks)) {
-            // A note's mark: a dot after its number, in the room the blanks after it make (showNotesBar).
-            SIZE number{};
-            GetTextExtentPoint32W(dc, text, int(wcscspn(text, L" ")), &number);
-            int d = scale(7, dpi), x = words.left + number.cx + scale(3, dpi), y = (r.top + r.bottom - d) / 2;
-            SetDCBrushColor(dc, kNoteMarks[mark]);
-            SetDCPenColor(dc, hc ? GetSysColor(COLOR_BTNTEXT) : kTabText);   // white shows on white too
-            HGDIOBJ brush = SelectObject(dc, GetStockObject(DC_BRUSH)), pen = SelectObject(dc, GetStockObject(DC_PEN));
-            Ellipse(dc, x, y, x + d, y + d);
-            SelectObject(dc, brush);
-            SelectObject(dc, pen);
-        }
     }
     SelectObject(dc, old);
 }
 
 // Draws a tab bar (paintTabs) opaque (paintOpaque). All of it: as another tab becomes current the control asks only
-// for the tabs again, while the current one reaches the bar's foot.
+// for the tabs again, while the current one reaches the bar's foot. What a box on it tells (a note's title box) goes
+// on to the window.
 LRESULT CALLBACK tabPaintProc(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR toContent) {
+    if (msg == WM_COMMAND) return SendMessageW(GetParent(h), msg, wp, lp);
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_PRINTCLIENT) paintTabs(h, reinterpret_cast<HDC>(wp), toContent);
     if (msg != WM_PAINT) return msg == WM_PRINTCLIENT ? 0 : DefSubclassProc(h, msg, wp, lp);
@@ -405,11 +398,7 @@ void App::showTabs() {
     HGDIOBJ old = SelectObject(dc, font_.get());
     for (size_t i = 0; i < tabs_.size(); ++i) {
         int room = width - scale(12, dpi_);
-        std::wstring text = fitText(dc, (int(i) == active_ ? L"• " : L"") + displayName(tabs_[i].path), room);
-        // An & is taken for the mark of a key and not drawn (paintTabs draws as the control did): doubled, it shows
-        // as one.
-        for (size_t at = 0; (at = text.find(L'&', at)) != text.npos; at += 2) text.insert(at, 1, L'&');
-        texts.push_back(std::move(text));
+        texts.push_back(tabText(fitText(dc, (int(i) == active_ ? L"• " : L"") + displayName(tabs_[i].path), room)));
     }
     SelectObject(dc, old);
     ReleaseDC(tabBar_, dc);

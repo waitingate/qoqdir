@@ -700,14 +700,27 @@ int main(int argc, char** argv) {
     CHECK_EQ(joinNotes({L"a", L"b c", L""}), L"a\fb c\f");
     CHECK_EQ(joinNotes({L"x\fy", L"z"}), L"x y\fz");
     CHECK(splitNotes(joinNotes({L"one\r\n", L"", L"three"})) == (std::vector<std::wstring>{L"one\r\n", L"", L"three"}));
-    // A note's mark is the coloured circle its first line with text starts with; anything else is none.
-    CHECK(noteMark(L"\r\n \t\r\n  \xD83D\xDD34 milk\r\nlater") == 1);   // red, after blank lines
-    CHECK(noteMark(L"\xD83D\xDFE2") == 4);                                // green, alone
-    CHECK(noteMark(L"\x26AA tea") == 9);                                  // white, a character of one half
-    CHECK(noteMark(L"tea \xD83D\xDD34") == 0);                            // not at the start
-    CHECK(noteMark(L"\xD83D\xDE00 tea") == 0);                            // another emoji
-    CHECK(noteMark(L"\xD83D") == 0);                                      // half of one
-    CHECK(noteMark(L" \r\n\t") == 0);
+    // A note's title is a first line "title: " and it (5.12), put only on a note with one, and as an empty one on a
+    // note whose own first line starts so, which stays its text; taken off as it was put on. A line end in a title is
+    // a blank, and only that exact start is one.
+    CHECK_EQ(titled(L"Shopping", L"milk\r\neggs"), L"title: Shopping\r\nmilk\r\neggs");
+    CHECK_EQ(titled(L"", L"tea"), L"tea");
+    CHECK_EQ(titled(L"", L"title: mine"), L"title: \r\ntitle: mine");
+    CHECK_EQ(titled(L"a\r\nb", L""), L"title: a  b\r\n");
+    for (const wchar_t* text : {L"milk\r\n", L"title: mine\r\nmore", L"", L"title: x"})
+        for (const wchar_t* title : {L"", L"Work"}) {
+            std::wstring note = titled(title, text);
+            CHECK_EQ(takeTitle(note), title);
+            CHECK_EQ(note, text);
+        }
+    for (std::wstring note : {L"Title: no", L" title: no", L"title:no"}) {
+        std::wstring was = note;
+        CHECK_EQ(takeTitle(note), L"");
+        CHECK_EQ(note, was);
+    }
+    std::wstring last = L"title: Work";   // the file's end, with no line end
+    CHECK_EQ(takeTitle(last), L"Work");
+    CHECK_EQ(last, L"");
     // A note's lines sorted as file names sort (5.12): as Explorer orders names, numbers in them by value and case
     // aside, blank lines last; Z to A the other way round, blank lines still last. Lines that sort alike keep their
     // order. Selected, only the lines the selection touches, whole.

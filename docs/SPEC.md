@@ -826,15 +826,20 @@ that is on a monitor.
   top. The line between the tree and the notes sets the height, remembered
   (5.11): at least 60 pixels under the strip, leaving the tree at least 100.
 - Several notes: a strip of tabs numbers them, "+" last, and the box shows one.
-  A note whose first line with text starts with a coloured circle emoji (red,
-  orange, yellow, green, blue, purple, brown, black or white) has a dot of that
-  colour after its number. The dot follows the first line as the note is saved
-  (two seconds after the typing rests), not at each key. A click on a tab shows
+  A note can have a title, which its tab shows in place of its number.
+  "Change note title" on the notes' right-click menu opens a box over the
+  note's tab with its title, taking 20 characters at most so the tab stays
+  short: Enter, or the focus going elsewhere (a click on another tab), keeps
+  what is typed; Esc keeps the title it had; blanks only take the title away,
+  the number back. The file keeps a note's title in a
+  first line `title: ` and the title, before its text; a note whose own first
+  line starts so gets an empty one, so that line stays its text. Where the
+  notes can only be read, the menu item is grayed. A click on a tab shows
   its note; the wheel over the strip, and Ctrl+PgUp and Ctrl+PgDn in the notes,
   the one before or after. "+", or the wheel or Ctrl+PgDn past the last, shows a
   new empty note; while the last is empty, that one, so no empty note is made
-  or written. A note left empty goes when another is shown, the next moving up;
-  the only note stays. A note's text is saved as another is shown, and Undo
+  or written. A note left empty, with no title, goes when another is shown, the
+  next moving up; the only note stays. A note's text is saved as another is shown, and Undo
   starts afresh there. A note shown again has its caret and lines in view as
   they were, while the window is open. The note shown is remembered (5.11). At
   most 1000 notes: "+" makes no more.
@@ -1052,8 +1057,9 @@ At least these, with concrete examples:
   older program gets as others (code pages 1252, 932, 950); unseen characters.
 - Several notes (5.12): split at page breaks (none: one note; one at the end: an
   empty note after) and joined back, a page break inside a note as a blank; a
-  note's mark, the coloured circle its first line with text starts with, none
-  elsewhere in the line, another emoji, half of one, or blanks only.
+  note's title in a first line `title: ` only for a note with one, or whose own
+  first line starts so (an empty title), a line end or page break in a title
+  as a blank, and only that exact start read as a title.
 - Sorting a note's lines (5.12): as file names (`file 9` before `file 10`), case
   aside, blank lines last both ways, alike lines in order, the lines a
   selection touches, whole, not one whose start it only reaches.
@@ -1386,11 +1392,16 @@ result:
     other gray. The wheel over the strip and Ctrl+PgUp/PgDn show the note
     before and after, each with its text; Ctrl+PgDn past the last shows a new
     one, and on that one, empty, makes none and writes nothing. A note left
-    empty goes when another is shown, the next moving up. A green circle typed
-    at the first line's start leaves the tab as it was until the typing rests,
-    then gives it a green dot after its number. A note shown again has its
-    caret and first line in view as they were, and the dot gone with that line.
-    Ctrl+Enter on a line of a second note goes there too. Picked items (5.13):
+    empty goes when another is shown, the next moving up. Change note title
+    (sent as the menu sends it) opens a box over the note's tab, with the
+    focus, the title and room for 20 characters; Enter keeps "Shopping & more",
+    which the tab shows in place of its number, the note's text as it was and
+    the file starting `title: Shopping & more`; Esc keeps the title it had. A
+    click on another tab while the box is open keeps the title typed, and that
+    note, emptied, stays; blanks only bring the number back, and a note's own
+    first line `title: tea` stays its text. A note shown again has its caret and first
+    line in view as they were. Ctrl+Enter on a line of a second note goes there
+    too. Picked items (5.13):
     files picked by Pick, one twice, make two, "2 items picked" at the status
     bar's right end, the files where they were. A Move or Copy that Windows'
     copy engine gave up (its worker's reply, played) leaves them picked. Copy

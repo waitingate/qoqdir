@@ -674,6 +674,11 @@ LRESULT App::onMessage(UINT msg, WPARAM wp, LPARAM lp) {
             openNoteLine();
             return 0;
         }
+        if (!lp && id == kNoteTitle) {
+            editNoteTitle();
+            return 0;
+        }
+        if (lp && HWND(lp) == titleBox_ && code == EN_KILLFOCUS) endNoteTitle(true, false);   // a click elsewhere
         if (code != BN_CLICKED) return 0;
         if (id == ID_BACK) goBack();
         if (id == ID_FORWARD) goForward();
@@ -1359,6 +1364,10 @@ bool App::onKey(const Key& key) {
             return true;
         }
         return false;
+    }
+    if (titleBox_ && focus == titleBox_ && (k == VK_RETURN || k == VK_ESCAPE)) {   // a note's title (5.12)
+        endNoteTitle(k == VK_RETURN, true);
+        return true;
     }
     if (focus == notes_ && k == VK_ESCAPE) { focusList(); return true; }
     if (focus == notes_ && ctrl && k == VK_RETURN) { openNoteLine(); return true; }

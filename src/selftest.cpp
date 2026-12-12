@@ -1489,38 +1489,57 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             selfTestKey(VK_NEXT, true);
         },
         [=, this] { return windowText(notes_) == L"tea" && strip(1, 0) && label(0) == L"1" && notesFile() == "tea"; });
-    // The strip drawn into a bitmap, as it paints itself: a pixel of the green dot somewhere in the first tab.
-    auto greenDot = [this] {
-        RECT tab{}, bar{};
-        TabCtrl_GetItemRect(notesBar_, 0, &tab);
-        GetClientRect(notesBar_, &bar);
-        HDC screen = GetDC(notesBar_), dc = CreateCompatibleDC(screen);
-        HBITMAP bmp = CreateCompatibleBitmap(screen, bar.right, bar.bottom);
-        ReleaseDC(notesBar_, screen);
-        HGDIOBJ old = SelectObject(dc, bmp);
-        SendMessageW(notesBar_, WM_PRINTCLIENT, WPARAM(dc), PRF_CLIENT);
-        bool found = false;   // down to the strip's foot, which the current tab reaches
-        for (int y = tab.top; y < bar.bottom && !found; ++y)
-            for (int x = tab.left; x < tab.right && !found; ++x) found = GetPixel(dc, x, y) == RGB(16, 160, 16);
-        SelectObject(dc, old);
-        DeleteObject(bmp);
-        DeleteDC(dc);
-        return found;
+    // Change note title on the notes' menu, sent as the menu sends it (5.12): the title in the box, quoted, if one came
+    // over the note's tab with the focus and room for 20 characters.
+    auto openTitleBox = [=, this] {
+        SetFocus(notes_);
+        SendMessageW(wnd_, WM_COMMAND, kNoteTitle, 0);
+        RECT tab{}, box{};
+        TabCtrl_GetItemRect(notesBar_, notePage_, &tab);
+        GetWindowRect(titleBox_, &box);
+        MapWindowPoints(nullptr, notesBar_, reinterpret_cast<POINT*>(&box), 2);
+        bool there = titleBox_ && GetFocus() == titleBox_ && box.left == tab.left && box.top == tab.top &&
+                     SendMessageW(titleBox_, EM_GETLIMITTEXT, 0, 0) == 20;
+        return there ? L"\"" + windowText(titleBox_) + L"\"" : std::wstring(L"no box");
     };
-    auto markedAtOnce = std::make_shared<bool>(true);   // the tab took the mark before the typing rested
-    add(L"a note whose first line starts with a green circle gets a green dot after its number once the typing rests "
-        L"(5.12)",
+    auto titleSeen = std::make_shared<std::wstring>();   // the boxes' titles, or the file with a second note shown
+    add(L"Change note title on the notes' menu opens a box over the note's tab: Enter keeps the title typed, which the "
+        L"tab shows in place of its number and the file in a first line; Esc keeps the one it had (5.12)",
         [=, this] {
-            SetFocus(notes_);
-            SendMessageW(notes_, EM_SETSEL, 0, 0);   // before "tea"
-            selfTestType(L"\xD83D\xDFE2 ");
-            *markedAtOnce = label(0) != L"1" || greenDot();
+            *titleSeen = openTitleBox();
+            SetWindowTextW(titleBox_, L"Shopping & more");
+            selfTestKey(VK_RETURN);
+            *titleSeen += L" " + openTitleBox();
+            SetWindowTextW(titleBox_, L"Other");
+            selfTestKey(VK_ESCAPE);
         },
         [=, this] {
-            bool dot = greenDot();
-            selfTest_->note = L"tab \"" + label(0) + L"\", " + (dot ? L"a green dot" : L"no green dot") +
-                              (*markedAtOnce ? L" at once" : L"");
-            return !*markedAtOnce && label(0).starts_with(L"1 ") && dot && notesFile() == toUtf8(L"\xD83D\xDFE2 tea");
+            selfTest_->note = L"boxes " + *titleSeen + L", tab \"" + label(0) + L"\"";
+            return *titleSeen == L"\"\" \"Shopping & more\"" && !titleBox_ && GetFocus() == notes_ &&
+                   label(0) == L"Shopping && more" && windowText(notes_) == L"tea" &&
+                   notesFile() == "title: Shopping & more\r\ntea";
+        });
+    add(L"a click on another tab keeps the title typed, and the note, titled, stays though empty; blanks only take the "
+        L"title away, the number back, and a note's own first line \"title: tea\" stays its text (5.12)",
+        [=, this] {
+            SetWindowTextW(notes_, L"");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            openTitleBox();
+            SetWindowTextW(titleBox_, L"Work");
+            chooseNote(1);   // a new one, as the last is titled
+            *titleSeen = (strip(2, 1) && label(0) == L"Work" ? L"" : L"no second note, or no Work; ") +
+                         std::wstring(L"file ") + (notesFile() == "title: Work\r\n" ? L"right" : L"wrong");
+            chooseNote(0);   // the new one, empty, goes
+            SetWindowTextW(notes_, L"title: tea");
+            SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);
+            openTitleBox();
+            SetWindowTextW(titleBox_, L"  ");
+            selfTestKey(VK_RETURN);
+        },
+        [=, this] {
+            selfTest_->note = *titleSeen;
+            return *titleSeen == L"file right" && strip(1, 0) && label(0) == L"1" &&
+                   windowText(notes_) == L"title: tea" && notesFile() == "title: \r\ntitle: tea";
         });
     auto notePlace = std::make_shared<std::pair<DWORD, LRESULT>>();   // a note's caret and first line in view, as left
     add(L"a note shown again has its caret and the lines in view where they were (5.12)",
@@ -1542,7 +1561,6 @@ void App::startSelfTest(const std::wstring& dir, const std::wstring& logPath) {
             return notePlace->first == 100 && notePlace->second >= 30 && caret == notePlace->first &&
                    SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0) == notePlace->second && strip(1, 0);
         });
-    add(L"(the mark gone with the first line)", nullptr, [=, this] { return label(0) == L"1" && !greenDot(); });
     add(L"Ctrl+Enter on a line of a second note goes there as well (5.12)",
         [=, this] {
             chooseNote(1);

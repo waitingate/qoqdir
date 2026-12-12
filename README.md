@@ -246,17 +246,18 @@ Under the tree is a plain text board for whatever you want to keep at hand.
 - Ctrl+M hides the notes and shows them again. Drag the line above them to
   change their height.
 - Keep several notes. The tabs over the notes switch between them: click one,
-  or turn the mouse wheel over them. The tabs are numbered; start a note's
-  first line with a coloured circle (🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪) and its tab gets a
-  dot of that colour. "+" starts a new note, and Ctrl+PgUp and Ctrl+PgDn
+  or turn the mouse wheel over them. The tabs are numbered; to give a note a
+  title, right-click in it and choose Change note title, type it on the tab
+  and press Enter. "+" starts a new note, and Ctrl+PgUp and Ctrl+PgDn
   switch too. Each note keeps
-  your place in it, a note you leave empty goes away, and Qoqdir opens on the
-  note you had open.
+  your place in it, a note you leave empty (with no title) goes away, and
+  Qoqdir opens on the note you had open.
 
 Saving:
 
 - The text is kept in `qoqdir-notes.txt` next to `qoqdir.exe`, all notes in
-  that one file with a page break between them. It is saved by itself two
+  that one file with a page break between them; a note's title is a first
+  line `title: ` and the title. It is saved by itself two
   seconds after you stop typing, and when you switch notes. Ctrl+S in the
   notes saves it at once (and not the tabs).
 - With several Qoqdir windows open, the first one writes the notes and the others

@@ -190,13 +190,16 @@ Notes for working on the code. `SPEC.md` decides what is right: section 4
   by the box's `EN_CHANGE`) and when the window goes. `hintProc` draws the
   empty box's name, as it draws the filter box's funnel.
   Several notes share the one file, a page break between each and the next
-  (`splitNotes` and `joinNotes` in `folder.cpp`). The box shows one, and the
-  others wait in `notePages_`, each with where its caret and view were;
-  `notesText` joins them, the box's text in its place, for a save. `showNote` goes to another, drops the one left if it is empty,
-  and saves; the strip over them is a plain tab control (`notesBar_`) that
-  `showNotesBar` numbers, after each save too, keeping each note's mark
-  (`noteMark` in `folder.cpp`) in its tab's lParam for `paintTabs` to draw as
-  a dot. A file of more than `kMaxNotes` is only read: a million tabs
+  (`splitNotes` and `joinNotes` in `folder.cpp`; `takeTitle` and `titled` a
+  note's title line). The box shows one, and the others wait in `notePages_`,
+  each with its title and where its caret and view were; `notesText` joins
+  them, the box's text in its place, for a save. `showNote` goes to another,
+  drops the one left if it is empty with no title, and saves; the strip over
+  them is a plain tab control (`notesBar_`) that `showNotesBar` names with the
+  notes' titles, or numbers. A title is typed in a plain edit box over the
+  note's tab (`editNoteTitle`, `endNoteTitle`), a child of the strip, which
+  passes its `EN_KILLFOCUS` on to the window (`tabPaintProc`); `onKey` has its
+  Enter and Esc. A file of more than `kMaxNotes` is only read: a million tabs
   took the strip 40 seconds to make. A strip of another length is built anew
   with its drawing off (`WM_SETREDRAW`), as `showTabs` builds the tab bar:
   with it on, the control lays itself out again at each tab put in, and 1000

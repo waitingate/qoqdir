@@ -83,7 +83,8 @@ bool App::readNotes() {
         crLf += c;
     }
     notePages_.clear();
-    for (std::wstring& note : splitNotes(crLf)) notePages_.emplace_back().text = std::move(note);
+    for (std::wstring& note : splitNotes(crLf))   // the title taken off first: a braced list runs in order
+        notePages_.push_back({takeTitle(note), std::move(note)});
     if (notePages_.size() > size_t(kMaxNotes)) {   // the page breaks past the last are none the notes can keep
         notePages_.erase(notePages_.begin() + kMaxNotes, notePages_.end());
         notesKept_ = false;
@@ -98,21 +99,24 @@ bool App::readNotes() {
 
 std::wstring App::notesText() const {
     std::vector<std::wstring> notes;
-    for (const Note& note : notePages_) notes.push_back(note.text);
-    notes[size_t(notePage_)] = windowText(notes_);
+    for (int i = 0; i < int(notePages_.size()); ++i) {
+        const Note& note = notePages_[size_t(i)];
+        notes.push_back(titled(note.title, i == notePage_ ? windowText(notes_) : note.text));
+    }
     return joinNotes(notes);
 }
 
 // Another note in the box (5.12). One past the last is a new one, empty, up to kMaxNotes: a window that only reads the
-// notes makes none, and the status bar says why. None chosen (-1), the note stays. The note left goes if it is empty, as
-// others are there then; what that or the typing in it changed is saved at once.
+// notes makes none, and the status bar says why. None chosen (-1), the note stays. The note left goes if it is empty
+// and has no title, as others are there then; what that or the typing in it changed is saved at once.
 void App::showNote(int note) {
+    endNoteTitle(true, true);   // a click on another tab leaves the box open, with the focus: its title first
     if (note == int(notePages_.size()) && notesFile_ == INVALID_HANDLE_VALUE) {
         if (!followNotes(true)) return showNotesBar();
         note = int(notePages_.size());   // as read again when they were taken
     }
     // A new one while the last is empty is that one: no empty note is made, nor written (a held Ctrl+PgDn there).
-    if (note == int(notePages_.size()) &&
+    if (note == int(notePages_.size()) && notePages_.back().title.empty() &&
         (note - 1 == notePage_ ? GetWindowTextLengthW(notes_) == 0 : notePages_.back().text.empty()))
         --note;
     if (note < 0 || note > int(notePages_.size()) || note == kMaxNotes || note == notePage_) return showNotesBar();
@@ -122,7 +126,8 @@ void App::showNote(int note) {
     SendMessageW(notes_, EM_GETSEL, reinterpret_cast<WPARAM>(&left.from), reinterpret_cast<LPARAM>(&left.to));
     left.top = SendMessageW(notes_, EM_GETFIRSTVISIBLELINE, 0, 0);
     if (note == int(notePages_.size())) notePages_.emplace_back();   // `left` goes with a vector that grows
-    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].text.empty()) {
+    if (notesFile_ != INVALID_HANDLE_VALUE && notePages_[size_t(notePage_)].text.empty() &&
+        notePages_[size_t(notePage_)].title.empty()) {
         notePages_.erase(notePages_.begin() + notePage_);
         note -= note > notePage_ ? 1 : 0;
         changed = true;
@@ -139,9 +144,9 @@ void App::showNote(int note) {
     showNotesBar();
 }
 
-// Each note's tab is its number, with its mark (noteMark) as a dot drawn after it (paintTabs); "+" is last. Only a tab
-// that changed is set, so the strip stands still (5.12). A strip of another length is built anew, and not drawn
-// meanwhile: it laid itself out again at each tab put in, and a file of 1000 notes held the window for 8 seconds.
+// Each note's tab is its title, or its number; "+" is last. Only a tab that changed is set, so the strip stands still
+// (5.12). A strip of another length is built anew, and not drawn meanwhile: it laid itself out again at each tab put
+// in, and a file of 1000 notes held the window for 8 seconds.
 void App::showNotesBar() {
     int count = int(notePages_.size());
     bool anew = TabCtrl_GetItemCount(notesBar_) != count + 1;
@@ -149,19 +154,17 @@ void App::showNotesBar() {
         SendMessageW(notesBar_, WM_SETREDRAW, FALSE, 0);
         TabCtrl_DeleteAllItems(notesBar_);
     }
-    std::wstring shown = windowText(notes_);
     for (int i = 0; i <= count; ++i) {
-        int mark = i == count ? 0 : noteMark(i == notePage_ ? shown : notePages_[size_t(i)].text);
-        // Blanks after the number make the tab wide enough for the dot: the control sizes each tab by its text.
-        std::wstring name = i == count ? L"+" : digits(i + 1) + (mark ? L"    " : L"");
-        wchar_t was[16] = {};
+        std::wstring name = i == count                          ? L"+"
+                            : notePages_[size_t(i)].title.empty() ? digits(i + 1)
+                                                                  : tabText(notePages_[size_t(i)].title);
+        wchar_t was[MAX_PATH] = {};
         TCITEMW item{};
-        item.mask = TCIF_TEXT | TCIF_PARAM;
+        item.mask = TCIF_TEXT;
         item.pszText = was;
-        item.cchTextMax = 16;
-        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was && item.lParam == mark) continue;
+        item.cchTextMax = MAX_PATH;
+        if (!anew && TabCtrl_GetItem(notesBar_, i, &item) && name == was) continue;
         item.pszText = name.data();
-        item.lParam = mark;
         if (anew) TabCtrl_InsertItem(notesBar_, i, &item);
         else TabCtrl_SetItem(notesBar_, i, &item);
     }
@@ -208,5 +211,37 @@ void App::saveNotes() {
     } else {
         warn(L"Can't save the notes");
     }
-    showNotesBar();   // a note's name follows its first line once the typing rests, not at each key (5.12)
+}
+
+// Change note title on the notes' menu (5.12): a box over the shown note's tab, a folder tab wide, holds its title, all
+// of it selected, and takes 20 characters at most, so the tab stays short. Only where the notes are this window's to
+// write: elsewhere the menu item is grayed. Its keys are onKey's, and the strip passes on what it tells (EN_KILLFOCUS).
+void App::editNoteTitle() {
+    RECT tab{}, bar{};
+    if (titleBox_ || notesFile_ == INVALID_HANDLE_VALUE || !TabCtrl_GetItemRect(notesBar_, notePage_, &tab)) return;
+    GetClientRect(notesBar_, &bar);
+    int width = std::min(scale(150, dpi_), int(bar.right)), left = std::min(int(tab.left), int(bar.right) - width);
+    titleBox_ = CreateWindowExW(0, L"EDIT", notePages_[size_t(notePage_)].title.c_str(),
+                                WS_CHILD | WS_VISIBLE | WS_BORDER | ES_AUTOHSCROLL, left, tab.top, width,
+                                tab.bottom - tab.top, notesBar_, nullptr, GetModuleHandleW(nullptr), nullptr);
+    if (!titleBox_) return;
+    SendMessageW(titleBox_, WM_SETFONT, SendMessageW(notesBar_, WM_GETFONT, 0, 0), FALSE);
+    SendMessageW(titleBox_, EM_LIMITTEXT, 20, 0);
+    SendMessageW(titleBox_, EM_SETSEL, 0, -1);
+    SetFocus(titleBox_);
+}
+
+// Enter keeps the title typed and Esc the one before, as in a file's rename box, and both give the notes the focus
+// back; so does the focus going elsewhere, keeping it. Blanks only are no title: the tab shows its number again.
+void App::endNoteTitle(bool keep, bool focusNotes) {
+    HWND box = std::exchange(titleBox_, nullptr);   // its own WM_KILLFOCUS, as it goes, finds none
+    if (!box) return;
+    std::wstring title(trimmed(windowText(box), L" \t"));
+    if (focusNotes) SetFocus(notes_);
+    DestroyWindow(box);
+    if (!keep || title == notePages_[size_t(notePage_)].title) return;
+    notePages_[size_t(notePage_)].title = std::move(title);
+    SendMessageW(notes_, EM_SETMODIFY, TRUE, 0);   // saved now, with the text
+    saveNotes();
+    showNotesBar();
 }

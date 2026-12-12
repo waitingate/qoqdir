@@ -256,7 +256,9 @@ private:
     void sortNotes(bool descending);   // the menu's Sort A to Z or Z to A: the selected lines, or all
     std::wstring notesText() const;   // every note, the one shown as the box has it now, as the file keeps them
     void showNote(int note);          // another note in the box (5.12): past the last, a new one
-    void showNotesBar();              // the strip over them: a number for each, "+" last, the one shown chosen
+    void showNotesBar();              // the strip over them: a title or number for each, "+" last, the one shown chosen
+    void editNoteTitle();             // the menu's Change note title: a box over the shown note's tab
+    void endNoteTitle(bool keep, bool focusNotes);   // the box gone (if open), what it holds the title if `keep`
     // Asks before a line of the notes runs or opens that; `whole`: what a code makes it work on all of, `runs`: how many
     // times it runs, `notes`: from the notes, not typed (5.12).
     bool mayRun(bool file, const std::wstring& what, const std::wstring& whole = {}, size_t runs = 1, bool notes = true);
@@ -325,13 +327,14 @@ private:
     // A window that could not open the file for that shows the notes to read (no file handle), or has none.
     HWND notes_ = nullptr;
     // Several notes in their file, a page break between each and the next (5.12): the box shows one, and a strip of
-    // tabs over it numbers them. Each note's text as the box gives it back (a line ends in CR LF), and where its
-    // caret and view were; the one shown's are the box's own until another is shown.
+    // tabs over it names or numbers them. Each note's title, its text as the box gives it back (a line ends in CR LF),
+    // and where its caret and view were; the one shown's are the box's own until another is shown.
     HWND notesBar_ = nullptr;
+    HWND titleBox_ = nullptr;   // over the shown note's tab while its title is typed (editNoteTitle)
     // At most: a file with more is only read. A million tabs took the strip 40 seconds to make.
     static constexpr int kMaxNotes = 1000;
     struct Note {
-        std::wstring text;
+        std::wstring title, text;
         DWORD from = 0, to = 0;   // the selection, as EM_GETSEL gives it
         LRESULT top = 0;          // the first line in view
     };

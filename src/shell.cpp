@@ -1259,6 +1259,8 @@ public:
         UINT sort = readOnly() || !GetWindowTextLengthW(notes_) ? MF_GRAYED : MF_STRING;
         AppendMenuW(*menu, sort, kSortNotes, L"Sort A to Z");
         AppendMenuW(*menu, sort, kSortNotesDown, L"Sort Z to A");
+        AppendMenuW(*menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(*menu, readOnly() ? MF_GRAYED : MF_STRING, kNoteTitle, L"Change note title");
         return S_OK;
     }
 
